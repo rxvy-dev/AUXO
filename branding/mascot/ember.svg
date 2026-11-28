@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
+  <!-- Ember, the AUXO 5 mascot: a red fox of the bloodmoon. Original vector art (branding/mascot). -->
+  <defs>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff5a3c"/><stop offset="1" stop-color="#d4182a"/>
+    </linearGradient>
+    <linearGradient id="furDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e11d2e"/><stop offset="1" stop-color="#9f1239"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff8f4"/><stop offset="1" stop-color="#f3dcd6"/>
+    </linearGradient>
+    <radialGradient id="iris" cx="0.5" cy="0.4" r="0.6">
+      <stop offset="0" stop-color="#ffd166"/><stop offset="0.55" stop-color="#ff8a3c"/><stop offset="1" stop-color="#b3121f"/>
+    </radialGradient>
+    <linearGradient id="earIn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a1016"/><stop offset="1" stop-color="#7a1a26"/>
+    </linearGradient>
+  </defs>
+
+  <!-- tail (behind), curling round to the right -->
+  <path d="M318 400 C 410 410, 470 350, 448 270 C 438 232, 404 214, 382 232 C 410 262, 404 318, 352 340 Z"
+        fill="url(#fur)"/>
+  <path d="M448 270 C 438 232, 404 214, 382 232 C 396 246, 404 264, 404 282 C 420 262, 438 258, 448 270 Z"
+        fill="url(#cream)"/>
+
+  <!-- body -->
+  <path d="M176 330 C 168 392, 186 444, 256 446 C 326 444, 344 392, 336 330 C 320 300, 192 300, 176 330 Z"
+        fill="url(#fur)"/>
+  <!-- chest fluff -->
+  <path d="M214 318 C 226 352, 236 372, 256 392 C 276 372, 286 352, 298 318 C 282 330, 268 334, 256 334 C 244 334, 230 330, 214 318 Z"
+        fill="url(#cream)"/>
+  <!-- front paws -->
+  <ellipse cx="222" cy="440" rx="30" ry="16" fill="url(#furDark)"/>
+  <ellipse cx="290" cy="440" rx="30" ry="16" fill="url(#furDark)"/>
+  <path d="M206 438 v6 M222 436 v8 M238 438 v6 M274 438 v6 M290 436 v8 M306 438 v6" stroke="#5c0f1a" stroke-width="3"
+        stroke-linecap="round"/>
+
+  <!-- ears -->
+  <path d="M146 176 C 132 112, 140 70, 160 48 C 196 70, 222 104, 232 140 Z" fill="url(#furDark)"/>
+  <path d="M158 160 C 152 118, 156 92, 166 78 C 188 96, 204 118, 212 144 Z" fill="url(#earIn)"/>
+  <path d="M366 176 C 380 112, 372 70, 352 48 C 316 70, 290 104, 280 140 Z" fill="url(#furDark)"/>
+  <path d="M354 160 C 360 118, 356 92, 346 78 C 324 96, 308 118, 300 144 Z" fill="url(#earIn)"/>
+
+  <!-- head -->
+  <path d="M256 118 C 336 118, 396 166, 400 230 C 402 270, 380 300, 340 318 C 310 332, 284 338, 256 338
+           C 228 338, 202 332, 172 318 C 132 300, 110 270, 112 230 C 116 166, 176 118, 256 118 Z" fill="url(#fur)"/>
+  <!-- cheek fluff -->
+  <path d="M112 232 C 118 270, 140 300, 180 316 C 166 300, 160 290, 158 276 C 140 280, 124 262, 112 232 Z" fill="url(#cream)"/>
+  <path d="M400 232 C 394 270, 372 300, 332 316 C 346 300, 352 290, 354 276 C 372 280, 388 262, 400 232 Z" fill="url(#cream)"/>
+  <!-- muzzle -->
+  <path d="M256 236 C 300 236, 336 262, 340 292 C 330 320, 296 334, 256 334 C 216 334, 182 320, 172 292
+           C 176 262, 212 236, 256 236 Z" fill="url(#cream)"/>
+  <!-- the Auxo peak on the forehead -->
+  <path d="M234 178 L256 140 L278 178" fill="none" stroke="#fff3ee" stroke-width="9" stroke-linecap="round"
+        stroke-linejoin="round" opacity="0.92"/>
+  <circle cx="256" cy="126" r="5.5" fill="#fff3ee" opacity="0.92"/>
+
+  <!-- eyes -->
+  <g>
+    <ellipse cx="198" cy="224" rx="27" ry="31" fill="#1a0a0e"/>
+    <ellipse cx="198" cy="228" rx="21" ry="24" fill="url(#iris)"/>
+    <ellipse cx="198" cy="231" rx="10" ry="13" fill="#1a0a0e"/>
+    <ellipse cx="189" cy="214" rx="8" ry="9" fill="#fff"/>
+    <circle cx="207" cy="241" r="3.5" fill="#fff" opacity="0.85"/>
+    <ellipse cx="314" cy="224" rx="27" ry="31" fill="#1a0a0e"/>
+    <ellipse cx="314" cy="228" rx="21" ry="24" fill="url(#iris)"/>
+    <ellipse cx="314" cy="231" rx="10" ry="13" fill="#1a0a0e"/>
+    <ellipse cx="305" cy="214" rx="8" ry="9" fill="#fff"/>
+    <circle cx="323" cy="241" r="3.5" fill="#fff" opacity="0.85"/>
+  </g>
+  <!-- blush -->
+  <ellipse cx="168" cy="272" rx="18" ry="9" fill="#ff8fa3" opacity="0.55"/>
+  <ellipse cx="344" cy="272" rx="18" ry="9" fill="#ff8fa3" opacity="0.55"/>
+  <!-- nose + mouth -->
+  <path d="M244 266 C 244 258, 268 258, 268 266 C 268 274, 260 280, 256 280 C 252 280, 244 274, 244 266 Z" fill="#1a0a0e"/>
+  <ellipse cx="251" cy="264" rx="4" ry="2.5" fill="#fff" opacity="0.6"/>
+  <path d="M256 280 v10 M256 290 C 250 298, 240 298, 234 292 M256 290 C 262 298, 272 298, 278 292" fill="none"
+        stroke="#1a0a0e" stroke-width="4" stroke-linecap="round"/>
+  <!-- little fang -->
+  <path d="M266 294 l4 9 l4 -7" fill="#fff" stroke="#1a0a0e" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>
