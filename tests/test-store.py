@@ -88,6 +88,14 @@ A = importlib.util.module_from_spec(spec)
 loader.exec_module(A)
 app = QApplication(sys.argv[:1])
 w = A.StoreWindow(store=s)
+w.resize(1080, 720)
+if os.environ.get("AUXO_SHOT"):
+    w.show()
+    for _ in range(30):
+        app.processEvents()
+        time.sleep(0.02)
+    w.grab().save(os.environ["AUXO_SHOT"])
+check("Bloodmoon look (pixel font, near-black)", "Pixelify Sans" in w.styleSheet() and "#08080a" in w.styleSheet())
 check("Discover lists the catalog", len(w.cards) == sum(len(a) for _c, a in auxo_store.CATALOG))
 gimp = [c for c in w.cards if c.app["id"] == "gimp"][0]
 check("not installed → Install button", gimp.btn.text() == "Install")

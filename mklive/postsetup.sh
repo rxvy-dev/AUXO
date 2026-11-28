@@ -8,19 +8,18 @@ run() { chroot "$ROOTFS" env AUXO_IN_INSTALLER=1 "$@"; }
 run auxo-branding
 # the live desktop (the login screen's default session comes from this)
 mkdir -p "$ROOTFS/etc/auxo"
-printf 'DESKTOP=hyprland\nRICE_HYPRLAND=hyprland-win\n' >> "$ROOTFS/etc/auxo/auxo.conf"
+printf 'DESKTOP=hyprland\nRICE_HYPRLAND=hyprland\n' >> "$ROOTFS/etc/auxo/auxo.conf"
 # system-wide Auxo defaults (accent, GRUB theme, login screen, MOTD)
-run auxo-tweak accent violet --no-grub --no-initramfs || true
+run auxo-tweak accent blood --no-grub --no-initramfs || true
 
-# ── the live desktop: Hyprland, Windows style (AUXO 5.0) ──
+# ── the live desktop: Hyprland with the Auxo Shell island (AUXO 5.0 Bloodmoon) ──
 # mklive creates the live user ("anon", or live.user=NAME) at boot from /etc/skel, so the rices
 # are applied to /etc/skel through a throwaway user whose home is /etc/skel.
 run useradd -M -d /etc/skel -s /bin/sh auxoskel
-# 1. Sway first (the safe-graphics fallback). Its bar is replaced by the Windows taskbar below,
-#    which works in Sway too, so the fallback looks like the Windows style as well.
+# 1. Sway first (the safe-graphics fallback: auxo-session runs the Auxo Shell in it too)
 run auxo-tweak rice sway --user auxoskel
-# 2. Hyprland in the Windows style on top
-run auxo-tweak rice hyprland-win --user auxoskel
+# 2. Hyprland with the Auxo Shell, island layout, Bloodmoon wallpaper (colours from it)
+run auxo-tweak rice hyprland --user auxoskel
 run env HOME=/etc/skel AUXO_HOME=/etc/skel auxo-pins refresh --no-reload || true
 run userdel auxoskel || true
 # the look files name their own folder: point them at the live user's home

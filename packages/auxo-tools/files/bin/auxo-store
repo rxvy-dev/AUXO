@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 import auxo_shell as S  # noqa: E402
+import auxo_ui as U  # noqa: E402
 from auxo_store import Store  # noqa: E402
 
 from PyQt6.QtCore import QProcess, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal  # noqa: E402
@@ -65,15 +66,17 @@ class Icon(QLabel):
         from PyQt6.QtGui import QFont, QPixmap
         label = (name.split(".")[-1] if "." in name and " " not in name else name) or "?"
         hues = [265, 190, 150, 30, 330, 210, 0, 45]
-        c = QColor.fromHsv(hues[sum(map(ord, label)) % len(hues)], 150, 220)
+        c = QColor.fromHsv(hues[sum(map(ord, label)) % len(hues)], 170, 200)
         pix = QPixmap(size, size)
         pix.fill(Qt.GlobalColor.transparent)
         p = QPainter(pix)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
+        # a square pixel tile with a darker pixel edge (Bloodmoon)
+        p.setBrush(c.darker(160))
+        p.drawRect(QRectF(2, 2, size - 4, size - 4))
         p.setBrush(c)
-        p.drawRoundedRect(QRectF(2, 2, size - 4, size - 4), size * 0.24, size * 0.24)
-        f = QFont()
+        p.drawRect(QRectF(4, 4, size - 8, size - 10))
+        f = QFont(U.FONT)
         f.setBold(True)
         f.setPixelSize(int(size * 0.46))
         p.setFont(f)
@@ -143,57 +146,34 @@ class AppCard(QFrame):
 
 
 class StoreWindow(QWidget):
+    def restyle(self):
+        """Bloodmoon (auxo_ui), plus the source chips and the app cards."""
+        c = U.colors()
+        acc = c["accent"]
+        if hasattr(self, "brand_logo"):
+            self.brand_logo.setPixmap(U.pixel_logo(36))
+        self.setStyleSheet(U.qss(c) + f"""
+            QFrame#side {{ background: {c["bg"]}; border-right: 1px solid {c["line"]}; }}
+            QLabel#brandname {{ font-size: 15pt; font-weight: 700; letter-spacing: 2px; }}
+            QLabel#appname {{ font-weight: 700; font-size: 11pt; }}
+            QLabel#summary {{ color: {c["muted"]}; font-size: 9.5pt; }}
+            QLabel#chip_void, QLabel#chip_flathub, QLabel#chip_auxo {{ padding: 1px 6px; font-family: "{U.MONO}";
+                                                                    font-size: 8pt; letter-spacing: 1px; }}
+            QLabel#chip_void {{ border: 1px solid #3ddc84; color: #3ddc84; }}
+            QLabel#chip_flathub {{ border: 1px solid #5ea8ff; color: #5ea8ff; }}
+            QLabel#chip_auxo {{ border: 1px solid {acc}; color: {acc}; }}
+            QPushButton#busy {{ color: {c["muted"]}; }}
+            QLineEdit {{ padding: 10px 14px; font-size: 11pt; }}
+        """)
+
     def __init__(self, store=None, query="", page=0):
         super().__init__()
         self.store = store or Store()
-        mode, pal, font = S.look()
-        light = mode == "light"
-        bg = "#f5f5f8" if light else pal.get("bg", "#0b0b10")
-        card = "#ffffff" if light else pal.get("bg2", "#15151e")
-        fg = "#1d1d26" if light else pal.get("fg", "#e8e8f0")
-        muted = "#6b6b7b" if light else pal.get("muted", "#8b8ba0")
-        line = "#e3e3ea" if light else pal.get("inactive", "#2a2a38")
-        acc = pal.get("accent", "#a78bfa")
         self.setWindowTitle("Auxo App Store")
         self.setWindowIcon(QIcon.fromTheme("auxo-store", QIcon.fromTheme("system-software-install")))
         self.resize(1080, 720)
-        self.setStyleSheet(f"""
-            QWidget {{ background: {bg}; color: {fg}; font-family: "{font}"; font-size: 13px; }}
-            QFrame#side {{ background: {card}; border-right: 1px solid {line}; }}
-            QFrame#side QLabel {{ background: transparent; }}
-            QLabel#h1 {{ font-size: 20px; font-weight: 800; }}
-            QLabel#h2 {{ font-size: 18px; font-weight: 800; padding-top: 6px; background: transparent; }}
-            QLabel#muted {{ color: {muted}; background: transparent; }}
-            QFrame#appcard {{ background: {card}; border: 1px solid {line}; border-radius: 14px; }}
-            QFrame#appcard:hover {{ border-color: {rgba(acc, 0.6)}; }}
-            QFrame#appcard QLabel {{ background: transparent; }}
-            QLabel#appname {{ font-weight: 700; font-size: 14px; }}
-            QLabel#summary {{ color: {muted}; font-size: 12px; }}
-            QLabel#chip_void, QLabel#chip_flathub, QLabel#chip_auxo {{ border-radius: 8px; padding: 1px 7px; font-size: 10px;
-                                                                    font-weight: 600; }}
-            QLabel#chip_void {{ background: {rgba('#478061', 0.2)}; color: {'#2f6b4c' if light else '#7fd1a3'}; }}
-            QLabel#chip_flathub {{ background: {rgba('#4a86cf', 0.2)}; color: {'#2b5f9e' if light else '#8fbaf0'}; }}
-            QLabel#chip_auxo {{ background: {rgba(acc, 0.2)}; color: {acc}; }}
-            QPushButton {{ background: {card}; border: 1px solid {line}; border-radius: 9px; padding: 7px 14px; }}
-            QPushButton:hover {{ border-color: {acc}; }}
-            QPushButton#install {{ background: {acc}; color: {'#ffffff' if light else '#0b0b10'}; border: none;
-                                   font-weight: 700; }}
-            QPushButton#remove {{ color: #ef4444; }}
-            QPushButton#busy {{ color: {muted}; }}
-            QPushButton#nav {{ background: transparent; border: none; border-radius: 10px; padding: 10px 14px;
-                               text-align: left; font-size: 14px; }}
-            QPushButton#nav:hover {{ background: {line}; }}
-            QPushButton#nav:checked {{ background: {rgba(acc, 0.14)}; color: {acc}; font-weight: 700; }}
-            QLineEdit {{ background: {card}; border: 1px solid {line}; border-radius: 12px; padding: 10px 14px;
-                         font-size: 14px; }}
-            QLineEdit:focus {{ border-color: {acc}; }}
-            QPlainTextEdit {{ background: {card}; border: 1px solid {line}; border-radius: 10px; color: {muted};
-                              font-family: monospace; font-size: 11px; }}
-            QScrollArea {{ border: none; }}
-            QScrollBar:vertical {{ background: transparent; width: 10px; }}
-            QScrollBar::handle:vertical {{ background: {line}; border-radius: 4px; min-height: 30px; }}
-            QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
-        """)
+        self.restyle()
+        U.watch(self, self.restyle)
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -202,9 +182,16 @@ class StoreWindow(QWidget):
         side.setFixedWidth(210)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 22, 14, 18)
-        t = QLabel("App Store")
-        t.setObjectName("h1")
-        sl.addWidget(t)
+        brand = QHBoxLayout()
+        brand.setSpacing(10)
+        self.brand_logo = QLabel()
+        self.brand_logo.setPixmap(U.pixel_logo(36))
+        brand.addWidget(self.brand_logo)
+        t = QLabel("STORE")
+        t.setObjectName("brandname")
+        brand.addWidget(t, 1)
+        sl.addLayout(brand)
+        sl.addWidget(U.tag("void + flathub"))
         sl.addSpacing(14)
         self.nav = QButtonGroup(self)
         for i, name in enumerate(("Discover", "Search", "Installed", "Updates")):
@@ -481,6 +468,7 @@ def main():
     app.setApplicationName("Auxo App Store")
     app.setDesktopFileName("auxo-store")
     query = " ".join(a for a in args if not a.startswith("--"))
+    U.setup(app)
     w = StoreWindow(query=query, page=2 if "--installed" in args else 0)
     w.show()
     return app.exec()

@@ -49,7 +49,7 @@ PanelWindow {
     }
 
     readonly property var sizes: ({
-        idle: [Media.playing ? 470 : 380, 38], media: [470, 150], osd: [330, 50],
+        idle: [Media.playing ? 500 : 410, 38], media: [470, 150], osd: [330, 50],
         notif: [500, Math.max(92, notifCard.implicitHeight + 20)], control: [560, Math.min(700, control.implicitHeight + 32)]
     })
 
@@ -97,7 +97,17 @@ PanelWindow {
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Theme.fast } }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleControl() }
-            Clock { anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } }
+            // the launch button: the real Auxo mark (Super does the same)
+            AuxoLogo {
+                id: launchLogo
+                width: 18; height: 18
+                anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                scale: lm.containsMouse ? 1.18 : 1
+                Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
+                MouseArea { id: lm; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleLauncher() }
+            }
+            Clock { anchors { left: launchLogo.right; leftMargin: 10; verticalCenter: parent.verticalCenter } }
             Row {
                 id: np
                 visible: Media.active

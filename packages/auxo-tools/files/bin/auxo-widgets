@@ -32,7 +32,7 @@ CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".ca
 WIDGETS = {"clock": "Clock and date", "weather": "Weather (wttr.in)", "music": "Now playing, with controls",
            "system": "CPU, memory and disk", "calendar": "This month"}
 PLACES = ("top-left", "top-right", "bottom-left", "bottom-right")
-DEFAULTS = {"WIDGETS": "clock,system,music", "PLACE": "top-right", "CITY": "", "UNITS": "metric", "CLOCK24": "1"}
+DEFAULTS = {"WIDGETS": "", "PLACE": "top-right", "CITY": "", "UNITS": "metric", "CLOCK24": "1"}
 
 
 # ── settings (no GTK needed: Auxo Settings and the tests use these) ──
@@ -186,22 +186,23 @@ def show():
         "@define-color fg #f2f2f7; @define-color muted #a8a8b8; @define-color accent #a78bfa; @define-color bg #14141c;\n"
     css.load_from_data((imp + """
         window { background: transparent; }
-        .card { background: alpha(@bg, 0.62); border: 1px solid alpha(@fg, 0.10); border-radius: 22px;
-                padding: 16px 20px; margin-bottom: 14px; color: @fg; font-family: Inter, sans-serif; }
-        .time { font-size: 54px; font-weight: 800; }
+        .card { background: alpha(#08080a, 0.78); border: 1px solid alpha(@fg, 0.10); border-left: 3px solid @accent;
+                border-radius: 2px; padding: 14px 18px; margin-bottom: 12px; color: @fg;
+                font-family: "Pixelify Sans", sans-serif; }
+        .time { font-size: 56px; font-weight: 700; }
         .date { font-size: 15px; color: @muted; }
-        .head { font-size: 11px; font-weight: 700; color: @muted; letter-spacing: 1px; }
+        .head { font-family: "Departure Mono", monospace; font-size: 11px; color: @accent; letter-spacing: 2px; }
         .big { font-size: 30px; font-weight: 700; }
         .title { font-size: 17px; font-weight: 700; }
         .muted { color: @muted; }
         .glyph { font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 26px; color: @accent; }
         .btn { font-family: "Font Awesome 6 Free"; font-weight: 900; background: alpha(@fg, 0.08); border: none;
-               border-radius: 999px; padding: 6px 12px; color: @fg; box-shadow: none; }
+               border-radius: 0; padding: 6px 12px; color: @fg; box-shadow: none; }
         .btn:hover { background: alpha(@accent, 0.35); }
-        progressbar trough { min-height: 6px; border-radius: 3px; background: alpha(@fg, 0.12); }
-        progressbar progress { min-height: 6px; border-radius: 3px; background: @accent; }
+        progressbar trough { min-height: 6px; border-radius: 0; background: alpha(@fg, 0.12); }
+        progressbar progress { min-height: 6px; border-radius: 0; background: @accent; }
         calendar { background: transparent; color: @fg; border: none; }
-        calendar:selected { background: @accent; border-radius: 6px; }
+        calendar:selected { background: @accent; border-radius: 0; }
     """).encode())
     Gtk.StyleContext.add_provider_for_screen(win.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 

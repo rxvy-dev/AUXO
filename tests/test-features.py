@@ -87,7 +87,7 @@ check("auxo-pins lists the pins", r.returncode == 0 and "Steam" in r.stdout)
 
 print("▲ desktop widgets (auxo-widgets)")
 W = load_script("auxo_widgets", f"{PKG}/bin/auxo-widgets")
-check("default widgets: clock, system, music", W.enabled() == ["clock", "system", "music"])
+check("no widgets by default (a clean desktop; the island shows the time)", W.enabled() == [])
 W.set_enabled(["calendar", "clock", "bogus"])
 check("turn widgets on/off (unknown ignored)", W.enabled() == ["clock", "calendar"])
 c = W.load()
@@ -219,8 +219,10 @@ check("auxo-autostart: shell syntax + only auxo-* entries",
       subprocess.run(["sh", "-n", f"{PKG}/bin/auxo-autostart"]).returncode == 0
       and "auxo-*.desktop" in open(f"{PKG}/bin/auxo-autostart").read())
 post = open(f"{HERE}/mklive/postsetup.sh").read()
-check("live user gets the Windows style; the Sway fallback keeps its taskbar",
-      post.index("rice sway") < post.index("rice hyprland-win") and "sway-waybar" not in post)
+sway_conf = open(f"{PKG}/share/auxo/rices/sway/sway/config").read()
+check("live user gets the island (Auxo style); the Sway fallback runs the Auxo Shell too",
+      post.index("rice sway") < post.index("rice hyprland --user") and "hyprland-win" not in post
+      and "AUXO_SWAY_SHELL=1" in open(f"{PKG}/bin/auxo-session").read() and "exec auxo-shell" in sway_conf)
 check("ISO desktop entry has no konsole", "konsole" not in open(f"{HERE}/mklive/include/usr/share/applications/auxo-install.desktop").read())
 
 print("▲ auxo-fetch")
@@ -243,6 +245,24 @@ check("fetch --small: a few lines", len([l for l in small.splitlines() if l.stri
 r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-fetch", "--json"], capture_output=True, text=True,
                    env={**os.environ, "AUXO_LIB": f"{PKG}/lib"})
 check("fetch --json: every field", r.returncode == 0 and {"gpu", "displays", "vpn", "packages", "desktop"} <= set(json.loads(r.stdout)))
+
+print("▲ AUXO 5 design: one logo everywhere")
+sys.path.insert(0, f"{PKG}/lib")
+import auxo_ui  # noqa: E402
+fetch = load_script("auxo_fetch_logo", f"{PKG}/bin/auxo-fetch")
+anim = load_script("auxo_bootanim_logo", f"{PKG}/libexec/auxo-bootanim")
+check("the apps' pixel logo and the boot animation are auxo-fetch's logo", auxo_ui.LOGO == fetch.LOGO == anim.PEAK)
+check("boot animation shows the codename", "B L O O D M O O N" in "".join(t for _d, t in anim.frames(80, 25)))
+bits = auxo_ui.logo_bits()
+check("logo pixels: 36×22, every block character decoded", len(bits) == 22 and len(bits[0]) == 36
+      and all(ch in auxo_ui.QUADS for line in auxo_ui.LOGO for ch in line))
+shell_dir = f"{PKG}/share/auxo/shell"
+check("launch buttons show the real Auxo mark (island, Start, Mac menu)",
+      "AuxoLogo" in open(f"{shell_dir}/island/Island.qml").read()
+      and "logo: true" in open(f"{shell_dir}/layouts/WindowsBar.qml").read()
+      and "AuxoLogo" in open(f"{shell_dir}/layouts/MacBar.qml").read()
+      and "M16 112" in open(f"{PKG}/share/pixmaps/auxo-logo.svg").read()
+      and "PathLine { x: 64 * logo.k; y: 22 * logo.k }" in open(f"{shell_dir}/components/AuxoLogo.qml").read())
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

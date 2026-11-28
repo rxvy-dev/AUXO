@@ -46,8 +46,7 @@ SMALL = [
     "▗▟▚▀ ▀ ▝▙▖",
     "▀        ▀",
 ]
-STYLE_NAMES = {"hyprland": "Auxo", "hyprland-mac": "Mac", "hyprland-win": "Windows", "hyprland-neon": "Neon",
-               "hyprland-zen": "Zen", "hyprland-candy": "Candy"}
+STYLE_NAMES = {"hyprland": "Auxo", "hyprland-mac": "Mac", "hyprland-win": "Windows"}
 ROOT = os.environ.get("AUXO_ROOT", "/")
 
 

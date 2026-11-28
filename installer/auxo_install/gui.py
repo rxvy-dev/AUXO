@@ -14,7 +14,7 @@ import tempfile
 import threading
 
 from PyQt6.QtCore import QObject, QPointF, QProcess, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
@@ -26,8 +26,11 @@ from .runner import LOG
 from .tui import ACCENTS, DESKTOP_INFO, DESKTOPS, KERNELS, SHELL_INFO, VERSION, list_timezones, online
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BG, PANEL, CARD, LINE = "#0b0b10", "#12121a", "#181822", "#2a2a38"
-FG, MUTED, DANGER, WARN, OK = "#e8e8f0", "#8b8ba0", "#f87171", "#fbbf24", "#34d399"
+# Bloodmoon, the AUXO 5 look (auxo-tools: /usr/lib/auxo/auxo_ui.py; the repo's copy when run from git)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "packages/auxo-tools/files/lib"))
+import auxo_ui as U  # noqa: E402
+BG, PANEL, CARD, LINE = U.BASE["bg"], U.BASE["bg2"], U.BASE["bg3"], U.BASE["line"]
+FG, MUTED, DANGER, WARN, OK = U.BASE["fg"], U.BASE["muted"], U.BASE["urgent"], U.WARN, U.OK
 FS_COLORS = {"ntfs": "#60a5fa", "vfat": "#fbbf24", "ext4": "#34d399", "btrfs": "#a78bfa", "xfs": "#22d3ee",
              "swap": "#6b7280", "crypto_LUKS": "#fb7185"}
 TIPS = [
@@ -48,71 +51,21 @@ def rgba(hex_color, a):
 
 
 def stylesheet(accent):
+    """Bloodmoon (auxo_ui) in the accent picked here, plus the installer's own pieces."""
     a = accent
-    return f"""
-    QWidget {{ color: {FG}; font-size: 14px; }}
-    QLabel {{ background: transparent; }}
-    QLabel#h1 {{ font-size: 30px; font-weight: 800; }}
-    QLabel#h2 {{ font-size: 22px; font-weight: 700; }}
-    QLabel#h3 {{ font-size: 15px; font-weight: 700; }}
-    QLabel#muted, QLabel#hint {{ color: {MUTED}; }}
-    QLabel#hint {{ font-size: 12px; }}
-    QLabel#err {{ color: {DANGER}; }}
-    QLabel#warn {{ color: {WARN}; }}
-    QLabel#ok {{ color: {OK}; }}
-    QLabel#chip {{ color: {MUTED}; background: {rgba(FG, 0.06)}; border-radius: 9px; padding: 2px 9px;
-                   font-size: 11px; }}
-    QLabel#chipon {{ color: {a}; background: {rgba(a, 0.14)}; border-radius: 9px; padding: 2px 9px; font-size: 11px; }}
-    QFrame#side {{ background: {rgba(PANEL, 0.86)}; border-right: 1px solid {LINE}; }}
-    QLabel#stepnow {{ color: {FG}; font-weight: 700; }}
-    QLabel#stepdone {{ color: {MUTED}; }}
-    QLabel#steplater {{ color: {rgba(MUTED, 0.6)}; }}
-    QFrame#card {{ background: {rgba(CARD, 0.9)}; border: 1px solid {LINE}; border-radius: 14px; }}
-    QFrame#card:hover {{ border-color: {rgba(a, 0.55)}; }}
-    QFrame#card[checked="true"] {{ border: 2px solid {a}; background: {rgba(a, 0.08)}; }}
-    QFrame#card:disabled {{ background: {rgba(CARD, 0.4)}; border-color: {rgba(LINE, 0.5)}; }}
-    QFrame#box {{ background: {rgba(CARD, 0.9)}; border: 1px solid {LINE}; border-radius: 14px; }}
-    QFrame#danger {{ background: {rgba(DANGER, 0.1)}; border: 1px solid {rgba(DANGER, 0.5)}; border-radius: 12px; }}
-    QLineEdit, QComboBox, QPlainTextEdit, QListWidget {{
-        background: {CARD}; border: 1px solid {LINE}; border-radius: 10px; padding: 8px 12px;
-        selection-background-color: {a}; selection-color: {BG}; }}
-    QLineEdit:focus, QComboBox:focus, QListWidget:focus {{ border-color: {a}; }}
-    QLineEdit[bad="true"] {{ border-color: {DANGER}; }}
-    QComboBox::drop-down {{ border: none; width: 24px; }}
-    QComboBox QAbstractItemView {{ background: {CARD}; border: 1px solid {LINE}; selection-background-color: {rgba(a, 0.3)};
-                                  selection-color: {FG}; outline: none; }}
-    QListWidget {{ padding: 4px; outline: none; }}
-    QListWidget::item {{ padding: 7px 10px; border-radius: 8px; }}
-    QListWidget::item:selected {{ background: {rgba(a, 0.22)}; color: {FG}; }}
-    QListWidget::item:hover {{ background: {rgba(FG, 0.05)}; }}
-    QPlainTextEdit {{ font-family: "Fira Code", monospace; font-size: 12px; color: {MUTED}; }}
-    QPushButton {{ background: {rgba(FG, 0.07)}; border: 1px solid {LINE}; border-radius: 10px; padding: 9px 18px; }}
-    QPushButton:hover {{ background: {rgba(FG, 0.12)}; }}
-    QPushButton:disabled {{ color: {rgba(MUTED, 0.5)}; }}
-    QPushButton#primary {{ background: {a}; color: {BG}; border: none; font-weight: 700; padding: 10px 26px; }}
-    QPushButton#primary:hover {{ background: {QColor(a).lighter(112).name()}; }}
-    QPushButton#primary:disabled {{ background: {rgba(a, 0.3)}; color: {rgba(BG, 0.6)}; }}
-    QPushButton#dangerbtn {{ background: {DANGER}; color: {BG}; border: none; font-weight: 700; padding: 10px 26px; }}
-    QPushButton#link {{ background: transparent; border: none; color: {a}; padding: 4px 2px; text-align: left; }}
-    QPushButton#link:hover {{ text-decoration: underline; }}
-    QRadioButton, QCheckBox {{ spacing: 10px; background: transparent; }}
-    QRadioButton::indicator, QCheckBox::indicator {{ width: 18px; height: 18px; border: 2px solid {LINE};
-                                                     background: {CARD}; }}
-    QRadioButton::indicator {{ border-radius: 11px; }}
-    QCheckBox::indicator {{ border-radius: 6px; }}
-    QRadioButton::indicator:checked {{ background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5,
-                                       stop:0 {a}, stop:0.45 {a}, stop:0.55 {CARD}, stop:1 {CARD}); border-color: {a}; }}
-    QCheckBox::indicator:checked {{ background: {a}; border-color: {a}; }}
-    QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{ border-color: {rgba(LINE, 0.5)}; }}
-    QProgressBar {{ background: {rgba(FG, 0.08)}; border: none; border-radius: 6px; height: 12px; }}
-    QProgressBar::chunk {{ border-radius: 6px; background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                           stop:0 {a}, stop:1 {ACCENTS.get(accent_name(a), (a, a))[1]}); }}
-    QScrollArea {{ background: transparent; border: none; }}
-    QScrollArea > QWidget > QWidget {{ background: transparent; }}
-    QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-    QScrollBar::handle:vertical {{ background: {rgba(FG, 0.15)}; border-radius: 4px; min-height: 30px; }}
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-    QToolTip {{ background: {CARD}; color: {FG}; border: 1px solid {LINE}; padding: 6px; }}
+    return U.qss(accent=a) + f"""
+    QWidget {{ background: transparent; }}
+    QLabel#h1 {{ font-size: 24pt; }}
+    QLabel#h2 {{ font-size: 16pt; margin-top: 0; }}
+    QLabel#chip {{ color: {MUTED}; border: 1px solid {LINE}; padding: 1px 7px; font-family: "{U.MONO}"; font-size: 8.5pt; }}
+    QLabel#chipon {{ color: {a}; border: 1px solid {a}; padding: 1px 7px; font-family: "{U.MONO}"; font-size: 8.5pt; }}
+    QFrame#side {{ background: {rgba(BG, 0.92)}; border-right: 1px solid {LINE}; }}
+    QLabel#stepnow {{ color: {FG}; font-weight: 700; border-left: 3px solid {a}; padding-left: 8px; }}
+    QLabel#stepdone {{ color: {MUTED}; padding-left: 11px; }}
+    QLabel#steplater {{ color: {rgba(MUTED, 0.55)}; padding-left: 11px; }}
+    QFrame#card:disabled {{ background: {rgba(PANEL, 0.4)}; border-color: {rgba(LINE, 0.5)}; }}
+    QPushButton#primary, QPushButton#dangerbtn {{ padding: 10px 26px; letter-spacing: 1px; }}
+    QListWidget, QLineEdit, QComboBox, QPlainTextEdit {{ background: {PANEL}; }}
     """
 
 
@@ -154,35 +107,26 @@ class Card(QFrame):
 
 
 class Logo(QWidget):
-    """The Auxo mark: an open triangle with a dot, in the accent colours."""
+    """The Auxo mark in pixel art: the same logo as auxo-fetch (auxo_ui.LOGO), in the accent colours."""
 
     def __init__(self, size=56):
         super().__init__()
-        self.setFixedSize(size, size)
+        self.bits = U.logo_bits()
+        self.cell = max(1, size // len(self.bits[0]))
+        self.setFixedSize(self.cell * len(self.bits[0]), self.cell * len(self.bits))
         self.accent = ACCENTS["blood"]
 
     def paintEvent(self, _e):
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
-        g = QLinearGradient(0, 0, w, h)
-        g.setColorAt(0, QColor(self.accent[0]))
-        g.setColorAt(1, QColor(self.accent[1]))
-        pen = QPen(g, max(3.0, w / 13))
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        p.setPen(pen)
-        path = QPainterPath()
-        path.moveTo(w * 0.1, h * 0.9)
-        path.lineTo(w * 0.5, h * 0.2)
-        path.lineTo(w * 0.9, h * 0.9)
-        path.moveTo(w * 0.32, h * 0.9)
-        path.lineTo(w * 0.5, h * 0.56)
-        path.lineTo(w * 0.68, h * 0.9)
-        p.drawPath(path)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(self.accent[0]))
-        p.drawEllipse(QPointF(w * 0.5, h * 0.07), w / 16, w / 16)
+        top, bottom = QColor(self.accent[1]), QColor(self.accent[0])
+        n = len(self.bits)
+        for y, row in enumerate(self.bits):
+            t = y / max(1, n - 1)
+            col = QColor(int(top.red() + (bottom.red() - top.red()) * t), int(top.green() + (bottom.green() - top.green()) * t),
+                         int(top.blue() + (bottom.blue() - top.blue()) * t))
+            for x, on in enumerate(row):
+                if on:
+                    p.fillRect(x * self.cell, y * self.cell, self.cell, self.cell, col)
         p.end()
 
 
@@ -367,7 +311,7 @@ class WelcomePage(Page):
 
     def build(self):
         top = QHBoxLayout()
-        self.logo = Logo(84)
+        self.logo = Logo(108)
         top.addWidget(self.logo)
         top.addSpacing(18)
         col = QVBoxLayout()
@@ -698,7 +642,7 @@ class DesktopPage(Page):
         for k, d in DESKTOPS.items():
             if k == "hyprland":
                 for style, (sname, sdesc, _rice) in STYLES.items():
-                    name = f"Hyprland — {sname} style" + (" (the live session)" if style == "windows" else "")
+                    name = f"Hyprland — {sname} style" + (" (the live session)" if style == "auxo" else "")
                     info = sdesc + "."
                     entries.append((f"hyprland:{style}", name, info, k, style))
             else:
@@ -1156,9 +1100,9 @@ class Installer(QWidget):
         sl.setContentsMargins(26, 30, 20, 24)
         sl.setSpacing(12)
         top = QHBoxLayout()
-        self.logo = Logo(34)
+        self.logo = Logo(36)
         top.addWidget(self.logo)
-        top.addWidget(label("<b>Auxo</b> Linux", "h3"))
+        top.addWidget(label("<b>AUXO</b> INSTALL", "h3"))
         top.addStretch(1)
         sl.addLayout(top)
         sl.addSpacing(22)
@@ -1417,9 +1361,7 @@ def main(dry_run=False, config=None, bios=False, offline=False, disks=None, time
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("Install Auxo Linux")
     app.setDesktopFileName("auxo-install")
-    f = QFont("Inter")
-    f.setPointSizeF(10.5)
-    app.setFont(f)
+    U.setup(app)
     cfg = InstallConfig(**json.load(open(config))) if config else InstallConfig()
     env = Env(efi=disklib.is_efi() and not bios, efi_bits=disklib.efi_bits(), online=False if offline else online())
     if disks is None and os.environ.get("AUXO_TEST_DISKS"):      # the test-suite's fake disks

@@ -127,7 +127,7 @@ before = log().count("look set")
 win.set_look("bar", "bottom", now=True); wait_proc()
 check("bar position applies right away", "look set bar=bottom" in log() and log().count("look set") == before + 1)
 win.set_look("mode", "light", now=True); wait_proc(); wait(); shot("windows-light")
-check("light mode restyles the app", "#f5f5f8" in win.styleSheet())
+check("Auxo apps stay Bloodmoon dark (light mode is for the desktop)", "#08080a" in win.styleSheet() and "Pixelify Sans" in win.styleSheet())
 
 win.nav.setCurrentRow(2); wait()
 cards = [w for w in win.findChildren(QPushButton) if w.text().startswith(("Switch to", "Re-apply"))]

@@ -29,6 +29,7 @@ except ImportError:
     sys.exit(1)
 
 from auxo_accents import ACCENTS, DEFAULT  # noqa: E402
+import auxo_ui as U  # noqa: E402
 import auxo_look  # noqa: E402
 from auxo_desktops import DESKTOPS, HYPR_STYLES, KERNELS, SHELLS  # noqa: E402
 
@@ -401,7 +402,7 @@ class Settings(QMainWindow):
         for idx, (name, icon, build) in enumerate(PAGES):
             self._building = idx
             page = getattr(self, build)()
-            it = QListWidgetItem(QIcon.fromTheme(icon), "  " + name)
+            it = QListWidgetItem(U.qicon(icon, 18, U.colors()["muted"]), "  " + name)
             it.setSizeHint(QSize(200, 46))
             self.nav.addItem(it)
             scroll = QScrollArea()
@@ -414,8 +415,20 @@ class Settings(QMainWindow):
         self.nav.setCurrentRow(0)
         side = QVBoxLayout()
         side.setContentsMargins(0, 0, 0, 0)
-        brand = QLabel("▲  Auxo Settings")
+        brand = QWidget()
         brand.setObjectName("brand")
+        bl = QHBoxLayout(brand)
+        bl.setContentsMargins(18, 22, 18, 14)
+        bl.setSpacing(12)
+        self.brand_logo = QLabel()
+        bl.addWidget(self.brand_logo)
+        bt = QVBoxLayout()
+        bt.setSpacing(0)
+        btitle = QLabel("SETTINGS")
+        btitle.setObjectName("brandname")
+        bt.addWidget(btitle)
+        bt.addWidget(U.tag("auxo 5 bloodmoon"))
+        bl.addLayout(bt, 1)
         side.addWidget(brand)
         self.search = QLineEdit(placeholderText="Search settings…")
         self.search.setObjectName("search")
@@ -469,53 +482,29 @@ class Settings(QMainWindow):
 
     # ── style ──
     def restyle(self):
-        a, a2 = accent_hex()
-        light = self.look["mode"] == "light"
-        bg, side, card, fg, mut, line = (("#f5f5f8", "#ececf2", "#ffffff", "#1b1b26", "#6b6b80", "#dcdce6") if light else
-                                         ("#0e0e14", "#0b0b10", "#15151e", "#e8e8f0", "#8b8ba0", "#262633"))
-        on_acc = "#ffffff" if light else "#0b0b10"
-        self.setStyleSheet(f"""
-            QMainWindow, QWidget {{ background: {bg}; color: {fg}; font-size: 10.5pt; }}
-            #side, #nav {{ background: {side}; border: none; }}
-            #brand {{ background: {side}; color: {a}; font-size: 15pt; font-weight: 700; padding: 22px 18px 14px 18px; }}
-            #give {{ background: {side}; padding: 14px 18px; }}
-            #searchwrap {{ background: {side}; }}
-            #search {{ background: {card}; border: 1px solid {line}; border-radius: 8px; padding: 6px 10px; }}
-            #search:focus {{ border-color: {a}; }}
-            QTextBrowser#chat {{ background: {card}; border: 1px solid {line}; border-radius: 12px; padding: 10px; }}
-            QLineEdit#ask {{ background: {card}; border: 1px solid {line}; border-radius: 10px; padding: 9px 12px; }}
-            QLabel#flash {{ color: {a}; }}
-            QLabel#ok {{ color: #34d399; }} QLabel#bad {{ color: #fb7185; }}
-            #nav::item {{ padding: 6px 10px; margin: 2px 10px; border-radius: 8px; color: {mut}; }}
-            #nav::item:selected {{ background: {a}; color: {on_acc}; }}
-            #nav::item:hover:!selected {{ background: {card}; color: {fg}; }}
-            QLabel#h1 {{ font-size: 20pt; font-weight: 700; }}
-            QLabel#h2 {{ font-size: 12.5pt; font-weight: 700; margin-top: 10px; }}
-            QLabel#sub, QLabel#reach {{ color: {mut}; }}
-            QLabel#reach {{ font-size: 9pt; }}
-            QFrame#card {{ background: {card}; border: 1px solid {line}; border-radius: 12px; }}
-            QFrame#card QLabel {{ background: transparent; border: none; }}
-            #nav {{ outline: 0; }}
-            QFrame#card[current="true"] {{ border: 2px solid {a}; }}
-            QPushButton {{ background: {card}; border: 1px solid {line}; border-radius: 8px; padding: 7px 14px; }}
-            QPushButton:hover {{ border-color: {a}; }}
-            QPushButton:checked, QPushButton#primary {{ background: {a}; color: {on_acc}; border-color: {a}; font-weight: 600; }}
-            QPushButton:disabled {{ color: {mut}; }}
-            QComboBox, QSpinBox, QFontComboBox {{ background: {card}; border: 1px solid {line}; border-radius: 8px; padding: 5px 8px; }}
-            QSlider::groove:horizontal {{ height: 6px; background: {line}; border-radius: 3px; }}
-            QSlider::sub-page:horizontal {{ background: {a}; border-radius: 3px; }}
-            QSlider::handle:horizontal {{ background: {fg}; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; }}
-            QCheckBox::indicator {{ width: 38px; height: 20px; border-radius: 10px; background: {line}; }}
-            QCheckBox::indicator:checked {{ background: {a}; }}
-            #activity {{ background: {side}; border-top: 1px solid {line}; }}
-            #status {{ color: {mut}; background: transparent; }}
-            #log {{ background: {side}; font-family: monospace; border: none; border-top: 1px solid {line}; }}
-            QToolButton {{ background: transparent; color: {mut}; border: none; }}
-            QScrollArea {{ border: none; }}
+        """Bloodmoon (auxo_ui): the shell's colours, pixel type, sharp edges."""
+        c = U.colors()
+        a, line, bg, bg2 = c["accent"], c["line"], c["bg"], c["bg2"]
+        if hasattr(self, "brand_logo"):
+            self.brand_logo.setPixmap(U.pixel_logo(72))
+        self.setStyleSheet(U.qss(c) + f"""
+            #brand, #give, #searchwrap {{ background: {bg}; }}
+            QLabel#brandname {{ font-size: 15pt; font-weight: 700; letter-spacing: 2px; }}
+            #give {{ padding: 14px 18px; }}
+            #side {{ border-right: 1px solid {line}; }}
+            #nav {{ border: none; }}
+            QTextBrowser#chat {{ background: {bg2}; border: 1px solid {line}; border-radius: 4px; padding: 10px; }}
+            QLineEdit#ask {{ padding: 9px 12px; }}
+            QCheckBox::indicator {{ width: 34px; height: 16px; border-radius: 0; background: {line}; border: 2px solid {line}; }}
+            QCheckBox::indicator:checked {{ background: {a}; border-color: {a}; }}
+            #activity {{ background: {bg}; border-top: 1px solid {line}; }}
+            #status {{ color: {c["muted"]}; background: transparent; font-family: "{U.MONO}"; }}
+            #log {{ background: {bg}; border: none; border-top: 1px solid {line}; }}
         """)
 
     # ── helpers ──
     def heading(self, lay, title, sub=None):
+        lay.addWidget(U.tag(PAGES[self._building][0] if 0 <= getattr(self, "_building", -1) < len(PAGES) else "auxo"))
         t = QLabel(title)
         t.setObjectName("h1")
         lay.addWidget(t)
@@ -1543,7 +1532,7 @@ class Settings(QMainWindow):
 
         self.section(lay, "Desktop widgets", "Hyprland and Sway", keys="widget clock weather music calendar system")
         wid = self.widgets_conf()
-        on = [x for x in wid.get("WIDGETS", "clock,system,music").split(",") if x]
+        on = [x for x in wid.get("WIDGETS", "").split(",") if x]
         grid = QGridLayout()
         grid.setHorizontalSpacing(24)
         self.widget_boxes = {}
@@ -1897,23 +1886,26 @@ WIDGETS = [("clock", "Clock", "the time and date, big"), ("weather", "Weather", 
            ("music", "Now playing", "what's playing, with play / pause / skip"),
            ("system", "System", "CPU, memory and disk"), ("calendar", "Calendar", "this month")]
 
-PAGES = [("Look", "preferences-desktop-theme", "page_look"),
-         ("Windows & bar", "preferences-system-windows", "page_windows"),
-         ("Desktop", "preferences-desktop", "page_desktop"),
-         ("Displays", "video-display", "page_displays"),
-         ("Taskbar & widgets", "auxo-widgets", "page_taskbar"),
-         ("VPN", "auxo-vpn", "page_vpn"),
-         ("System", "preferences-system", "page_system"),
-         ("Health", "help-faq", "page_health"),
-         ("Ask Auxo", "dialog-information", "page_ai")]
+# (name, pixel icon, builder)
+PAGES = [("Look", "brush", "page_look"),
+         ("Windows & bar", "layout", "page_windows"),
+         ("Desktop", "computer", "page_desktop"),
+         ("Displays", "monitor", "page_displays"),
+         ("Taskbar & widgets", "grid", "page_taskbar"),
+         ("VPN", "shield", "page_vpn"),
+         ("System", "cpu", "page_system"),
+         ("Health", "heart", "page_health"),
+         ("Ask Auxo", "message", "page_ai")]
 
 
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Auxo Settings")
     app.setDesktopFileName("auxo-settings")
+    U.setup(app)
     win = Settings()
-    page = {"look": 0, "windows": 1, "desktop": 2, "displays": 3, "taskbar": 4, "widgets": 4, "pins": 4, "vpn": 5,
+    U.watch(win, win.restyle)
+    page = {"look": 0, "windows": 1, "desktop": 2, "desktops": 2, "displays": 3, "taskbar": 4, "widgets": 4, "pins": 4, "vpn": 5,
             "system": 6, "health": 7, "ai": 8}.get(
         (sys.argv[1:2] or [""])[0].lstrip("-"), 0)
     win.nav.setCurrentRow(page)

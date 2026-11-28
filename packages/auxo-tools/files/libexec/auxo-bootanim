@@ -6,7 +6,7 @@ it builds the Auxo peak line by line, types the name and runs a short progress s
 clears the screen. It only draws text, so nothing can hang the boot (unlike a Plymouth splash,
 which needs to be closed by an init system that knows about it).
 
-  auxo-bootanim [--tty /dev/tty1] [--seconds 4] [--accent violet]
+  auxo-bootanim [--tty /dev/tty1] [--seconds 4] [--accent blood]
   Off: sudo auxo-tweak bootanim off  (or boot with auxo.noanim)
 """
 import os
@@ -17,18 +17,22 @@ import time
 ACCENT_ANSI = {"violet": (35, 95), "cyan": (36, 96), "emerald": (32, 92), "amber": (33, 93),
                "rose": (31, 91), "blue": (34, 94), "mono": (37, 97), "blood": (31, 91), "toxic": (32, 92),
                "ember": (33, 93), "sakura": (35, 95), "gold": (33, 93), "ice": (36, 96)}
+# the Auxo mark, exactly as auxo-fetch and the apps draw it (tests check they match)
 PEAK = [
-    "          ▄██▄          ",
-    "         ▄████▄         ",
-    "        ▄██▀▀██▄        ",
-    "       ▄██▀  ▀██▄       ",
-    "      ▄██▀ ▄▄ ▀██▄      ",
-    "     ▄██▀ ▄██▄ ▀██▄     ",
-    "    ▄██▀ ▄█▀▀█▄ ▀██▄    ",
-    "   ▄██▀ ▄█▀  ▀█▄ ▀██▄   ",
-    "  ▀▀▀▀ ▀▀▀    ▀▀▀ ▀▀▀▀  ",
+    "       ▗▟▙▖       ",
+    "        ▀▀        ",
+    "        ▟▙        ",
+    "      ▗▟▛▜▙▖      ",
+    "     ▗█▛  ▜█▖     ",
+    "    ▗█▛    ▜█▖    ",
+    "   ▗█▛ ▄   ▟██▖   ",
+    "  ▗█▀▄█▀▜▄▛▘ ▀█▄  ",
+    " ▟█▘▟▀        ▝█▙ ",
+    "▟█▘            ▝█▙",
+    "▀▘              ▝▀",
 ]
 NAME = "A U X O   L I N U X"
+CODENAME = "B L O O D M O O N"
 
 
 def conf(path="/etc/auxo/auxo.conf"):
@@ -43,10 +47,10 @@ def conf(path="/etc/auxo/auxo.conf"):
     return c
 
 
-def frames(cols, rows, accent="violet", seconds=4.0):
+def frames(cols, rows, accent="blood", seconds=4.0):
     """The animation as [(delay, text)] — pure, so it can be tested without a console."""
-    dim, bright = ACCENT_ANSI.get(accent, ACCENT_ANSI["violet"])
-    top = max(0, (rows - len(PEAK) - 6) // 2)
+    dim, bright = ACCENT_ANSI.get(accent, ACCENT_ANSI["blood"])
+    top = max(0, (rows - len(PEAK) - 7) // 2)
     left = max(0, (cols - len(PEAK[0])) // 2)
     at = lambda r, c: f"\033[{r + 1};{c + 1}H"   # noqa: E731
     out = [(0, "\033[?25l\033[2J\033[H")]
@@ -60,6 +64,8 @@ def frames(cols, rows, accent="violet", seconds=4.0):
     step = seconds * 0.2 / len(NAME)
     for n in range(1, len(NAME) + 1):
         out.append((step, at(top + len(PEAK) + 2, name_left) + "\033[1;97m" + NAME[:n] + "\033[0m"))
+    code_left = max(0, (cols - len(CODENAME)) // 2)
+    out.append((seconds * 0.05, at(top + len(PEAK) + 3, code_left) + f"\033[{dim}m" + CODENAME + "\033[0m"))
     width = 24
     bar_left = max(0, (cols - width) // 2)
     sweeps = 18
@@ -67,7 +73,7 @@ def frames(cols, rows, accent="violet", seconds=4.0):
         pos = k % (width + 6) - 3
         cells = "".join("═" if pos <= j < pos + 6 else "─" for j in range(width))
         colored = "".join((f"\033[1;{bright}m" if ch == "═" else "\033[90m") + ch for ch in cells)
-        out.append((seconds * 0.25 / sweeps, at(top + len(PEAK) + 4, bar_left) + colored + "\033[0m"))
+        out.append((seconds * 0.25 / sweeps, at(top + len(PEAK) + 5, bar_left) + colored + "\033[0m"))
     out.append((0.15, "\033[0m\033[2J\033[H\033[?25h"))
     return out
 
@@ -86,7 +92,7 @@ def main(argv):
     except OSError:
         pass
     seconds = float(argv[argv.index("--seconds") + 1]) if "--seconds" in argv else float(c.get("BOOTANIM_SECONDS", 4))
-    accent = argv[argv.index("--accent") + 1] if "--accent" in argv else c.get("ACCENT", "violet")
+    accent = argv[argv.index("--accent") + 1] if "--accent" in argv else c.get("ACCENT", "blood")
     try:
         fd = os.open(tty, os.O_WRONLY | os.O_NOCTTY)
     except OSError:

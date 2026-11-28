@@ -20,7 +20,7 @@ implicitHeight: 32
     Row {
         anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
 spacing: 14
-        Icon { name: "fire"; size: 18; color: Theme.accent
+        AuxoLogo { width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter
                MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: Shell.toggleLauncher() } }
         PText { text: ToplevelManager.activeToplevel ? (Apps.byId(ToplevelManager.activeToplevel.appId) || { name: ToplevelManager.activeToplevel.appId }).name : "Auxo"
                 font.bold: true; font.pixelSize: Theme.textS + 1 }

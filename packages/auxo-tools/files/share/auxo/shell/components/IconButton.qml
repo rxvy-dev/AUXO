@@ -7,6 +7,7 @@ Rectangle {
     property string icon: "frame"
     property string label: ""
     property bool active: false
+    property bool logo: false              // show the real Auxo mark instead of an icon (Start buttons)
     property int iconSize: 20
     property string tip: ""
     signal clicked()
@@ -24,8 +25,11 @@ Rectangle {
     Column {
         anchors.centerIn: parent
         spacing: 6
-        Icon { anchors.horizontalCenter: parent.horizontalCenter; name: b.icon; size: b.iconSize
+        Icon { visible: !b.logo; anchors.horizontalCenter: parent.horizontalCenter; name: b.icon; size: b.iconSize
                color: b.active ? Theme.accentFg : Theme.fg }
+        AuxoLogo { visible: b.logo; anchors.horizontalCenter: parent.horizontalCenter
+                   width: b.iconSize + 2; height: b.iconSize + 2
+                   color: b.active ? Theme.accentFg : Theme.accent; color2: b.active ? Theme.accentFg : Theme.accent2 }
         PText { visible: b.label !== ""; anchors.horizontalCenter: parent.horizontalCenter; text: b.label
                 font.pixelSize: Theme.textS; color: b.active ? Theme.accentFg : Theme.muted }
     }

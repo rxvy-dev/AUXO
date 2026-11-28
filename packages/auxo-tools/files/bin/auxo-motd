@@ -21,7 +21,8 @@ STATE = os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local", "state"))
 OFF_FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config")), "auxo", "no-motd")
 LAST_UPDATE = os.path.join(STATE, "auxo", "last-update")      # written by auxo-update
 
-LOGO = ["   ●  ", "  /\\  ", " /  \\ ", "/_/\\_\\"]
+# auxo-fetch's small logo (the same mark everywhere)
+LOGO = ["    ▐▌    ", "    ▟▙    ", "   ▟▘▝▙   ", "  ▟▘▖ ▟▙  ", "▗▟▚▀ ▀ ▝▙▖", "▀        ▀"]
 
 TIPS = [
     "auxo-tweak accent rose — recolour GRUB, the login screen, prompt, terminals and bars at once",
@@ -211,7 +212,8 @@ def main(argv):
         (f"{c2}{bold}✦ {text}{rs}" if kind == "hint" else
          f"{rgb('#ff5a64')}♥{rs} {text}" if kind == "give" else f"{dim}tip:{rs} {text}"),
     ]
-    out = ["", *(f"{(c1 if i < 2 else c2)}{bold}{LOGO[i]}{rs}  {lines[i]}" for i in range(4)), ""]
+    lines = ["", *lines, ""]
+    out = ["", *(f"{(c2 if i < 2 else c1)}{bold}{LOGO[i]}{rs}  {lines[i]}" for i in range(len(LOGO))), ""]
     print("\n".join(out))
     return 0
 

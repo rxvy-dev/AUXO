@@ -26,7 +26,7 @@ height: 1; color: Theme.line }
     Row {
         anchors.centerIn: parent
         spacing: 6
-        IconButton { icon: "grid-3x3"; iconSize: 22; width: 44; height: 44; active: Shell.launcher
+        IconButton { logo: true; iconSize: 24; width: 44; height: 44; active: Shell.launcher
                      anchors.verticalCenter: parent.verticalCenter; onClicked: Shell.toggleLauncher() }
         Rectangle {
             width: 220; height: 36; radius: Theme.radius; anchors.verticalCenter: parent.verticalCenter

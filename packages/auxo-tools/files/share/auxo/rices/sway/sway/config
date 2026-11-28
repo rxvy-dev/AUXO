@@ -3,7 +3,7 @@ include ~/.config/auxo/colors-sway
 
 set $mod Mod4
 set $term foot
-set $menu wofi --show drun
+set $menu sh -c 'if [ -n "$AUXO_SWAY_SHELL" ]; then auxo-shell launcher; else wofi --show drun; fi'
 
 output * bg ~/.config/auxo/wallpaper.png fill
 default_border pixel 2
@@ -24,11 +24,12 @@ input type:touchpad {
 
 # sound (sway doesn't run XDG autostart)
 exec pipewire
-# the bar: pinned apps (auxo-pins), then Waybar (restarted if it crashes)
-exec auxo-bar
+# the bar: pinned apps (auxo-pins), then Waybar (restarted if it crashes). When Sway stands in
+# for Hyprland (no 3D), the Auxo Shell runs instead, so the desktop looks the same.
+exec sh -c 'if [ -n "$AUXO_SWAY_SHELL" ]; then exec auxo-shell; else exec auxo-bar; fi'
+exec sh -c '[ -n "$AUXO_SWAY_SHELL" ] || exec mako'
 # a clear cursor
 seat seat0 xcursor_theme Adwaita 24
-exec mako
 # live wallpaper (video / day & night) when picked in Auxo Settings → Look
 exec auxo-wallpaper
 # desktop widgets (auxo-widgets list)

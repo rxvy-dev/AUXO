@@ -20,6 +20,8 @@ if [ "$want" = hyprland ] && command -v Hyprland >/dev/null 2>&1 && [ -z "${AUXO
   [ "$ran" -ge 20 ] && exit "$rc"
   note "Hyprland stopped after ${ran}s (exit $rc): starting Sway with software rendering"
   export AUXO_SAFE_GRAPHICS=1
+  # keep the Auxo Shell (island, command center) on the fallback desktop too
+  command -v auxo-shell >/dev/null 2>&1 && export AUXO_SWAY_SHELL=1
 fi
 
 if command -v sway >/dev/null 2>&1; then
