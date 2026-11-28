@@ -1,5 +1,3 @@
 dbus
-elogind
 NetworkManager
-greetd
 chronyd

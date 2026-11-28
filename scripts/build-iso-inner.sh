@@ -11,7 +11,7 @@ step() { printf '\n\e[1;35m▲ %s\e[0m\n' "$*"; }
 step "Preparing the build environment"
 xbps-install -Syu xbps
 xbps-install -yu
-xbps-install -y bash make git kmod xz lzo outils dosfstools e2fsprogs gcc curl   # gcc: cybervis
+xbps-install -y bash make git kmod xz lzo outils dosfstools e2fsprogs gcc ncurses-devel curl   # gcc: cybervis, auxo-tui
 
 step "Building Auxo packages"
 "$SRC/packages/build-xbps.sh" "$OUT/repo"

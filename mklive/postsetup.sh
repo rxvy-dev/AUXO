@@ -6,55 +6,14 @@ ROOTFS="$1"
 run() { chroot "$ROOTFS" env AUXO_IN_INSTALLER=1 "$@"; }
 
 run auxo-branding
-# the live desktop (the login screen's default session comes from this)
 mkdir -p "$ROOTFS/etc/auxo"
-printf 'DESKTOP=hyprland\nRICE_HYPRLAND=hyprland\n' >> "$ROOTFS/etc/auxo/auxo.conf"
-# system-wide Auxo defaults (accent, GRUB theme, login screen, MOTD)
+# system-wide Auxo defaults (accent, GRUB theme, console colours, MOTD)
 run auxo-tweak accent blood --no-grub --no-initramfs || true
 
-# ── the live desktop: Hyprland with the Auxo Shell island (AUXO 5.0 Bloodmoon) ──
-# mklive creates the live user ("anon", or live.user=NAME) at boot from /etc/skel, so the rices
-# are applied to /etc/skel through a throwaway user whose home is /etc/skel.
-run useradd -M -d /etc/skel -s /bin/sh auxoskel
-# 1. Sway first (the safe-graphics fallback: auxo-session runs the Auxo Shell in it too)
-run auxo-tweak rice sway --user auxoskel
-# 2. Hyprland with the Auxo Shell, island layout, Bloodmoon wallpaper (colours from it)
-run auxo-tweak rice hyprland --user auxoskel
-run env HOME=/etc/skel AUXO_HOME=/etc/skel auxo-pins refresh --no-reload || true
-run userdel auxoskel || true
-# the look files name their own folder: point them at the live user's home
-grep -rlI '/etc/skel' "$ROOTFS/etc/skel" 2>/dev/null | while read -r f; do sed -i 's|/etc/skel|/home/anon|g' "$f"; done
-find "$ROOTFS/etc/skel" -name '*.auxo-bak' -delete
-chown -R root:root "$ROOTFS/etc/skel"
-# 3. greetd starts the live session by itself (auxo-session falls back to Sway without 3D);
-#    after you log out, the normal Auxo login screen appears. The installer rewrites this file.
-if [ -f "$ROOTFS/etc/greetd/config.toml" ]; then
-  cat >> "$ROOTFS/etc/greetd/config.toml" <<'TOML'
-
-# live ISO only: log the live user straight in (the installer replaces this file)
-[initial_session]
-command = "auxo-session hyprland"
-user = "anon"
-TOML
-else
-  echo "warning: no greetd config: the live session won't start by itself" >&2
-fi
-
-
-# ── sound: start PipeWire at login (Void ships it switched off) — same links as auxo-tweak's audio_setup
-for pair in \
-  "/etc/pipewire/pipewire.conf.d/10-wireplumber.conf:/usr/share/examples/wireplumber/10-wireplumber.conf" \
-  "/etc/pipewire/pipewire.conf.d/20-pipewire-pulse.conf:/usr/share/examples/pipewire/20-pipewire-pulse.conf" \
-  "/etc/xdg/autostart/pipewire.desktop:/usr/share/applications/pipewire.desktop" \
-  "/etc/alsa/conf.d/50-pipewire.conf:/usr/share/alsa/alsa.conf.d/50-pipewire.conf" \
-  "/etc/alsa/conf.d/99-pipewire-default.conf:/usr/share/alsa/alsa.conf.d/99-pipewire-default.conf"; do
-  link=${pair%%:*}; target=${pair#*:}
-  if [ -e "$ROOTFS$target" ] && [ ! -e "$ROOTFS$link" ]; then
-    mkdir -p "$ROOTFS$(dirname "$link")"; ln -s "$target" "$ROOTFS$link"
-  elif [ ! -e "$ROOTFS$target" ]; then
-    echo "warning: $target missing — sound may not start on the live ISO" >&2
-  fi
-done
+# ── AUXO 5.0: no live desktop. tty1 logs the live user in and /etc/profile.d/auxo-live.sh starts
+#    the text installer (auxo-tui); the desktop you pick downloads during the install.
+#    Every console is UTF-8, so the installer's box and block characters draw.
+grep -q '^LANG=' "$ROOTFS/etc/locale.conf" 2>/dev/null || echo 'LANG=en_US.UTF-8' >> "$ROOTFS/etc/locale.conf"
 
 # ── keep the ISO under 2 GB (one download, no split parts) ──
 # 1. A small initramfs: mklive builds it with dracut -N, which packs firmware for every graphics

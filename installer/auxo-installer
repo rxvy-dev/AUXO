@@ -33,6 +33,18 @@ def emit(tag, value):
     print(f"@@{tag} {json.dumps(value)}", flush=True)
 
 
+def make_env(args):
+    from auxo_install.tui import online
+    # the minimal ISO carries no desktop: every desktop downloads during the install
+    local = ("hyprland", "sway", "none") if os.path.exists("/usr/bin/Hyprland") else ("none",)
+    if os.environ.get("AUXO_LOCAL_DESKTOPS") is not None:   # tests
+        local = tuple(x for x in os.environ["AUXO_LOCAL_DESKTOPS"].split(",") if x)
+    forced = os.environ.get("AUXO_OFFLINE")     # tests: "1" offline, "0" online
+    is_online = False if args.offline or forced == "1" else True if forced == "0" else online()
+    return Env(efi=disks.is_efi() and not args.bios, efi_bits=disks.efi_bits(),
+               online=is_online, target=args.target, local_desktops=local)
+
+
 def main():
     ap = argparse.ArgumentParser(prog="auxo-installer", description="Install Auxo Linux.")
     ap.add_argument("--dry-run", action="store_true", help="print commands instead of running them")
@@ -44,7 +56,17 @@ def main():
     ap.add_argument("--target", default=TARGET, help=argparse.SUPPRESS)
     ap.add_argument("--offline", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--bios", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--probe", action="store_true", help=argparse.SUPPRESS)  # for auxo-tui
+    ap.add_argument("--python-tui", action="store_true", help=argparse.SUPPRESS)  # the old curses installer
     args = ap.parse_args()
+
+    if args.probe:
+        from auxo_install import probe
+        test_disks = None
+        if os.environ.get("AUXO_TEST_DISKS"):
+            test_disks = disks.parse_lsblk(json.load(open(os.environ["AUXO_TEST_DISKS"])))
+        probe.dump(make_env(args), disks.probe() if test_disks is None else test_disks)
+        return
 
     # the graphical installer runs as you (Qt as root on Wayland is trouble); it starts the install
     # itself as root with --no-tui --progress. sudo auxo-installer keeps the text installer.
@@ -57,6 +79,14 @@ def main():
         else:
             sys.exit(gui.main(dry_run=args.dry_run, config=args.config, bios=args.bios, offline=args.offline))
 
+    # the text installer is auxo-tui (C + ncurses): it asks, then runs this engine with --no-tui
+    if not args.no_tui and not args.python_tui and not args.config:
+        tui_bin = os.environ.get("AUXO_TUI", os.path.join(HERE, "auxo-tui"))
+        if os.access(tui_bin, os.X_OK):
+            if os.geteuid() != 0 and not args.dry_run:
+                os.execvp("sudo", ["sudo", tui_bin, *(["--dry-run"] if args.dry_run else [])])
+            os.execv(tui_bin, [tui_bin, *(["--dry-run"] if args.dry_run else [])])
+
     if os.geteuid() != 0 and not args.dry_run:
         os.execvp("sudo", ["sudo", sys.executable, os.path.realpath(__file__), *sys.argv[1:]])
 
@@ -66,9 +96,7 @@ def main():
     cfg = InstallConfig()
     if args.config:
         cfg = InstallConfig(**json.load(open(args.config)))
-    from auxo_install.tui import online
-    env = Env(efi=disks.is_efi() and not args.bios, efi_bits=disks.efi_bits(),
-              online=False if args.offline else online(), target=args.target)
+    env = make_env(args)
 
     if args.no_tui:
         if not args.config:

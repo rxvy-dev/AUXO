@@ -1,5 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Welcome to Auxo
-Exec=auxo-welcome
-X-GNOME-Autostart-enabled=true

@@ -8,10 +8,11 @@ The install follows the same sequence as Void's own installer (copy the live
 system, then configure it), with Auxo's choices applied through auxo-tweak so the
 installer and the post-install tool share one code path.
 """
+import os
 import re
 from dataclasses import dataclass, field
 
-from .config import STYLES
+from .config import STYLES, ONLINE_EXTRAS
 from .disks import part_path
 
 TARGET = "/mnt/target"
@@ -19,7 +20,7 @@ BTRFS_OPTS = "noatime,compress=zstd:1"
 SUBVOLS = [("@", ""), ("@home", "home"), ("@log", "var/log"), ("@cache", "var/cache"), ("@snapshots", ".snapshots")]
 USER_GROUPS = ["wheel", "audio", "video", "input", "storage", "network", "lp", "scanner", "plugdev",
                "kvm", "bluetooth", "_seatd"]
-# everything else ships on the ISO (the live session is Hyprland, Windows style, with Sway as its fallback)
+# desktops that always download (Env.local_desktops says what the live system carries)
 ONLINE_DESKTOPS = {"gnome", "xfce", "cinnamon", "i3", "chrono"}
 RSYNC_EXCLUDES = ["/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*", "/mnt/*", "/media/*", "/lost+found",
                   "/var/cache/xbps/*", "/swapfile"]
@@ -39,6 +40,9 @@ class Env:
     efi_bits: int = 64
     online: bool = True
     target: str = TARGET
+    # desktops the live system carries, so they install offline. The full ISO has Hyprland and
+    # Sway; the minimal one (AUXO 5.0) has none: every desktop downloads, offline gives a console.
+    local_desktops: tuple = ("hyprland", "sway", "none")
 
 
 @dataclass
@@ -48,9 +52,12 @@ class Cmd:
     soft: bool = False      # failure is reported as a note, not fatal
     progress: str = None    # "rsync": parse rsync --info=progress2 percentages
     desc: str = ""
+    redact: str = ""        # a secret in argv (a VPN account number): never logged
 
     def show(self):
         a = " ".join(self.argv)
+        if self.redact:
+            a = a.replace(self.redact, "••••")
         return a + (" <<< [hidden]" if self.input else "")
 
 
@@ -199,15 +206,54 @@ def _bios_disk(cfg):
     return Py(fn, "install GRUB to the disk's boot sector")
 
 
+NM_CONNECTIONS = "/etc/NetworkManager/system-connections"
+
+
+def autoconnect_keyfile(text, on):
+    """Set connection.autoconnect in a NetworkManager keyfile."""
+    val = "true" if on else "false"
+    if re.search(r"(?m)^autoconnect=", text):
+        return re.sub(r"(?m)^autoconnect=.*$", f"autoconnect={val}", text)
+    return re.sub(r"(?m)^\[connection\]\n", f"[connection]\nautoconnect={val}\n", text, count=1)
+
+
+def _vpn(cfg, T):
+    """The VPN is set up with the live system's NetworkManager (the new one isn't running yet) by the
+    same auxo-tweak vpn command you'd use later; its new connection files move to the new system."""
+    if cfg.vpn == "mullvad":
+        argv = ["auxo-tweak", "vpn", "mullvad", cfg.vpn_account.replace(" ", "")]
+        argv += ["--country", cfg.vpn_country] if cfg.vpn_country else []
+    else:
+        argv = ["auxo-tweak", "vpn", "import", cfg.vpn_file]
+
+    def fn(ctx):
+        d = NM_CONNECTIONS
+        before = set(os.listdir(d)) if os.path.isdir(d) else set()
+
+        def move(ctx):
+            acts = []
+            for f in sorted(set(os.listdir(d)) - before) if os.path.isdir(d) else []:
+                text = open(os.path.join(d, f)).read()
+                acts += [Write(f"{T}{d}/{f}", autoconnect_keyfile(text, cfg.vpn_autoconnect), mode=0o600),
+                         Cmd(["rm", "-f", os.path.join(d, f)], soft=True)]
+            if not acts and not ctx.dry_run:
+                ctx.notes.append("VPN: no connection was made (set it up later: auxo-tweak vpn)")
+            return acts
+        return [Cmd(argv, soft=True, desc="auxo-tweak vpn", redact=cfg.vpn_account.replace(" ", "")), Py(move, "move the VPN to the new system")]
+    return Py(fn, "set up the VPN")
+
+
 # ── the plan ──────────────────────────────────────────────────────────
 def build_plan(cfg, env):
     """Returns (steps, notes). notes explain choices the installer had to change."""
     T = env.target
     steps, notes = [], []
     desktop, kernel = cfg.desktop, cfg.kernel
-    if desktop in ONLINE_DESKTOPS and not env.online:
-        notes.append(f"{desktop} needs internet — Hyprland installed instead (switch later: auxo-tweak desktop {desktop})")
-        desktop = "hyprland"
+    if desktop not in env.local_desktops and not env.online:
+        fallback = "hyprland" if "hyprland" in env.local_desktops else "none"
+        what = "Hyprland installed instead" if fallback == "hyprland" else "you get a text console for now"
+        notes.append(f"{desktop} needs internet — {what} (install it later: sudo auxo-tweak desktop {desktop})")
+        desktop = fallback
     if kernel != "linux" and not env.online:
         notes.append(f"{kernel} needs internet — the stable kernel is installed (switch later: auxo-tweak kernel {kernel})")
         kernel = "linux"
@@ -215,11 +261,22 @@ def build_plan(cfg, env):
     if "snapshots" in extras and cfg.filesystem != "btrfs":
         notes.append("snapshots need btrfs — skipped")
         extras.remove("snapshots")
-    for x, later in (("flatpak", "auxo-tweak flatpak on"), ("gaming", "auxo-tweak gaming on"),
-                     ("discord", "auxo-tweak apps discord")):
-        if x in extras and not env.online:
-            notes.append(f"{x} needs internet — skipped (add it later: sudo {later})")
+    later_cmd = {"flatpak": "auxo-tweak flatpak on", "gaming": "auxo-tweak gaming on",
+                 "discord": "auxo-tweak apps discord", "blender": "xbps-install blender", "nvidia": "auxo-tweak nvidia on"}
+    for x in [x for x in extras if x in ONLINE_EXTRAS]:
+        if not env.online:
+            notes.append(f"{x} needs internet — skipped (add it later: sudo {later_cmd[x]})")
             extras.remove(x)
+    packages = list(cfg.packages)
+    vpn = cfg.vpn
+    if vpn == "mullvad" and not env.online:
+        notes.append("Mullvad needs internet — skipped (add it later: auxo-tweak vpn mullvad ACCOUNT)")
+        vpn = ""
+    if vpn == "file" and cfg.vpn_file.endswith(".ovpn"):
+        packages.append("NetworkManager-openvpn")      # OpenVPN needs NetworkManager's plugin
+    if packages and not env.online:
+        notes.append(f"apps need internet — skipped (add them later: sudo xbps-install {' '.join(packages)})")
+        packages = []
 
     # 1 ── partitions
     if cfg.mode == "erase":
@@ -331,6 +388,8 @@ def build_plan(cfg, env):
         acts.append(tweak(T, "grub-theme", cfg.style))       # the boot menu matches the style
     if "drivers" in extras:
         acts.append(tweak(T, "drivers", "--prune", "--no-initramfs"))
+    if "nvidia" in extras:
+        acts.append(tweak(T, "nvidia", "on"))
     for x in ("zram",):
         if x in extras:
             acts.append(tweak(T, x, "on"))
@@ -342,11 +401,17 @@ def build_plan(cfg, env):
         acts.append(tweak(T, "gaming", "on", *u))
     if "discord" in extras:
         acts.append(tweak(T, "apps", "discord"))
+    apps = (["blender"] if "blender" in extras else []) + packages
+    if apps:
+        # soft: one package missing from the mirror shouldn't stop the install
+        acts.append(Cmd(chroot(T, "xbps-install", "-Sy", *dict.fromkeys(apps)), soft=True, desc="apps"))
     acts.append(Write(f"{T}/home/{cfg.username}/.config/autostart/auxo-welcome.desktop",
                       "[Desktop Entry]\nType=Application\nName=Welcome to Auxo\nExec=auxo-welcome\n"
                       "X-GNOME-Autostart-enabled=true\n"))
     acts.append(Cmd(chroot(T, "chown", "-R", f"{cfg.username}:{cfg.username}", f"/home/{cfg.username}"), soft=True))
     steps.append(Step("auxo", "Setting up your desktop", acts, weight=8))
+    if vpn:
+        steps.append(Step("vpn", "Setting up the VPN", [_vpn(cfg, T)]))
 
     # 9 ── boot
     acts = [Cmd(chroot(T, "dracut", "--regenerate-all", "--force"))]

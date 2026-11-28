@@ -190,6 +190,63 @@ check("Steam and Discord are on by default", "gaming" in DEFAULT_EXTRAS and "dis
 T, steps, notes, L = dry_run(InstallConfig(disk="/dev/sda", username="kim", password="pw"), Env(efi=True, online=True))
 check("default online install: Steam + Discord", has(L, "auxo-tweak gaming on --user kim") and has(L, "auxo-tweak apps discord"))
 
+print("▲ plan: the minimal ISO (5.0), Blender, NVIDIA, apps, VPN")
+MIN = ("none",)        # what the minimal live system carries: no desktop
+_, _, n_min, L_min = dry_run(InstallConfig(disk="/dev/sda", username="sam", password="pw"),
+                             Env(efi=True, online=False, local_desktops=MIN))
+check("offline from the minimal ISO: a text console, with how to add the desktop",
+      has(L_min, "auxo-tweak desktop none --replace") and any("sudo auxo-tweak desktop hyprland" in n for n in n_min))
+_, _, n_on, L_on = dry_run(InstallConfig(disk="/dev/sda", username="sam", password="pw"),
+                           Env(efi=True, online=True, local_desktops=MIN))
+check("online from the minimal ISO: Hyprland downloads", has(L_on, "auxo-tweak desktop hyprland --replace") and not n_on)
+c = InstallConfig(disk="/dev/sda", username="sam", password="pw", extras=["drivers", "blender", "nvidia"],
+                  packages=["krita", "obs"])
+_, _, _, L_b = dry_run(c, Env(efi=True, online=True, local_desktops=MIN))
+check("Blender + picked apps install in one go", has(L_b, "xbps-install -Sy blender krita obs"))
+check("NVIDIA forced on", has(L_b, "auxo-tweak nvidia on") and has(L_b, "auxo-tweak drivers --prune"))
+_, _, n_b2, L_b2 = dry_run(c, Env(efi=True, online=False, local_desktops=MIN))
+check("offline: no apps, no NVIDIA, notes say how", not has(L_b2, "xbps-install -Sy") and not has(L_b2, "nvidia on")
+      and any("xbps-install krita obs" in n for n in n_b2))
+check("bad package names refused", any("package" in e for e in validate(InstallConfig(disk="/dev/sda", username="sam",
+      password="pw", packages=["ok", "rm -rf /"]))))
+cv = InstallConfig(disk="/dev/sda", username="sam", password="pw", vpn="mullvad", vpn_account="1234 5678 9012 3456",
+                   vpn_country="se", vpn_autoconnect=True)
+check("Mullvad account checked (16 digits)", not validate(cv) and validate(InstallConfig(
+    disk="/dev/sda", username="sam", password="pw", vpn="mullvad", vpn_account="123")))
+_, steps_v, _, L_v = dry_run(cv, Env(efi=True, online=True))
+check("VPN step: auxo-tweak vpn mullvad, after the desktop", [s.key for s in steps_v].index("vpn")
+      > [s.key for s in steps_v].index("auxo") and has(L_v, "auxo-tweak vpn mullvad •••• --country se"))
+check("the account number never reaches the log", not any("1234567890123456" in l for l in L_v))
+check("account number redacted in the review", InstallConfig(vpn_account="1234").to_dict()["vpn_account"] != "1234")
+_, _, n_v2, L_v2 = dry_run(cv, Env(efi=True, online=False))
+check("Mullvad offline: skipped with a note", not has(L_v2, "vpn mullvad") and any("Mullvad needs internet" in n for n in n_v2))
+cf = InstallConfig(disk="/dev/sda", username="sam", password="pw", vpn="file", vpn_file="/mnt/proton-ch.ovpn")
+_, _, _, L_f = dry_run(cf, Env(efi=True, online=True))
+check("VPN file import (OpenVPN gets NetworkManager's plugin)", has(L_f, "auxo-tweak vpn import /mnt/proton-ch.ovpn")
+      and has(L_f, "NetworkManager-openvpn"))
+from auxo_install.plan import autoconnect_keyfile  # noqa: E402
+kf = "[connection]\nid=mullvad-se1\nautoconnect=false\ntype=wireguard\n"
+check("keyfile: connect at startup on/off", "autoconnect=true" in autoconnect_keyfile(kf, True)
+      and "autoconnect=true" in autoconnect_keyfile("[connection]\nid=x\n", True)
+      and "autoconnect=false" in autoconnect_keyfile(kf, False))
+from auxo_install import probe  # noqa: E402
+import io  # noqa: E402
+buf = io.StringIO()
+fx = parse_lsblk(json.load(open(os.path.join(HERE, "tests/fixtures/lsblk.json"))))
+probe.dump(Env(efi=True, online=True, local_desktops=MIN), fx, gpu_list=[("nvidia", "GeForce RTX 5080")],
+           zones=["Europe/London"], out=buf)
+recs = [l.split("\t") for l in buf.getvalue().splitlines()]
+kinds = {r[0] for r in recs}
+check("probe: every kind the C installer reads", {"sys", "gpu", "kbd", "loc", "tz", "disk", "part", "desk", "style",
+                                                  "acc", "kern", "shell", "extra", "app"} <= kinds)
+check("probe: UTC first, disks with sizes, Hyprland downloads", [r[1] for r in recs if r[0] == "tz"][0] == "UTC"
+      and any(r[0] == "disk" and r[1] == "/dev/nvme0n1" and "TB" in r[2] for r in recs)
+      and any(r[:2] == ["desk", "hyprland"] and r[4] == "1" for r in recs))
+check("probe: Blender is an install option", any(r[:2] == ["extra", "blender"] for r in recs))
+check("probe: no tabs or newlines leak into fields", all(len(r) >= 2 for r in recs))
+check("lspci → GPU vendors", probe.gpus("01:00.0 VGA compatible controller [0300]: NVIDIA Corporation AD103 [GeForce RTX 5080] [10de:2c02] (rev a1)\n"
+      "00:02.0 Display controller [0380]: Intel Corporation UHD [8086:a780]\n") == [("nvidia", "NVIDIA Corporation AD103 [GeForce RTX 5080]"), ("intel", "Intel Corporation UHD")])
+
 print("▲ runner")
 T = tempfile.mkdtemp()
 ctx = Context(T, dry_run=False, log_path=os.path.join(T, "log"))

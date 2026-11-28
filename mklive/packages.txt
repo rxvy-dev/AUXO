@@ -1,5 +1,7 @@
-# Auxo Linux live ISO — packages on top of base-system (one per line, # comments)
-# Every name checked against void-packages. auxo-tools / auxo-installer come from the local repo.
+# Auxo GNU/Linux live ISO (AUXO 5.0): a minimal console system that runs the text installer
+# (auxo-tui) on tty1. No desktop: the one you pick downloads during the install (Hyprland comes
+# from Auxo's own repository, which the ISO carries). Offline, you get this console system.
+# One package per line, # comments. Every name checked against void-packages.
 
 # Auxo
 auxo-tools
@@ -23,101 +25,21 @@ dosfstools
 cryptsetup
 lvm2
 ntfs-3g
+ncurses
+terminus-font
 
-# live desktop: Hyprland with the Auxo Shell in its Windows layout (AUXO 5.0 "Bloodmoon"). Hyprland comes from Auxo's own repository
-# (built by .github/workflows/build-hyprland.yml); Sway is the fallback when a PC or VM has no 3D.
-# Same lists as DESKTOPS["hyprland"] + live_packages() in auxo_desktops.py (tests check they match),
-# so Hyprland (every style) and Sway install offline.
+# network: Wi-Fi with nmtui, and VPNs (Mullvad / WireGuard / OpenVPN) set up by the installer
 dbus
-elogind
-polkit
-polkit-gnome
 NetworkManager
-network-manager-applet
-pipewire
-wireplumber
-alsa-pipewire
-pulseaudio-utils
-xdg-user-dirs
-xdg-utils
-upower
-udisks2
-hyprland
-hyprpaper
-hypridle
-hyprlock
-xdg-desktop-portal-hyprland
-# the Auxo Shell
-quickshell
-qt6-svg
-qt6-declarative
-python3-Pillow
-fontconfig
-qt6ct
-qt5ct
-sway
-swaybg
-swayidle
-swaylock
-xdg-desktop-portal-wlr
-xdg-desktop-portal-gtk
-Waybar
-wofi
-mako
-grim
-slurp
-wl-clipboard
-swappy
-cliphist
-rofimoji
-gammastep
-swww
-mpvpaper
-qt6-wayland
-qt5-wayland
-kitty
-foot
-Thunar
-thunar-archive-plugin
-gvfs
-blueman
-brightnessctl
-playerctl
-power-profiles-daemon
-font-awesome6
-breeze-gtk
-breeze-icons
-adwaita-icon-theme
-# desktop widgets + VPNs
-python3-gobject
-gtk-layer-shell
 wireguard-tools
-firefox
+NetworkManager-openvpn
+openvpn
 
-# login + theming used by the installed system
-greetd
-tuigreet
-noto-fonts-ttf
-noto-fonts-emoji
-font-inter
-font-firacode
-papirus-icon-theme
-
-# graphics (NVIDIA comes from nonfree after install: auxo-tweak nvidia on)
-mesa-dri
-vulkan-loader
-mesa-vulkan-radeon
-mesa-vulkan-intel
-mesa-vaapi
-intel-video-accel
-
-# shells
+# the console system you get offline (and keep under any desktop)
 zsh
 zsh-autosuggestions
 zsh-syntax-highlighting
 zsh-completions
-
-# system
 snapper
 grub-btrfs
 inotify-tools
@@ -127,9 +49,6 @@ chrony
 socklog-void
 newt
 python3
-python3-pyqt6
-python3-pyqt6-gui
-python3-pyqt6-widgets
 pciutils
 usbutils
 sudo
@@ -138,9 +57,4 @@ nano
 curl
 git
 fastfetch
-
-# VM guest tools (auxo-tweak drivers --prune keeps only the right one)
-qemu-ga
-spice-vdagent
-open-vm-tools
-virtualbox-ose-guest
+btop

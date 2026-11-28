@@ -325,7 +325,7 @@ def greetd_config(accent, cmd=None):
     c = TUI_COLOR.get(accent, "magenta")
     theme = f"border={c};title={c};greet=white;prompt={c};input=white;action={c};button={c};time=darkgray;text=gray"
     args = ["tuigreet", "--time", "--remember", "--remember-user-session",
-            "--greeting 'Auxo Linux — climb your own setup'", f"--theme '{theme}'",
+            "--greeting 'Auxo GNU/Linux — climb your own setup'", f"--theme '{theme}'",
             "--sessions /usr/share/wayland-sessions", "--xsessions /usr/share/xsessions",
             "--xsession-wrapper 'startx /usr/bin/env'"]
     if cmd:
@@ -370,7 +370,7 @@ def motd(accent):
     r, g, b = hex_to_rgb(ACCENTS[accent][0])
     r2, g2, b2 = hex_to_rgb(ACCENTS[accent][1])
     c1, c2, rs = f"\033[38;2;{r};{g};{b}m", f"\033[38;2;{r2};{g2};{b2}m", "\033[0m"
-    return (f"\n{c1}      /\\       {rs}\033[1mAuxo Linux{rs}  —  climb your own setup\n"
+    return (f"\n{c1}      /\\       {rs}\033[1mAuxo GNU/Linux{rs}  —  climb your own setup\n"
             f"{c1}     /  \\      {rs}  auxo-tweak   change accent, kernel, desktop, shell\n"
             f"{c2}    / /\\ \\     {rs}  auxo-update  snapshot + update everything\n"
             f"{c2}   /_/  \\_\\    {rs}  auxo-fetch   system summary\n\n")

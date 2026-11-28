@@ -296,9 +296,9 @@ else
 fi
 rm -rf "$ST"
 check "ISO ships cybervis, not the CJK font"  "sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx cybervis && ! sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx noto-fonts-cjk-sans"
-check "ISO has no Plasma or SDDM (5.0)"     "! sed 's/#.*//' $HERE/mklive/packages.txt | grep -qE '^(plasma-desktop|sddm|konsole|dolphin)$' && ! grep -qx sddm $HERE/mklive/services.txt && grep -qx greetd $HERE/mklive/services.txt"
-check "ISO live desktop = auxo-tweak's Hyprland + Sway (offline install)" "python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); from auxo_desktops import DESKTOPS, live_packages; import re; iso=set(re.sub(r'#.*','',open('$HERE/mklive/packages.txt').read()).split()); sys.exit(not all(p in iso for p in live_packages() + DESKTOPS['sway']['packages']))\""
-check "live session: Auxo Shell island in /etc/skel, greetd autologin" "grep -q 'auxo-tweak rice hyprland --user auxoskel' $HERE/mklive/postsetup.sh && grep -q 'initial_session' $HERE/mklive/postsetup.sh && grep -q 'hyprland-repo' $HERE/scripts/build-iso-inner.sh"
+check "ISO has no desktop or login screen (5.0: minimal)" "! sed 's/#.*//' $HERE/mklive/packages.txt | grep -qE '^(plasma-desktop|sddm|konsole|dolphin|hyprland|sway|greetd|firefox|quickshell|python3-pyqt6)$' && ! grep -qxE 'sddm|greetd' $HERE/mklive/services.txt"
+check "ISO: installer, Wi-Fi + VPN tools, the console system" "for p in auxo-installer ncurses NetworkManager wireguard-tools NetworkManager-openvpn zsh snapper terminus-font; do sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx \$p || exit 1; done"
+check "live: tty1 starts the text installer; Hyprland's repo rides along" "grep -q 'sudo auxo-installer' $HERE/mklive/include/etc/profile.d/auxo-live.sh && grep -q '/dev/tty1' $HERE/mklive/include/etc/profile.d/auxo-live.sh && sh -n $HERE/mklive/include/etc/profile.d/auxo-live.sh && grep -q 'hyprland-repo' $HERE/scripts/build-iso-inner.sh && ! grep -q 'initial_session' $HERE/mklive/postsetup.sh"
 check "live initramfs config is removed on install" "grep -q '90-auxo-live.conf' $HERE/installer/auxo_install/plan.py && grep -q '90-auxo-live.conf' $HERE/mklive/postsetup.sh"
 check "package list has no stray comments"   "! sed 's/#.*//' $HERE/mklive/packages.txt | xargs | grep -q '#'"
 check "ISO build installs a compiler"        "grep -q 'xbps-install -y .* gcc' $HERE/scripts/build-iso-inner.sh"
@@ -372,7 +372,7 @@ check "PipeWire autostarts + ALSA goes through it" "echo \"\$out\" | grep -q 'ln
 check "alsa-pipewire installed with every desktop" "[ -e $ROOT/var/db/xbps/.auxo-test/alsa-pipewire ] && python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); from auxo_desktops import DESKTOPS as D; sys.exit(not all('alsa-pipewire' in d['packages'] for k,d in D.items() if d['packages']))\""
 check "tiling rices start PipeWire themselves" "grep -q '^exec-once = pipewire' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && grep -q '^exec pipewire' $PKG/share/auxo/rices/sway/sway/config && grep -q '^exec --no-startup-id pipewire' $PKG/share/auxo/rices/i3/i3/config"
 check "i3 + Cinnamon get a D-Bus session"    "python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); from auxo_desktops import DESKTOPS as D; sys.exit(not all('dbus-run-session' in D[k]['cmd'] for k in ('i3','cinnamon','sway')))\""
-check "ISO sets up sound for the live session" "grep -q '10-wireplumber.conf' $HERE/mklive/postsetup.sh && sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx alsa-pipewire"
+check "auxo-tui is built into the installer package" "grep -q 'installer/tui/auxo-tui.c' $HERE/packages/build-xbps.sh && grep -q 'ncurses-devel' $HERE/scripts/build-iso-inner.sh"
 check "doctor checks sound"                  "\"$T\" doctor --json | python3 -c 'import json,sys; sys.exit(\"sound\" not in [c[\"id\"] for c in json.load(sys.stdin)])'"
 sed -i "s/^DESKTOP=.*/DESKTOP=\"$prev\"/" "$ROOT/etc/auxo/auxo.conf"
 
@@ -541,7 +541,7 @@ check "apps chat: xbps for the rest, Flathub for Discord" "echo \"\$out\" | grep
 check "no bundle asks xbps for a restricted package" "python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); from auxo_apps import APP_BUNDLES, FLATPAK_APPS; sys.exit(any(p=='discord' and p not in FLATPAK_APPS for _,(d,ps) in APP_BUNDLES.items() for p in ps))\""
 check "unknown bundle refused"                "! \"$T\" apps nope >/dev/null 2>&1"
 check "Settings app + menu entry ship"        "python3 -m py_compile $PKG/bin/auxo-settings && grep -q '^Exec=auxo-settings' $PKG/applications/auxo-settings.desktop"
-check "ISO has the PyQt6 GUI modules"         "sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx python3-pyqt6-widgets && sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx python3-pyqt6-gui"
+check "installed systems still get the PyQt6 apps" "python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); from auxo_desktops import DESKTOPS as D; sys.exit('python3-pyqt6-widgets' not in D['hyprland']['packages'])\""
 
 echo "▲ info / fetch / scripts"
 out=$("$T" info 2>&1); echo "$out" | sed 's/^/    /' | head -6

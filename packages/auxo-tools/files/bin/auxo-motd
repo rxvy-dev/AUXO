@@ -109,9 +109,9 @@ def greeting(hour):
 def os_name():
     try:
         d = dict(l.rstrip().split("=", 1) for l in open(ROOT + "/etc/os-release") if "=" in l)
-        return d.get("PRETTY_NAME", "Auxo Linux").strip('"')
+        return d.get("PRETTY_NAME", "Auxo GNU/Linux").strip('"')
     except OSError:
-        return "Auxo Linux"
+        return "Auxo GNU/Linux"
 
 
 def uptime():

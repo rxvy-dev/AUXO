@@ -79,7 +79,7 @@ def os_name():
     d = read_kv("/etc/os-release")
     name = d.get("PRETTY_NAME", "Linux")
     if d.get("ID") == "auxo" and d.get("VERSION"):
-        name = f"{d.get('NAME', 'Auxo Linux')} {d['VERSION']}"
+        name = f"{d.get('NAME', 'Auxo GNU/Linux')} {d['VERSION']}"
     return name
 
 

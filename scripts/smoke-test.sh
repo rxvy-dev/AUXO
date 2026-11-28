@@ -2,7 +2,7 @@
 # Headless boot test for an Auxo ISO (used by CI, works locally too).
 #
 # Boots the ISO's kernel in QEMU with a serial console, waits for the live
-# system to reach a login prompt, then waits for the desktop and saves a screenshot.
+# system to reach a login prompt, then waits for the text installer on tty1 and saves a screenshot.
 #
 #   ./scripts/smoke-test.sh out/auxo-linux-*.iso [timeout-seconds]
 #
@@ -52,26 +52,25 @@ done
 fail=0
 check() { if grep -qE "$1" "$LOG"; then echo "  ✓ $2"; else echo "  ✗ $2"; fail=1; fi; }
 check "runit|runsvdir|Starting" "runit started"
-check "Auxo Linux" "Auxo branding on the console"
+check "Auxo (GNU/)?Linux" "Auxo branding on the console"
 check "login:" "reached a login prompt"
 
 if (( ok )); then
-  echo "booted — waiting 90s for the live desktop (the Auxo Shell on Hyprland; Sway without 3D), then a screenshot"
-  sleep 90
+  echo "booted — waiting 40s for the text installer on tty1, then a screenshot"
+  sleep 40
   qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$OUT/screen.ppm\"}}"
   sleep 2
   if command -v convert >/dev/null && [[ -f $OUT/screen.ppm ]]; then
     convert "$OUT/screen.ppm" "$OUT/screen.png" && rm -f "$OUT/screen.ppm"
-    # the live desktop, not a text console or a login screen. AUXO 5's Bloodmoon desktop is nearly
-    # black, so brightness says little: a console has a handful of colours, the pixel-art wallpaper
-    # with its red moon and the shell's anti-aliased text have many, and some are clearly red.
+    # AUXO 5.0 boots to the text installer (auxo-tui), not a desktop: a dark console with the red
+    # AUXO banner and pixel Axo. A bare login prompt or a shell is grey on black: no red at all.
     bright=$(convert "$OUT/screen.png" -colorspace Gray -format '%[fx:int(mean*100)]' info: 2>/dev/null || echo 0)
     colours=$(convert "$OUT/screen.png" -format '%k' info: 2>/dev/null || echo 0)
-    vivid=$(convert "$OUT/screen.png" -colorspace HSL -channel G -separate +channel -threshold 50% \
-            -format '%[fx:int(mean*1000)]' info: 2>/dev/null || echo 0)
-    echo "  screen: brightness ${bright}%, ${colours} colours, vivid pixels ${vivid}‰"
-    if (( bright >= 25 || (colours >= 40 && vivid >= 5) )); then echo "  ✓ the live desktop is on screen"
-    else echo "  ✗ no live desktop on screen (black or text only)"; fail=1; fi
+    red=$(convert "$OUT/screen.png" -fx 'r>0.6 && g<0.35 && b<0.35 ? 1 : 0' -colorspace Gray \
+          -format '%[fx:int(mean*1000)]' info: 2>/dev/null || echo 0)
+    echo "  screen: brightness ${bright}%, ${colours} colours, red pixels ${red}‰"
+    if (( red >= 5 )); then echo "  ✓ the Auxo installer is on screen"
+    else echo "  ✗ no installer on screen (a plain console?)"; fail=1; fi
   fi
 fi
 qmp '{"execute":"quit"}'

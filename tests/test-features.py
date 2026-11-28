@@ -232,10 +232,11 @@ check("auxo-autostart: shell syntax + only auxo-* entries",
       and "auxo-*.desktop" in open(f"{PKG}/bin/auxo-autostart").read())
 post = open(f"{HERE}/mklive/postsetup.sh").read()
 sway_conf = open(f"{PKG}/share/auxo/rices/sway/sway/config").read()
-check("live user gets the island (Auxo style); the Sway fallback runs the Auxo Shell too",
-      post.index("rice sway") < post.index("rice hyprland --user") and "hyprland-win" not in post
+check("no live desktop rice (5.0 minimal ISO); the Sway fallback runs the Auxo Shell",
+      "rice hyprland --user" not in post and "hyprland-win" not in post
       and "AUXO_SWAY_SHELL=1" in open(f"{PKG}/bin/auxo-session").read() and "exec auxo-shell" in sway_conf)
-check("ISO desktop entry has no konsole", "konsole" not in open(f"{HERE}/mklive/include/usr/share/applications/auxo-install.desktop").read())
+check("ISO boots to the text installer, no live desktop entries", not os.path.exists(f"{HERE}/mklive/include/usr/share/applications")
+      and "auxo-installer" in open(f"{HERE}/mklive/include/etc/profile.d/auxo-live.sh").read())
 
 print("▲ auxo-fetch")
 Fe = load_script("auxo_fetch", f"{PKG}/bin/auxo-fetch")

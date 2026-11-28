@@ -47,7 +47,30 @@ EXTRAS = {
     "flatpak": "Flatpak + Flathub app store",
     "gaming": "Steam + gaming tools (GameMode, MangoHud, gamescope)",
     "discord": "Discord (from Flathub)",
+    "blender": "Blender: 3D modelling, animation and rendering",
+    "nvidia": "NVIDIA's own driver even if the GPU isn't detected (otherwise: automatic)",
 }
+# extras that download (skipped when the install is offline)
+ONLINE_EXTRAS = {"flatpak", "gaming", "discord", "blender", "nvidia"}
+VPNS = {"": "No VPN", "mullvad": "Mullvad (account number)",
+        "file": "Proton VPN or any WireGuard / OpenVPN file"}
+MULLVAD_RE = re.compile(r"^\d{16}$")
+PACKAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$")
+# the apps the text installer offers (any other package is a search away)
+APPS = [
+    ("gimp", "GIMP: photo editing"),
+    ("krita", "Krita: digital painting"), ("inkscape", "Inkscape: vector drawing"),
+    ("kdenlive", "Kdenlive: video editing"), ("obs", "OBS Studio: recording and streaming"),
+    ("audacity", "Audacity: audio editing"), ("darktable", "darktable: RAW photos"),
+    ("godot", "Godot: game engine"), ("libreoffice", "LibreOffice: documents, sheets, slides"),
+    ("thunderbird", "Thunderbird: email"), ("keepassxc", "KeePassXC: passwords"),
+    ("vlc", "VLC: plays everything"), ("mpv", "mpv: minimal video player"),
+    ("chromium", "Chromium: a second browser"), ("telegram-desktop", "Telegram"),
+    ("vscode", "Code - OSS: code editor"), ("neovim", "Neovim: terminal editor"),
+    ("base-devel", "Compilers and build tools"), ("podman", "Podman: containers"),
+    ("qbittorrent", "qBittorrent: torrents"), ("btop", "btop: system monitor in the terminal"),
+    ("cava", "cava: audio visualizer in the terminal"), ("gparted", "GParted: partition editor"),
+]
 DEFAULT_EXTRAS = ["snapshots", "zram", "drivers", "gaming", "discord"]
 # Hyprland styles: the rices `auxo-tweak rice` applies on top of the Auxo Hyprland rice
 # (kept in step with auxo_desktops.HYPR_STYLES; tests/test-installer.py checks)
@@ -78,11 +101,17 @@ class InstallConfig:
     root_password: str = ""        # empty = root locked, use sudo
     hostname: str = "auxo"
     extras: list = field(default_factory=lambda: list(DEFAULT_EXTRAS))
+    packages: list = field(default_factory=list)   # any other packages (the text installer's app picker)
+    vpn: str = ""                  # "" | mullvad (account number) | file (a WireGuard .conf / OpenVPN .ovpn)
+    vpn_account: str = ""          # Mullvad account number
+    vpn_country: str = ""          # Mullvad: servers in this country (code or name; empty = a few good ones)
+    vpn_file: str = ""             # file: path on the live system (a USB stick, say)
+    vpn_autoconnect: bool = False  # connect at every startup
 
     def to_dict(self, redact=True):
         d = asdict(self)
         if redact:
-            for k in ("password", "root_password"):
+            for k in ("password", "root_password", "vpn_account"):
                 d[k] = "•" * 8 if d[k] else ""
         return d
 
@@ -123,6 +152,15 @@ def validate(cfg, efi=True):
             errs.append("The root and EFI partitions must be different.")
     if cfg.style not in STYLES:
         errs.append(f"Unknown style {cfg.style}.")
+    if cfg.vpn not in VPNS:
+        errs.append(f"Unknown VPN {cfg.vpn}.")
+    elif cfg.vpn == "mullvad" and not MULLVAD_RE.match(cfg.vpn_account.replace(" ", "")):
+        errs.append("Mullvad account number: the 16 digits from mullvad.net.")
+    elif cfg.vpn == "file" and not cfg.vpn_file:
+        errs.append("VPN: which WireGuard or OpenVPN file?")
+    bad = [p for p in cfg.packages if not PACKAGE_RE.match(str(p))]
+    if bad:
+        errs.append(f"Not a package name: {', '.join(map(str, bad))}.")
     if cfg.filesystem not in FILESYSTEMS:
         errs.append(f"Unknown filesystem {cfg.filesystem}.")
     return errs

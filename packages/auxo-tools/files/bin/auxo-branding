@@ -2,8 +2,8 @@
 # Applies Auxo's name to os-release and the login banner. Run by the auxo-tools
 # package on install and by auxo-update after updates (base-files owns these files).
 cat > /etc/os-release <<'OS'
-NAME="Auxo Linux"
-PRETTY_NAME="Auxo Linux"
+NAME="Auxo GNU/Linux"
+PRETTY_NAME="Auxo GNU/Linux 5.0 Bloodmoon"
 ID=auxo
 ID_LIKE=void
 VERSION_ID="5.0"
@@ -17,4 +17,4 @@ SUPPORT_URL="https://discord.gg/XbQ66dH5a7"
 BUG_REPORT_URL="https://github.com/rxvy-dev/AUXO/issues"
 LOGO=auxo-logo
 OS
-printf '\033[1mAuxo Linux\033[0m \\r (\\l)\n\n' > /etc/issue
+printf '\033[1;31mAuxo GNU/Linux\033[0m \\r (\\l)\n\n' > /etc/issue

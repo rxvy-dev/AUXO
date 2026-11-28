@@ -50,7 +50,7 @@ def system_prompt():
         problems = "\n".join(f"- {c['title']}: {c['problem']} (fix: {c['hint']})" for c in bad) or "none found"
     except ValueError:
         problems = "unknown"
-    return f"""You are Auxo AI, the assistant built into Auxo Linux. You run locally on the user's PC.
+    return f"""You are Auxo AI, the assistant built into Auxo GNU/Linux. You run locally on the user's PC.
 Auxo is based on Void Linux: runit services (not systemd), xbps packages (xbps-install, xbps-remove, xbps-query),
 no AUR (use Flatpak or xbps-src). Never suggest systemctl, apt, pacman or dnf.
 Prefer Auxo's own tools: auxo-tweak (below), Auxo Settings (the graphical app), auxo-update (safe update with a
