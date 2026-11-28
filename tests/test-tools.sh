@@ -323,6 +323,11 @@ check "wallpaper follows the choice"          "[ \$(readlink $LC/wallpaper.png) 
 check "missing wallpaper refused"             "! \"$T\" wallpaper /nope.png --user alex >/dev/null 2>&1"
 "$T" look reset --user alex --no-apply >/dev/null 2>&1
 check "reset brings the defaults back"        "grep -q 'gaps_out = 16' $LC/look-hyprland.conf && ! grep -q '^mode=\"light' $LC/look.conf"
+"$T" mood toxic --user alex --no-apply >/dev/null 2>&1
+check "mood: wallpaper + colours from it"     "grep -q 'auxo-mood-toxic.png' $LC/look.conf && grep -q '^colors=\"wallpaper' $LC/look.conf"
+check "mood: list + unknown refused"          "\"$T\" mood --user alex | grep -q frost && ! \"$T\" mood pastel --user alex >/dev/null 2>&1"
+check "mood wallpapers ship (pixel art, 2K)"  "python3 -c 'from PIL import Image; import sys; sys.exit(0 if all(Image.open(\"$PKG/share/wallpapers/auxo-mood-\"+m+\".png\").size==(2560,1440) for m in (\"toxic\",\"frost\",\"ember\",\"void\",\"sakura\")) else 1)'"
+"$T" look reset --user alex --no-apply >/dev/null 2>&1
 
 echo "▲ session rices (GNOME / Xfce / Cinnamon) + Chrono"
 out=$("$T" rice gnome --user alex 2>&1)

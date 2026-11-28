@@ -43,6 +43,11 @@ color: "transparent"
         { t: "Screenshot", k: "capture print screen", icon: "camera", run: () => { Shell.closeAll(); Shell.screenshot = true } },
         { t: "Change wallpaper", k: "background picture", icon: "image", run: () => { Shell.closeAll(); Shell.wallpapers = true } },
         { t: "Update the system", k: "upgrade auxo-update", icon: "download", run: () => Quickshell.execDetached(["kitty", "-e", "auxo-update"]) }]
+    // moods: the whole desktop in a new colour (auxo-tweak mood)
+    readonly property var moods: [
+        { n: "bloodmoon", t: "Bloodmoon", k: "red blood default" }, { n: "toxic", t: "Toxic", k: "green acid" },
+        { n: "frost", t: "Frost", k: "blue ice cold" }, { n: "ember", t: "Ember", k: "orange fire" },
+        { n: "void", t: "Void", k: "purple violet" }, { n: "sakura", t: "Sakura", k: "pink" }]
 
     onQueryChanged: { current = 0; files = []; fileTimer.restart(); results = build() }
     Connections {
@@ -73,6 +78,10 @@ color: "transparent"
                 out.push({ icon: "settings-cog", t: p.t, s: "Settings", run: () => Quickshell.execDetached(["auxo-settings", p.page]) })
         for (const x of actions)
             if ((x.t + " " + x.k).toLowerCase().indexOf(ql) >= 0) out.push({ icon: x.icon, t: x.t, s: "Action", run: x.run })
+        for (const m of moods)
+            if (("mood theme colour color " + m.t + " " + m.k).toLowerCase().indexOf(ql) >= 0)
+                out.push({ icon: "colors-swatch", t: "Mood: " + m.t, s: "Turn the whole desktop " + m.k.split(" ")[0],
+                           run: () => Quickshell.execDetached(["auxo-tweak", "mood", m.n]) })
         for (const f of files) out.push({ icon: f.dir ? "folder" : "file", t: f.name, s: f.path, run: () => Quickshell.execDetached(["xdg-open", f.path]) })
         out.push({ icon: "earth", t: "Search the web for “" + q + "”", s: "DuckDuckGo",
                    run: () => Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(q)]) })

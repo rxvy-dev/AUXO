@@ -3,7 +3,10 @@
 to 2560×1440 with hard pixel edges. Original artwork, made from code here.
 
   python3 branding/gen-bloodmoon.py [OUT.png]
+  python3 branding/gen-bloodmoon.py --moods      also the mood wallpapers (auxo-tweak mood): the same
+                                                 scene with the moon's colour turned (toxic, frost, …)
 """
+import colorsys
 import math
 import os
 import random
@@ -13,7 +16,10 @@ from PIL import Image
 
 W, H, SCALE = 320, 180, 8
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "../packages/auxo-tools/files/share/wallpapers/auxo-bloodmoon.png")
+WALL = os.path.join(HERE, "../packages/auxo-tools/files/share/wallpapers")
+# mood → hue turn (0..1) from Bloodmoon's red, and a saturation factor
+MOODS = {"toxic": (0.30, 1.0), "frost": (0.55, 0.85), "ember": (0.07, 1.0), "void": (0.76, 0.9), "sakura": (0.90, 0.75)}
+OUT = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else os.path.join(HERE, "../packages/auxo-tools/files/share/wallpapers/auxo-bloodmoon.png")
 
 # a small, limited palette keeps it looking like real pixel art
 SKY = [(6, 5, 8), (10, 7, 11), (16, 8, 13), (26, 9, 15), (40, 10, 17)]
@@ -84,9 +90,31 @@ def main():
     # the trail up the peak (as in the logo), a few lit pixels
     for x, y in ((80, 132), (82, 130), (84, 128), (86, 129), (88, 131), (90, 129), (92, 127), (94, 125)):
         px[x, y] = (200, 40, 48)
+    save(im, OUT)
+    if "--moods" in sys.argv:
+        for name, (turn, sat) in MOODS.items():
+            save(turned(im, turn, sat), os.path.join(WALL, f"auxo-mood-{name}.png"))
+
+
+def turned(im, turn, sat):
+    """The scene with every colour's hue turned (greys stay grey), so it stays the same pixel art."""
+    out = im.copy()
+    px = out.load()
+    cache = {}
+    for y in range(im.height):
+        for x in range(im.width):
+            c = px[x, y]
+            if c not in cache:
+                h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in c))
+                cache[c] = tuple(int(round(v * 255)) for v in colorsys.hls_to_rgb((h + turn) % 1, l, min(1, s * sat)))
+            px[x, y] = cache[c]
+    return out
+
+
+def save(im, path):
     big = im.resize((W * SCALE, H * SCALE), Image.NEAREST)
-    big.save(OUT, optimize=True)
-    print(OUT, os.path.getsize(OUT) // 1024, "KB")
+    big.save(path, optimize=True)
+    print(path, os.path.getsize(path) // 1024, "KB")
 
 
 if __name__ == "__main__":

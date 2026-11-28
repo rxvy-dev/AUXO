@@ -62,7 +62,7 @@ os.chmod(ai, 0o755)
 pk = os.path.join(bindir, "fake-pkexec")
 open(pk, "w").write(f'#!/bin/sh\nshift\necho "root $@" >> {calls}\n')
 os.chmod(pk, 0o755)
-os.environ.update(QT_QPA_PLATFORM="offscreen", AUXO_ROOT=root, AUXO_HOME=home, AUXO_LIB=f"{PKG}/lib",
+os.environ.update(QT_QPA_PLATFORM="offscreen", AUXO_ROOT=root, AUXO_HOME=home, AUXO_LIB=f"{PKG}/lib", AUXO_WALLPAPERS=f"{PKG}/share/wallpapers",
                   AUXO_TWEAK=fake, AUXO_PKEXEC=pk, AUXO_AI=ai, AUXO_WALLPAPER=fake)
 sys.path.insert(0, f"{PKG}/lib")
 import importlib.machinery  # noqa: E402
@@ -127,6 +127,8 @@ before = log().count("look set")
 win.set_look("bar", "bottom", now=True); wait_proc()
 check("bar position applies right away", "look set bar=bottom" in log() and log().count("look set") == before + 1)
 win.set_look("mode", "light", now=True); wait_proc(); wait(); shot("windows-light")
+moods = [b for b in win.findChildren(QPushButton) if b.objectName() == "mood"]
+check("Look: six moods with their wallpaper as the picture", len(moods) == 6 and all(not b.icon().isNull() for b in moods))
 check("Auxo apps stay Bloodmoon dark (light mode is for the desktop)", "#08080a" in win.styleSheet() and "Pixelify Sans" in win.styleSheet())
 
 win.nav.setCurrentRow(2); wait()
