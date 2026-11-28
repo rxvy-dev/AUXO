@@ -310,7 +310,7 @@ def render(info, small=False, logo=True, color=True, columns=100):
     RS, D, B = p.code("\033[0m"), p.code("\033[2m"), p.code("\033[1m")
 
     def level(pct):                                  # calm until it's nearly full
-        return p.code("\033[33m") if pct >= 75 else p.code("\033[31m") if pct >= 90 else D
+        return p.code("\033[31m") if pct >= 90 else p.code("\033[33m") if pct >= 75 else D
 
     def row(key, value):
         return f"{p.rgb(c1, True)}{key:>8}{RS}  {value}"
