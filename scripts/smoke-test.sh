@@ -58,6 +58,8 @@ check "login:" "reached a login prompt"
 if (( ok )); then
   echo "booted — waiting 40s for the text installer on tty1, then a screenshot"
   sleep 40
+  check "auxo: starting the installer" "the installer started on tty1"
+  if grep -q "auxo: the installer exited" "$LOG"; then echo "  ✗ the installer quit: $(grep -a 'auxo: the installer exited' "$LOG" | tail -1)"; fail=1; fi
   qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$OUT/screen.ppm\"}}"
   sleep 2
   if command -v convert >/dev/null && [[ -f $OUT/screen.ppm ]]; then

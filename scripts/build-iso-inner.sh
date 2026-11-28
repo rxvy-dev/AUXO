@@ -79,7 +79,6 @@ cd "$MK"
   -I "$INCLUDE" \
   -x "$SRC/mklive/postsetup.sh" \
   -e /bin/bash \
-  -C "live.autologin" \
   -T "Auxo GNU/Linux" \
   -o "$OUT/$ISO"
 

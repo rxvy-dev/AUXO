@@ -1,0 +1,14 @@
+#!/bin/sh
+# AUXO 5 live ISO: the text installer (auxo-tui) on the first console, in place of a login prompt.
+# runit starts it again whenever it exits. Other consoles (Alt+F2…F6) have normal logins.
+export TERM=linux LANG=en_US.UTF-8 HOME=/root SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+chvt 1 2>/dev/null
+# a readable font on big screens (the kernel's 8×16 font makes 240 tiny columns at 1080p)
+cols=$(stty size </dev/tty1 2>/dev/null | cut -d' ' -f2)
+if [ "${cols:-0}" -ge 200 ]; then setfont -C /dev/tty1 ter-v28b 2>/dev/null
+elif [ "${cols:-0}" -ge 150 ]; then setfont -C /dev/tty1 ter-v22b 2>/dev/null; fi
+echo "auxo: starting the installer on tty1" > /dev/console
+setsid -c auxo-installer </dev/tty1 >/dev/tty1 2>&1
+rc=$?
+echo "auxo: the installer exited (code $rc)" > /dev/console
+exec sleep 2

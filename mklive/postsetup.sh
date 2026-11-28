@@ -10,8 +10,11 @@ mkdir -p "$ROOTFS/etc/auxo"
 # system-wide Auxo defaults (accent, GRUB theme, console colours, MOTD)
 run auxo-tweak accent blood --no-grub --no-initramfs || true
 
-# ── AUXO 5.0: no live desktop. tty1 logs the live user in and /etc/profile.d/auxo-live.sh starts
-#    the text installer (auxo-tui); the desktop you pick downloads during the install.
+# ── AUXO 5.0: no live desktop. The text installer (auxo-tui) runs on tty1 as a runit service
+#    (/etc/sv/auxo-installer) in place of the login prompt; the desktop you pick downloads during
+#    the install. (mklive enables services before it copies the overlay, so the link is made here.)
+rm -f "$ROOTFS/etc/runit/runsvdir/default/agetty-tty1"
+ln -sf /etc/sv/auxo-installer "$ROOTFS/etc/runit/runsvdir/default/auxo-installer"
 #    Every console is UTF-8, so the installer's box and block characters draw.
 grep -q '^LANG=' "$ROOTFS/etc/locale.conf" 2>/dev/null || echo 'LANG=en_US.UTF-8' >> "$ROOTFS/etc/locale.conf"
 

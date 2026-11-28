@@ -342,6 +342,9 @@ def build_plan(cfg, env):
              Cmd(chroot(T, "dbus-uuidgen", "--ensure=/etc/machine-id")),
              Cmd(["ln", "-sf", "/etc/machine-id", f"{T}/var/lib/dbus/machine-id"], soft=True),
              Cmd(["rm", "-f", *[f"{T}{p}" for p in LIVE_FILES]]),
+             # the live ISO's installer on tty1 → the normal login prompt again
+             Cmd(["rm", "-rf", f"{T}/etc/sv/auxo-installer", f"{T}/etc/runit/runsvdir/default/auxo-installer"]),
+             Cmd(["ln", "-sfn", "/etc/sv/agetty-tty1", f"{T}/etc/runit/runsvdir/default/agetty-tty1"], soft=True),
              # the live session's desktop files in /etc/skel (Void's own skel has only shell dotfiles):
              # your account gets the desktop you pick, set up by auxo-tweak below
              Cmd(["rm", "-rf", *[f"{T}/etc/skel/{d}" for d in LIVE_SKEL]]),
