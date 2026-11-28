@@ -18,10 +18,11 @@ import auxo_shell as S
 PINS_FILE = os.path.join(S.HOME, ".config/auxo/bar-pins")
 WAYBAR_DIR = os.path.join(S.HOME, ".config/waybar")
 SIZES = (22, 30, 48)          # Auxo bar, Windows taskbar, Mac dock
-DEFAULT = ["thunar.desktop", "org.xfce.thunar.desktop", "firefox.desktop", "kitty.desktop", "foot.desktop",
+DEFAULT = ["auxo-files.desktop", "thunar.desktop", "org.xfce.thunar.desktop", "firefox.desktop", "kitty.desktop", "foot.desktop",
            "auxo-store.desktop", "steam.desktop", "com.discordapp.Discord.desktop", "auxo-settings.desktop"]
 # never pinned twice: whichever one is installed
-SAME = {"org.xfce.thunar.desktop": "thunar.desktop", "foot.desktop": "kitty.desktop"}
+SAME = {"org.xfce.thunar.desktop": "thunar.desktop", "thunar.desktop": "auxo-files.desktop",
+        "foot.desktop": "kitty.desktop"}
 ICON_DIRS = ["icons/Papirus/64x64/apps", "icons/Papirus/48x48/apps", "icons/hicolor/scalable/apps",
              "icons/hicolor/256x256/apps", "icons/hicolor/128x128/apps", "icons/hicolor/64x64/apps",
              "icons/hicolor/48x48/apps", "icons/Adwaita/scalable/apps", "pixmaps"]

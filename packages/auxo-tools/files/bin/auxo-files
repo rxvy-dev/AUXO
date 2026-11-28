@@ -1,0 +1,868 @@
+#!/usr/bin/env python3
+"""auxo-files — Auxo Files, the AUXO 5 file manager, in the Bloodmoon look.
+
+  auxo-files [FOLDER | FILE …]
+
+Places on the left (home folders, drives, Trash), the path as clickable pieces, grid or list,
+search as you type (Enter searches every folder below), copy / cut / paste / rename / trash with
+the usual keys, drag and drop, and file work in the background so the window never freezes.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_ui as U  # noqa: E402
+
+from PyQt6.QtCore import QDir, QMimeData, QSize, QSortFilterProxyModel, Qt, QTimer, QUrl, pyqtSignal  # noqa: E402
+from PyQt6.QtGui import QAction, QDesktopServices, QFileSystemModel, QIcon, QKeySequence, QShortcut  # noqa: E402
+from PyQt6.QtCore import QFileInfo, QMimeDatabase  # noqa: E402
+from PyQt6.QtWidgets import (QAbstractItemView, QFileIconProvider, QStyledItemDelegate, QApplication, QHBoxLayout, QHeaderView, QInputDialog,  # noqa: E402
+                             QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                             QMessageBox, QPushButton, QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
+
+HOME = os.path.expanduser("~")
+TRASH = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local/share")), "Trash")
+STATE = os.path.join(HOME, ".config/auxo/files.conf")
+
+
+def xdg_dir(name, fallback):
+    """The user's own folder names (~/.config/user-dirs.dirs), e.g. a translated "Downloads"."""
+    try:
+        for line in open(os.path.join(HOME, ".config/user-dirs.dirs")):
+            if line.startswith(f"XDG_{name}_DIR="):
+                p = line.split("=", 1)[1].strip().strip('"').replace("$HOME", HOME)
+                if os.path.isdir(p):
+                    return p
+    except OSError:
+        pass
+    p = os.path.join(HOME, fallback)
+    return p if os.path.isdir(p) else None
+
+
+def places():
+    """[(icon, label, path)] for the sidebar: home folders, then drives."""
+    out = [("home", "Home", HOME)]
+    for key, name, icon in (("DESKTOP", "Desktop", "computer"), ("DOCUMENTS", "Documents", "list"),
+                            ("DOWNLOAD", "Downloads", "download"), ("MUSIC", "Music", "music"),
+                            ("PICTURES", "Pictures", "image"), ("VIDEOS", "Videos", "eye")):
+        p = xdg_dir(key, name)
+        if p and p != HOME:
+            out.append((icon, os.path.basename(p), p))
+    out.append(("trash", "Trash", "trash://"))
+    drives = []
+    for base in (f"/run/media/{os.environ.get('USER', '')}", "/media", "/mnt"):
+        try:
+            for d in sorted(os.listdir(base)):
+                p = os.path.join(base, d)
+                if os.path.ismount(p) or base != "/mnt":
+                    drives.append(("database", d, p))
+        except OSError:
+            pass
+    return out + drives + [("computer", "File system", "/")]
+
+
+def human(n):
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return str(n)
+
+
+def unique(dest_dir, name):
+    """name, or "name (2)", "name (3)" … if it's taken."""
+    base, ext = os.path.splitext(name) if not os.path.isdir(os.path.join(dest_dir, name)) else (name, "")
+    cand, i = name, 2
+    while os.path.lexists(os.path.join(dest_dir, cand)):
+        cand = f"{base} ({i}){ext}"
+        i += 1
+    return cand
+
+
+def trash(path):
+    """Move to the FreeDesktop trash (~/.local/share/Trash), so other apps can restore it too."""
+    os.makedirs(os.path.join(TRASH, "files"), exist_ok=True)
+    os.makedirs(os.path.join(TRASH, "info"), exist_ok=True)
+    name = unique(os.path.join(TRASH, "files"), os.path.basename(path.rstrip("/")))
+    with open(os.path.join(TRASH, "info", name + ".trashinfo"), "w") as f:
+        f.write(f"[Trash Info]\nPath={urllib.parse.quote(os.path.abspath(path))}\n"
+                f"DeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
+    shutil.move(path, os.path.join(TRASH, "files", name))
+    return name
+
+
+def restore(name):
+    info = os.path.join(TRASH, "info", name + ".trashinfo")
+    orig = None
+    try:
+        for line in open(info):
+            if line.startswith("Path="):
+                orig = urllib.parse.unquote(line[5:].strip())
+    except OSError:
+        pass
+    if not orig:
+        raise OSError(f"don't know where {name} came from")
+    os.makedirs(os.path.dirname(orig), exist_ok=True)
+    dest = os.path.join(os.path.dirname(orig), unique(os.path.dirname(orig), os.path.basename(orig)))
+    shutil.move(os.path.join(TRASH, "files", name), dest)
+    os.remove(info)
+    return dest
+
+
+def copy_into(srcs, dest_dir, move=False, progress=None):
+    """Copy (or move) files and folders into dest_dir, never overwriting: returns the new paths."""
+    done = []
+    for i, src in enumerate(srcs):
+        if progress:
+            progress(i, len(srcs), os.path.basename(src))
+        same = os.path.dirname(os.path.abspath(src)) == os.path.abspath(dest_dir)
+        if move and same:
+            continue
+        name = unique(dest_dir, os.path.basename(src.rstrip("/")))
+        dst = os.path.join(dest_dir, name)
+        if os.path.abspath(dest_dir).startswith(os.path.abspath(src) + os.sep):
+            raise OSError(f"can't put {os.path.basename(src)} inside itself")
+        if move:
+            shutil.move(src, dst)
+        elif os.path.isdir(src) and not os.path.islink(src):
+            shutil.copytree(src, dst, symlinks=True)
+        else:
+            shutil.copy2(src, dst, follow_symlinks=False)
+        done.append(dst)
+    return done
+
+
+def open_path(path):
+    """Open a file with its default app (xdg-open), or run an .desktop launcher."""
+    if path.endswith(".desktop") and shutil.which("gtk-launch"):
+        subprocess.Popen(["gtk-launch", os.path.basename(path)[:-8]])
+        return
+    QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+
+SPECIAL = {"DESKTOP": "user-desktop", "DOCUMENTS": "folder-documents", "DOWNLOAD": "folder-download",
+           "MUSIC": "folder-music", "PICTURES": "folder-pictures", "VIDEOS": "folder-videos",
+           "TEMPLATES": "folder-templates", "PUBLICSHARE": "folder-publicshare"}
+
+
+class Icons(QFileIconProvider):
+    """Icons from the icon theme (Auxo: Papirus with folders in your accent), by MIME type."""
+
+    def __init__(self):
+        super().__init__()
+        self.db = QMimeDatabase()
+        self.cache = {}
+        self.special = {}
+        for key, icon in SPECIAL.items():
+            p = xdg_dir(key, {"DOWNLOAD": "Downloads"}.get(key, key.title()))
+            if p:
+                self.special[p] = icon
+        self.special[HOME] = "user-home"
+
+    def themed(self, *names):
+        for n in names:
+            if n not in self.cache:
+                self.cache[n] = QIcon.fromTheme(n)
+            if not self.cache[n].isNull():
+                return self.cache[n]
+        return QIcon()
+
+    def icon(self, what):
+        if not isinstance(what, QFileInfo):
+            return super().icon(what)
+        if what.isDir():
+            return self.themed(self.special.get(what.absoluteFilePath(), "folder"), "folder") or super().icon(what)
+        mt = self.db.mimeTypeForFile(what.absoluteFilePath(), QMimeDatabase.MatchMode.MatchExtension)
+        ic = self.themed(mt.iconName(), mt.genericIconName(), "text-x-generic")
+        return ic if not ic.isNull() else super().icon(what)
+
+
+class Tile(QStyledItemDelegate):
+    """Grid items a fixed size, so names get the whole width (two lines) instead of the icon's."""
+
+    def sizeHint(self, option, index):
+        return QSize(116, 98)
+
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        option.decorationSize = QSize(56, 56)
+        option.textElideMode = Qt.TextElideMode.ElideMiddle
+        option.features |= option.ViewItemFeature.WrapText
+
+
+class Filter(QSortFilterProxyModel):
+    """Folders first, then by name; hides dotfiles unless asked; filters by the search text."""
+
+    def __init__(self):
+        super().__init__()
+        self.text = ""
+        self.hidden = False
+        self.setSortCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+
+    def filterAcceptsRow(self, row, parent):
+        m = self.sourceModel()
+        idx = m.index(row, 0, parent)
+        name = m.fileName(idx)
+        if parent != m.index(m.rootPath()):
+            return True
+        if not self.hidden and name.startswith("."):
+            return False
+        return not self.text or self.text.lower() in name.lower()
+
+    def lessThan(self, a, b):
+        m = self.sourceModel()
+        da, db = m.isDir(a), m.isDir(b)
+        if da != db:
+            return da
+        if a.column() == 0:
+            return m.fileName(a).lower() < m.fileName(b).lower()
+        return super().lessThan(a, b)
+
+
+class Files(QMainWindow):
+    work_done = pyqtSignal(str)
+
+    def __init__(self, start=None):
+        super().__init__()
+        self.setWindowTitle("Files")
+        self.setWindowIcon(QIcon.fromTheme("auxo-files", QIcon.fromTheme("system-file-manager")))
+        self.resize(1080, 680)
+        self.history, self.future = [], []
+        self.clip, self.clip_cut = [], False
+        self.cwd = None
+        self.model = QFileSystemModel(self)
+        self.model.setReadOnly(False)                   # rename in place and drag & drop moves
+        self.icons = Icons()
+        self.model.setIconProvider(self.icons)
+        self.model.setFilter(QDir.Filter.AllEntries | QDir.Filter.NoDotAndDotDot | QDir.Filter.Hidden
+                             | QDir.Filter.System)
+        self.proxy = Filter()
+        self.proxy.setSourceModel(self.model)
+        self.proxy.setDynamicSortFilter(True)
+        self.work_done.connect(self.on_work_done)
+        self.build()
+        self.restyle()
+        U.watch(self, self.restyle)
+        self.go(start or HOME)
+
+    # ── layout ──────────────────────────────────────────────────────────────────────────────
+    def build(self):
+        root = QWidget()
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        split = QSplitter()
+        split.setHandleWidth(1)
+
+        side = QWidget()
+        side.setObjectName("side")
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(12, 16, 0, 12)
+        brand = QHBoxLayout()
+        self.logo = QLabel()
+        brand.addWidget(self.logo)
+        t = QLabel("FILES")
+        t.setObjectName("brandname")
+        brand.addWidget(t, 1)
+        sv.addLayout(brand)
+        sv.addSpacing(10)
+        self.side = QListWidget()
+        self.side.setObjectName("nav")
+        self.side.setIconSize(QSize(16, 16))
+        self.side.itemClicked.connect(lambda it: self.go(it.data(Qt.ItemDataRole.UserRole)))
+        sv.addWidget(self.side, 1)
+        self.free = QLabel()
+        self.free.setObjectName("hint")
+        sv.addWidget(self.free)
+        split.addWidget(side)
+
+        main = QWidget()
+        mv = QVBoxLayout(main)
+        mv.setContentsMargins(14, 12, 14, 8)
+        mv.setSpacing(8)
+        bar = QHBoxLayout()
+        bar.setSpacing(6)
+        self.btn_back = self.tool("chevron-right", "Back (Alt+←)", self.back, flip=True)
+        self.btn_fwd = self.tool("chevron-right", "Forward (Alt+→)", self.forward)
+        self.btn_up = self.tool("arrow-right", "Up a folder (Alt+↑)", self.up, up=True)
+        for b in (self.btn_back, self.btn_fwd, self.btn_up):
+            bar.addWidget(b)
+        self.crumbs = QWidget()
+        self.crumb_lay = QHBoxLayout(self.crumbs)
+        self.crumb_lay.setContentsMargins(0, 0, 0, 0)
+        self.crumb_lay.setSpacing(2)
+        self.path_edit = QLineEdit()
+        self.path_edit.hide()
+        self.path_edit.returnPressed.connect(lambda: self.go(os.path.expanduser(self.path_edit.text())))
+        bar.addWidget(self.crumbs, 1)
+        bar.addWidget(self.path_edit, 1)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search…  (Enter: every folder below)")
+        self.search.setObjectName("search")
+        self.search.setFixedWidth(260)
+        self.search.textChanged.connect(self.filter_now)
+        self.search.returnPressed.connect(self.deep_search)
+        bar.addWidget(self.search)
+        self.btn_view = self.tool("grid", "Grid or list (Ctrl+1 / Ctrl+2)", self.toggle_view)
+        bar.addWidget(self.btn_view)
+        mv.addLayout(bar)
+
+        self.views = QStackedWidget()
+        self.grid = QListView()
+        self.grid.setViewMode(QListView.ViewMode.IconMode)
+        self.grid.setResizeMode(QListView.ResizeMode.Adjust)
+        self.grid.setMovement(QListView.Movement.Static)
+        self.grid.setGridSize(QSize(124, 104))
+        self.grid.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.grid.setIconSize(QSize(56, 56))
+        self.grid.setWordWrap(True)
+        self.grid.setItemDelegate(Tile(self.grid))
+        self.grid.setUniformItemSizes(True)
+        self.list = QTreeView()
+        self.list.setRootIsDecorated(False)
+        self.list.setItemsExpandable(False)
+        self.list.setSortingEnabled(True)
+        self.list.setIconSize(QSize(20, 20))
+        self.list.setAlternatingRowColors(False)
+        for v in (self.grid, self.list):
+            v.setModel(self.proxy)
+            v.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+            v.setDragEnabled(True)
+            v.setAcceptDrops(True)
+            v.setDropIndicatorShown(True)
+            v.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
+            v.setDefaultDropAction(Qt.DropAction.MoveAction)
+            v.setEditTriggers(QAbstractItemView.EditTrigger.EditKeyPressed)
+            v.activated.connect(self.activate)
+            v.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            v.customContextMenuRequested.connect(self.menu)
+            self.views.addWidget(v)
+        self.list.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.list.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+        self.grid.selectionModel().selectionChanged.connect(self.update_status)
+        self.list.selectionModel().selectionChanged.connect(self.update_status)
+
+        self.trash_view = QListWidget()
+        self.trash_view.setObjectName("trashlist")
+        self.trash_view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.trash_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.trash_view.customContextMenuRequested.connect(self.trash_menu)
+        self.views.addWidget(self.trash_view)
+        self.results = QListWidget()
+        self.results.itemActivated.connect(lambda it: self.reveal(it.data(Qt.ItemDataRole.UserRole)))
+        self.views.addWidget(self.results)
+        mv.addWidget(self.views, 1)
+
+        foot = QHBoxLayout()
+        self.status = QLabel()
+        self.status.setObjectName("hint")
+        foot.addWidget(self.status, 1)
+        self.trash_bar = QWidget()
+        tb = QHBoxLayout(self.trash_bar)
+        tb.setContentsMargins(0, 0, 0, 0)
+        b = QPushButton("Restore")
+        b.clicked.connect(self.restore_selected)
+        tb.addWidget(b)
+        b = QPushButton("Empty Trash")
+        b.setObjectName("dangerbtn")
+        b.clicked.connect(self.empty_trash)
+        tb.addWidget(b)
+        foot.addWidget(self.trash_bar)
+        mv.addLayout(foot)
+        split.addWidget(main)
+        split.setSizes([210, 870])
+        split.setStretchFactor(1, 1)
+        outer.addWidget(split)
+        self.setCentralWidget(root)
+        self.fill_places()
+
+        keys = [("Alt+Left", self.back), ("Alt+Right", self.forward), ("Alt+Up", self.up), ("Backspace", self.back),
+                ("Ctrl+L", self.edit_path), ("Ctrl+F", lambda: self.search.setFocus()), ("Ctrl+H", self.toggle_hidden),
+                ("Ctrl+C", lambda: self.copy(False)), ("Ctrl+X", lambda: self.copy(True)), ("Ctrl+V", self.paste),
+                ("Delete", self.trash_selected), ("Shift+Delete", self.delete_selected), ("F2", self.rename),
+                ("Ctrl+Shift+N", self.new_folder), ("Ctrl+1", lambda: self.set_view(0)), ("Ctrl+2", lambda: self.set_view(1)),
+                ("Ctrl+A", lambda: self.view().selectAll()), ("F5", lambda: self.go(self.cwd, remember=False)),
+                ("Escape", self.escape), ("Ctrl+T", self.terminal_here), ("Ctrl+W", self.close), ("Ctrl+Q", self.close)]
+        for seq, fn in keys:
+            QShortcut(QKeySequence(seq), self, activated=fn)
+
+    def tool(self, icon, tip, fn, flip=False, up=False):
+        b = QPushButton()
+        b.setObjectName("tool")
+        b.setToolTip(tip)
+        b.setFixedSize(34, 34)
+        b.setIcon(U.qicon(icon, 18))
+        if flip or up:
+            from PyQt6.QtGui import QTransform
+            pm = b.icon().pixmap(18, 18).transformed(QTransform().rotate(180 if flip else -90))
+            b.setIcon(QIcon(pm))
+        b.clicked.connect(fn)
+        return b
+
+    def restyle(self):
+        c = U.colors()
+        self.logo.setPixmap(U.pixel_logo(36))
+        self.setStyleSheet(U.qss(c) + f"""
+            QWidget#side {{ background: {c['bg']}; border-right: 1px solid {c['line']}; }}
+            QLabel#brandname {{ font-size: 15pt; font-weight: 700; letter-spacing: 2px; }}
+            QPushButton#tool {{ padding: 0; }}
+            QPushButton#crumb {{ background: transparent; border: none; padding: 6px 8px; color: {c['muted']}; }}
+            QPushButton#crumb:hover {{ color: {c['fg']}; background: {c['bg2']}; }}
+            QPushButton#crumbnow {{ background: transparent; border: none; border-bottom: 2px solid {c['accent']};
+                                   padding: 6px 8px; color: {c['fg']}; font-weight: 700; }}
+            QListView, QTreeView {{ background: {c['bg']}; border: none; outline: 0; }}
+            QListView::item {{ padding: 4px; border-radius: 2px; color: {c['fg']}; }}
+            QListView::item:selected, QTreeView::item:selected {{ background: {U.rgba(c['accent'], 0.28)};
+                                                                 border: 1px solid {c['accent']}; color: {c['fg']}; }}
+            QListView::item:hover:!selected, QTreeView::item:hover:!selected {{ background: {c['bg2']}; }}
+            QHeaderView::section {{ background: {c['bg']}; color: {c['muted']}; border: none;
+                                   border-bottom: 1px solid {c['line']}; padding: 6px; font-family: "{U.MONO}"; }}
+        """)
+        for i in range(self.side.count()):
+            it = self.side.item(i)
+            it.setIcon(U.qicon(it.data(Qt.ItemDataRole.UserRole + 1), 16, c["muted"]))
+
+    def fill_places(self):
+        self.side.clear()
+        for icon, label, path in places():
+            it = QListWidgetItem("  " + label)
+            it.setData(Qt.ItemDataRole.UserRole, path)
+            it.setData(Qt.ItemDataRole.UserRole + 1, icon)
+            it.setIcon(U.qicon(icon, 16, U.colors()["muted"]))
+            self.side.addItem(it)
+
+    def view(self):
+        return self.list if self.views.currentWidget() is self.list else self.grid
+
+    # ── navigation ──────────────────────────────────────────────────────────────────────────
+    def go(self, path, remember=True):
+        if path == "trash://":
+            self.show_trash(remember)
+            return
+        path = os.path.abspath(path)
+        if os.path.isfile(path):
+            self.go(os.path.dirname(path))
+            self.select_names([os.path.basename(path)])
+            return
+        if not os.path.isdir(path):
+            self.status.setText(f"Can't open {path}")
+            return
+        if not os.access(path, os.R_OK | os.X_OK):
+            self.status.setText(f"No permission to open {path}")
+            return
+        if remember and self.cwd and self.cwd != path:
+            self.history.append(self.cwd)
+            self.future.clear()
+        self.cwd = path
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.proxy.text = ""
+        src = self.model.setRootPath(path)
+        idx = self.proxy.mapFromSource(src)
+        self.views.setCurrentIndex(self.view_index())
+        for v in (self.grid, self.list):
+            v.setRootIndex(idx)
+        self.proxy.invalidateFilter()
+        self.trash_bar.hide()
+        self.setWindowTitle(f"{os.path.basename(path) or path} — Files")
+        self.set_crumbs(path)
+        self.mark_place(path)
+        self.btn_back.setEnabled(bool(self.history))
+        self.btn_fwd.setEnabled(bool(self.future))
+        self.btn_up.setEnabled(path != "/")
+        QTimer.singleShot(150, self.update_status)
+        self.update_free()
+
+    def view_index(self):
+        return getattr(self, "_view", 0)
+
+    def set_crumbs(self, path):
+        while self.crumb_lay.count():
+            w = self.crumb_lay.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        parts = []
+        p = path
+        while True:
+            parts.append(p)
+            if p in ("/", HOME):
+                break
+            p = os.path.dirname(p)
+        parts.reverse()
+        for i, p in enumerate(parts):
+            name = "HOME" if p == HOME else ("/" if p == "/" else os.path.basename(p))
+            b = QPushButton(name)
+            b.setObjectName("crumbnow" if i == len(parts) - 1 else "crumb")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, p=p: self.go(p))
+            self.crumb_lay.addWidget(b)
+            if i < len(parts) - 1:
+                sep = QLabel("›")
+                sep.setObjectName("hint")
+                self.crumb_lay.addWidget(sep)
+        self.crumb_lay.addStretch(1)
+        self.restyle_crumbs()
+
+    def restyle_crumbs(self):
+        self.crumbs.setStyleSheet(self.styleSheet())
+
+    def mark_place(self, path):
+        for i in range(self.side.count()):
+            it = self.side.item(i)
+            it.setSelected(it.data(Qt.ItemDataRole.UserRole) == path)
+
+    def back(self):
+        if self.history:
+            self.future.append(self.cwd or HOME)
+            self.go(self.history.pop(), remember=False)
+
+    def forward(self):
+        if self.future:
+            self.history.append(self.cwd or HOME)
+            self.go(self.future.pop(), remember=False)
+
+    def up(self):
+        if self.cwd and self.cwd != "/":
+            self.go(os.path.dirname(self.cwd))
+
+    def edit_path(self):
+        self.crumbs.hide()
+        self.path_edit.setText(self.cwd or HOME)
+        self.path_edit.show()
+        self.path_edit.setFocus()
+        self.path_edit.selectAll()
+
+    def escape(self):
+        if self.path_edit.isVisible():
+            self.path_edit.hide()
+            self.crumbs.show()
+        elif self.search.text():
+            self.search.clear()
+        else:
+            self.view().clearSelection()
+
+    def activate(self, idx):
+        path = self.model.filePath(self.proxy.mapToSource(idx))
+        if os.path.isdir(path):
+            self.go(path)
+        else:
+            open_path(path)
+
+    def selected(self):
+        if self.views.currentWidget() is self.trash_view:
+            return [it.data(Qt.ItemDataRole.UserRole) for it in self.trash_view.selectedItems()]
+        rows = self.view().selectionModel().selectedRows(0) if self.view() is self.list else \
+            self.view().selectionModel().selectedIndexes()
+        return [self.model.filePath(self.proxy.mapToSource(i)) for i in rows]
+
+    def select_names(self, names):
+        def later():
+            sm = self.view().selectionModel()
+            for n in names:
+                src = self.model.index(os.path.join(self.cwd, n))
+                if src.isValid():
+                    i = self.proxy.mapFromSource(src)
+                    sm.select(i, sm.SelectionFlag.Select | sm.SelectionFlag.Rows)
+                    self.view().scrollTo(i)
+        QTimer.singleShot(250, later)
+
+    # ── views, search ───────────────────────────────────────────────────────────────────────
+    def set_view(self, i):
+        self._view = i
+        self.views.setCurrentIndex(i)
+        self.btn_view.setIcon(U.qicon("list" if i == 0 else "grid", 18))
+
+    def toggle_view(self):
+        self.set_view(1 - self.view_index())
+
+    def toggle_hidden(self):
+        self.proxy.hidden = not self.proxy.hidden
+        self.proxy.invalidateFilter()
+        self.update_status()
+
+    def filter_now(self, text):
+        self.proxy.text = text
+        self.proxy.invalidateFilter()
+        if self.views.currentWidget() is self.results:
+            self.views.setCurrentIndex(self.view_index())
+        self.update_status()
+
+    def deep_search(self):
+        q = self.search.text().strip().lower()
+        if not q or not self.cwd:
+            return
+        self.results.clear()
+        found, start = 0, time.time()
+        for dirpath, dirs, files in os.walk(self.cwd):
+            dirs[:] = [d for d in dirs if self.proxy.hidden or not d.startswith(".")]
+            for n in dirs + files:
+                if q in n.lower():
+                    p = os.path.join(dirpath, n)
+                    it = QListWidgetItem(f"{n}    {os.path.relpath(dirpath, self.cwd)}")
+                    it.setData(Qt.ItemDataRole.UserRole, p)
+                    it.setIcon(self.icons.icon(QFileInfo(p)))
+                    self.results.addItem(it)
+                    found += 1
+            if found >= 500 or time.time() - start > 4:
+                break
+        self.views.setCurrentWidget(self.results)
+        self.status.setText(f"{found} found below {os.path.basename(self.cwd) or self.cwd} (Enter opens)")
+
+    def reveal(self, path):
+        if os.path.isdir(path):
+            self.go(path)
+        else:
+            self.go(os.path.dirname(path))
+            self.select_names([os.path.basename(path)])
+
+    # ── status ──────────────────────────────────────────────────────────────────────────────
+    def update_status(self, *_):
+        if self.views.currentWidget() not in (self.grid, self.list):
+            return
+        root = self.view().rootIndex()
+        n = self.proxy.rowCount(root)
+        sel = self.selected()
+        if sel:
+            size = sum(os.path.getsize(p) for p in sel if os.path.isfile(p))
+            self.status.setText(f"{len(sel)} selected" + (f"  ·  {human(size)}" if size else ""))
+        else:
+            self.status.setText(f"{n} items" + ("  ·  hidden files shown" if self.proxy.hidden else ""))
+
+    def update_free(self):
+        try:
+            st = shutil.disk_usage(self.cwd or HOME)
+            self.free.setText(f"{human(st.free)} free of {human(st.total)}")
+        except OSError:
+            self.free.setText("")
+
+    # ── file work ───────────────────────────────────────────────────────────────────────────
+    def copy(self, cut):
+        self.clip, self.clip_cut = self.selected(), cut
+        if not self.clip:
+            return
+        md = QMimeData()
+        md.setUrls([QUrl.fromLocalFile(p) for p in self.clip])
+        # other file managers (GTK) read this to know it was a cut
+        md.setData("x-special/gnome-copied-files",
+                   ("\n".join(["cut" if cut else "copy"] + [QUrl.fromLocalFile(p).toString() for p in self.clip])).encode())
+        QApplication.clipboard().setMimeData(md)
+        self.status.setText(f"{len(self.clip)} {'cut' if cut else 'copied'} — Ctrl+V to paste")
+
+    def paste(self):
+        if not self.cwd:
+            return
+        md = QApplication.clipboard().mimeData()
+        srcs = [u.toLocalFile() for u in md.urls() if u.isLocalFile()] if md and md.hasUrls() else self.clip
+        cut = self.clip_cut
+        if md and md.hasFormat("x-special/gnome-copied-files"):
+            cut = bytes(md.data("x-special/gnome-copied-files")).decode(errors="ignore").startswith("cut")
+        if srcs:
+            self.background(lambda progress: copy_into(srcs, self.cwd, cut, progress),
+                            f"{'Moving' if cut else 'Copying'} {len(srcs)}")
+            if cut:
+                self.clip = []
+
+    def background(self, job, label):
+        """Run file work in a thread; the status line shows progress, the folder view updates itself."""
+        self.status.setText(label + "…")
+
+        def progress(i, n, name):
+            QTimer.singleShot(0, lambda: self.status.setText(f"{label}: {i + 1} of {n} — {name}"))
+
+        def run():
+            try:
+                job(progress)
+                self.work_done.emit("")
+            except OSError as e:
+                self.work_done.emit(str(e))
+        threading.Thread(target=run, daemon=True).start()
+
+    def on_work_done(self, err):
+        if err:
+            QMessageBox.warning(self, "Files", err)
+        if self.views.currentWidget() is self.trash_view:
+            self.show_trash(False)
+        self.update_status()
+        self.update_free()
+
+    def trash_selected(self):
+        if self.views.currentWidget() is self.trash_view:
+            self.delete_from_trash()
+            return
+        sel = self.selected()
+        if sel:
+            self.background(lambda progress: [trash(p) for p in sel], f"Moving {len(sel)} to the Trash")
+
+    def delete_selected(self):
+        sel = self.selected()
+        if not sel or QMessageBox.question(self, "Delete for good?", f"Delete {len(sel)} item(s) for good? "
+                                           "This can't be undone.") != QMessageBox.StandardButton.Yes:
+            return
+        self.background(lambda progress: [shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p)
+                                          else os.remove(p) for p in sel], f"Deleting {len(sel)}")
+
+    def rename(self):
+        idx = self.view().currentIndex()
+        if idx.isValid():
+            self.view().edit(idx)
+
+    def new_folder(self):
+        if not self.cwd:
+            return
+        name, ok = QInputDialog.getText(self, "New folder", "Name:", text="New folder")
+        if ok and name.strip():
+            name = unique(self.cwd, name.strip().replace("/", "-"))
+            os.mkdir(os.path.join(self.cwd, name))
+            self.select_names([name])
+
+    def terminal_here(self):
+        for t in ("kitty", "foot", "alacritty", "gnome-terminal", "xfce4-terminal"):
+            if shutil.which(t):
+                arg = ["--directory", self.cwd] if t == "kitty" else (["--working-directory", self.cwd]
+                                                                      if t != "foot" else [f"--working-directory={self.cwd}"])
+                subprocess.Popen([t, *arg])
+                return
+
+    def menu(self, pos):
+        v = self.view()
+        idx = v.indexAt(pos)
+        if idx.isValid() and not v.selectionModel().isSelected(idx):
+            v.selectionModel().select(idx, v.selectionModel().SelectionFlag.ClearAndSelect
+                                      | v.selectionModel().SelectionFlag.Rows)
+        sel = self.selected() if idx.isValid() else []
+        m = QMenu(self)
+
+        def add(text, fn, key=None, icon=None, enabled=True):
+            a = QAction(text, m)
+            if key:
+                a.setShortcut(QKeySequence(key))
+            if icon:
+                a.setIcon(U.qicon(icon, 16))
+            a.setEnabled(enabled)
+            a.triggered.connect(fn)
+            m.addAction(a)
+        if sel:
+            add("Open", lambda: [self.activate(i) for i in [self.proxy.mapFromSource(self.model.index(p)) for p in sel]],
+                icon="arrow-right")
+            m.addSeparator()
+            add("Cut", lambda: self.copy(True), "Ctrl+X")
+            add("Copy", lambda: self.copy(False), "Ctrl+C")
+            add("Copy path", lambda: QApplication.clipboard().setText("\n".join(sel)))
+            add("Rename…", self.rename, "F2", enabled=len(sel) == 1)
+            m.addSeparator()
+            add("Move to Trash", self.trash_selected, "Delete", icon="trash")
+        else:
+            add("New folder…", self.new_folder, "Ctrl+Shift+N", icon="folder")
+            add("Paste", self.paste, "Ctrl+V", enabled=bool(self.clip) or QApplication.clipboard().mimeData().hasUrls())
+            m.addSeparator()
+            add("Open a terminal here", self.terminal_here, "Ctrl+T", icon="terminal")
+            add("Show hidden files" if not self.proxy.hidden else "Hide hidden files", self.toggle_hidden, "Ctrl+H")
+        m.exec(v.viewport().mapToGlobal(pos))
+
+    # ── trash ───────────────────────────────────────────────────────────────────────────────
+    def show_trash(self, remember=True):
+        if remember and self.cwd:
+            self.history.append(self.cwd)
+        self.cwd = None
+        self.trash_view.clear()
+        files = os.path.join(TRASH, "files")
+        try:
+            names = sorted(os.listdir(files))
+        except OSError:
+            names = []
+        for n in names:
+            orig = ""
+            try:
+                for line in open(os.path.join(TRASH, "info", n + ".trashinfo")):
+                    if line.startswith("Path="):
+                        orig = urllib.parse.unquote(line[5:].strip())
+            except OSError:
+                pass
+            it = QListWidgetItem(f"{n}    from {os.path.dirname(orig) or '?'}")
+            it.setData(Qt.ItemDataRole.UserRole, n)
+            self.trash_view.addItem(it)
+        self.views.setCurrentWidget(self.trash_view)
+        self.trash_bar.show()
+        self.set_crumbs_text("TRASH")
+        self.mark_place("trash://")
+        self.status.setText(f"{len(names)} in the Trash" if names else "The Trash is empty")
+        self.setWindowTitle("Trash — Files")
+
+    def set_crumbs_text(self, text):
+        while self.crumb_lay.count():
+            w = self.crumb_lay.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        b = QPushButton(text)
+        b.setObjectName("crumbnow")
+        self.crumb_lay.addWidget(b)
+        self.crumb_lay.addStretch(1)
+        self.restyle_crumbs()
+
+    def trash_menu(self, pos):
+        m = QMenu(self)
+        m.addAction("Restore", self.restore_selected)
+        m.addAction("Delete for good", self.delete_from_trash)
+        m.exec(self.trash_view.viewport().mapToGlobal(pos))
+
+    def restore_selected(self):
+        names = self.selected()
+        self.background(lambda progress: [restore(n) for n in names], f"Restoring {len(names)}")
+
+    def delete_from_trash(self, names=None):
+        names = names if names is not None else self.selected()
+        if not names:
+            return
+
+        def job(progress):
+            for n in names:
+                p = os.path.join(TRASH, "files", n)
+                shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+                try:
+                    os.remove(os.path.join(TRASH, "info", n + ".trashinfo"))
+                except OSError:
+                    pass
+        self.background(job, f"Deleting {len(names)} for good")
+
+    def empty_trash(self):
+        try:
+            names = os.listdir(os.path.join(TRASH, "files"))
+        except OSError:
+            names = []
+        if names and QMessageBox.question(self, "Empty the Trash?", f"Delete all {len(names)} item(s) for good?") \
+                == QMessageBox.StandardButton.Yes:
+            self.delete_from_trash(names)
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName("auxo-files")
+    app.setDesktopFileName("auxo-files")
+    U.setup(app)
+    # every icon folder (some Qt platform plugins only search their own)
+    dirs = [os.path.join(HOME, ".local/share/icons"), os.path.join(HOME, ".icons")] + [
+        os.path.join(d, "icons") for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")]
+    QIcon.setThemeSearchPaths(list(dict.fromkeys(QIcon.themeSearchPaths() + [d for d in dirs if os.path.isdir(d)])))
+    QIcon.setFallbackThemeName("hicolor")
+    QIcon.setThemeName(os.environ.get("AUXO_ICON_THEME") or (
+        "Auxo" if os.path.exists(os.path.join(HOME, ".local/share/icons/Auxo/index.theme")) else "Papirus-Dark"))
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    start = None
+    if args:
+        a = args[0]
+        start = QUrl(a).toLocalFile() if a.startswith("file://") else os.path.abspath(os.path.expanduser(a))
+    w = Files(start)
+    w.show()
+    if os.environ.get("AUXO_SHOT"):
+        QTimer.singleShot(1500, lambda: (w.grab().save(os.environ["AUXO_SHOT"]), app.quit()))
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

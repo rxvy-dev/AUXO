@@ -12,7 +12,7 @@ Singleton {
     readonly property var recent: all.slice().filter(a => usage[a.id]).sort((a, b) => usage[b.id] - usage[a.id])
                                    .concat(all.filter(a => !usage[a.id] && root.starter.indexOf(a.id) >= 0)).slice(0, 8)
     // Quickshell's desktop ids have no ".desktop"
-    readonly property var starter: ["firefox", "kitty", "thunar", "auxo-store", "auxo-settings", "steam",
+    readonly property var starter: ["auxo-files", "firefox", "kitty", "auxo-store", "auxo-settings", "steam",
                                     "com.discordapp.Discord", "auxo-monitor", "org.xfce.thunar", "auxo-welcome"]
 
     FileView {

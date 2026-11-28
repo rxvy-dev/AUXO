@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+GenericName=File Manager
+Comment=Browse, open and organise your files (Auxo Files)
+Exec=auxo-files %U
+Icon=auxo-files
+Terminal=false
+Categories=System;FileTools;FileManager;Utility;Core;
+MimeType=inode/directory;
+Keywords=folder;files;explorer;finder;thunar;
+StartupWMClass=auxo-files

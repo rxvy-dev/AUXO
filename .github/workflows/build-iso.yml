@@ -44,6 +44,7 @@ jobs:
           python3 tests/test-sound.py
           pip install --quiet pillow
           python3 tests/test-features.py
+          python3 tests/test-files.py
           python3 tests/keymap-parity.py
 
       - name: Get Auxo's Hyprland packages (newest build-hyprland release)

@@ -36,6 +36,8 @@ install -d "$d/usr/share/icons/hicolor/scalable/apps"
 install -m644 "$src"/share/icons/hicolor/scalable/apps/*.svg "$d/usr/share/icons/hicolor/scalable/apps/"
 install -m644 "$src"/applications/*.desktop "$d/usr/share/applications/"
 install -m644 "$src/etc/auxo/auxo.conf" "$d/etc/auxo/auxo.conf"
+# AUXO 5: Auxo Files opens folders (users can still pick another file manager)
+install -Dm644 "$src/etc/xdg/mimeapps.list" "$d/etc/xdg/mimeapps.list"
 install -m755 "$src/etc/kernel.d/post-install/49-auxo-default-kernel" "$d/etc/kernel.d/post-install/"
 # no boot splash: keep Plymouth out of every initramfs
 install -m644 "$src/dracut/90-auxo-no-plymouth.conf" "$d/usr/lib/dracut/dracut.conf.d/"

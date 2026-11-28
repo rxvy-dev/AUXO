@@ -81,6 +81,9 @@ GLYPHS = {
                f'<rect x="22" y="82" width="84" height="22" rx="10" {F} opacity=".85"/>',
     # pinned apps: a pin
     "pins": f'<path d="M50 22 H78 L74 50 L88 64 H40 L54 50 Z" {F}/><path d="M64 64 V104" {S}/>',
+    # a folder with the Auxo peak on it
+    "files": f'<path d="M22 40 Q22 32 30 32 H52 L60 40 H98 Q106 40 106 48 V92 Q106 100 98 100 H30 Q22 100 22 92 Z" {F}/>'
+             '<path d="M48 88 L64 60 L80 88" fill="none" stroke="#0005" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
 }
 # app → (glyph, top colour, bottom colour, .desktop name)
 APPS = {
@@ -101,6 +104,7 @@ APPS = {
     "auxo-launcher": ("launcher", "#a78bfa", "#0ea5e9"),
     "auxo-widgets": ("widgets", "#facc15", "#d97706"),
     "auxo-pins": ("pins", "#f87171", "#b91c1c"),
+    "auxo-files": ("files", "#ff5a3c", "#9f1239"),
 }
 
 
