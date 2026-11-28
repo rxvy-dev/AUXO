@@ -15,6 +15,10 @@ run auxo-tweak accent blood --no-grub --no-initramfs || true
 #    the install. (mklive enables services before it copies the overlay, so the link is made here.)
 rm -f "$ROOTFS/etc/runit/runsvdir/default/agetty-tty1"
 ln -sf /etc/sv/auxo-installer "$ROOTFS/etc/runit/runsvdir/default/auxo-installer"
+# no boot splash or console animation on the live USB: they'd draw over the installer on tty1
+# (the installed system gets the splash: the installer runs `auxo-tweak bootanim on`)
+sed -i '/^BOOTANIM=/d' "$ROOTFS/etc/auxo/auxo.conf"
+echo 'BOOTANIM="off"' >> "$ROOTFS/etc/auxo/auxo.conf"
 #    Every console is UTF-8, so the installer's box and block characters draw.
 grep -q '^LANG=' "$ROOTFS/etc/locale.conf" 2>/dev/null || echo 'LANG=en_US.UTF-8' >> "$ROOTFS/etc/locale.conf"
 

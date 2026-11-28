@@ -519,7 +519,13 @@ static int key(void) {
     timeout(500);
     for (;;) {
         int k = getch();
-        if (k == ERR) return ERR; /* lets callers redraw (Axo blinks) */
+        if (k == ERR) {
+            /* every couple of seconds, repaint every line: if something else wrote to the console
+               (a boot message, another program), the screen heals itself without a flicker */
+            static int idle;
+            if (++idle % 4 == 0) redrawwin(stdscr);
+            return ERR; /* lets callers redraw (Axo blinks) */
+        }
         if (k == KEY_RESIZE) {
             layout();
             return KEY_RESIZE;

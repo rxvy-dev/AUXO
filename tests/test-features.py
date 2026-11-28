@@ -238,7 +238,7 @@ check("no live desktop rice (5.0 minimal ISO); the Sway fallback runs the Auxo S
       "rice hyprland --user" not in post and "hyprland-win" not in post
       and "AUXO_SWAY_SHELL=1" in open(f"{PKG}/bin/auxo-session").read() and "exec auxo-shell" in sway_conf)
 check("ISO boots to the text installer, no live desktop entries", not os.path.exists(f"{HERE}/mklive/include/usr/share/applications")
-      and "auxo-installer" in open(f"{HERE}/mklive/include/etc/sv/auxo-installer/run").read())
+      and "auxo-installer" in open(f"{HERE}/mklive/include/etc/sv/auxo-installer/start").read())
 
 print("▲ auxo-fetch")
 Fe = load_script("auxo_fetch", f"{PKG}/bin/auxo-fetch")
