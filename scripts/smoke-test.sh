@@ -56,18 +56,25 @@ check "Auxo Linux" "Auxo branding on the console"
 check "login:" "reached a login prompt"
 
 if (( ok )); then
-  echo "booted — waiting 90s for the live desktop (Hyprland, Windows style; Sway without 3D), then a screenshot"
+  echo "booted — waiting 90s for the live desktop (the Auxo Shell on Hyprland; Sway without 3D), then a screenshot"
   sleep 90
   qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$OUT/screen.ppm\"}}"
   sleep 2
   if command -v convert >/dev/null && [[ -f $OUT/screen.ppm ]]; then
     convert "$OUT/screen.ppm" "$OUT/screen.png" && rm -f "$OUT/screen.ppm"
-    # a desktop on the light Windows-style wallpaper, not a black text console or login screen
+    # the live desktop, not a text console or a login screen. AUXO 5's Bloodmoon desktop is nearly
+    # black, so brightness says little: a console has a handful of colours, the pixel-art wallpaper
+    # with its red moon and the shell's anti-aliased text have many, and some are clearly red.
     bright=$(convert "$OUT/screen.png" -colorspace Gray -format '%[fx:int(mean*100)]' info: 2>/dev/null || echo 0)
-    echo "  screen brightness: ${bright}%"
-    if (( bright >= 25 )); then echo "  ✓ the live desktop is on screen"; else echo "  ✗ no live desktop on screen (black or text only)"; fail=1; fi
+    colours=$(convert "$OUT/screen.png" -format '%k' info: 2>/dev/null || echo 0)
+    vivid=$(convert "$OUT/screen.png" -colorspace HSL -channel G -separate +channel -threshold 50% \
+            -format '%[fx:int(mean*1000)]' info: 2>/dev/null || echo 0)
+    echo "  screen: brightness ${bright}%, ${colours} colours, vivid pixels ${vivid}‰"
+    if (( bright >= 25 || (colours >= 40 && vivid >= 5) )); then echo "  ✓ the live desktop is on screen"
+    else echo "  ✗ no live desktop on screen (black or text only)"; fail=1; fi
   fi
 fi
 qmp '{"execute":"quit"}'
 echo "serial log: $LOG"
+(( ok && !fail )) || { echo "── last lines of the serial log ──"; tail -40 "$LOG" | cut -c1-200; }
 (( ok && !fail ))
