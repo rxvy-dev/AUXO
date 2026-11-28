@@ -16,14 +16,9 @@ run auxo-tweak accent violet --no-grub --no-initramfs || true
 # mklive creates the live user ("anon", or live.user=NAME) at boot from /etc/skel, so the rices
 # are applied to /etc/skel through a throwaway user whose home is /etc/skel.
 run useradd -M -d /etc/skel -s /bin/sh auxoskel
-# 1. Sway first (the safe-graphics fallback): keep its bar config apart from Hyprland's
+# 1. Sway first (the safe-graphics fallback). Its bar is replaced by the Windows taskbar below,
+#    which works in Sway too, so the fallback looks like the Windows style as well.
 run auxo-tweak rice sway --user auxoskel
-mkdir -p "$ROOTFS/etc/skel/.config/auxo/sway-waybar"
-for f in config.jsonc config style.css; do
-  [ -f "$ROOTFS/etc/skel/.config/waybar/$f" ] && mv "$ROOTFS/etc/skel/.config/waybar/$f" "$ROOTFS/etc/skel/.config/auxo/sway-waybar/"
-done
-[ -f "$ROOTFS/etc/skel/.config/auxo/sway-waybar/config" ] && mv "$ROOTFS/etc/skel/.config/auxo/sway-waybar/config" \
-  "$ROOTFS/etc/skel/.config/auxo/sway-waybar/config.jsonc"
 # 2. Hyprland in the Windows style on top
 run auxo-tweak rice hyprland-win --user auxoskel
 run env HOME=/etc/skel AUXO_HOME=/etc/skel auxo-pins refresh --no-reload || true

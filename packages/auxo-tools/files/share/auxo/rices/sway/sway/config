@@ -24,8 +24,8 @@ input type:touchpad {
 
 # sound (sway doesn't run XDG autostart)
 exec pipewire
-# the bar (on the live ISO, Sway is the safe-graphics fallback and keeps its bar config apart)
-exec sh -c 'if [ -n "$AUXO_WAYBAR_DIR" ]; then exec waybar -c "$AUXO_WAYBAR_DIR/config.jsonc" -s "$AUXO_WAYBAR_DIR/style.css"; else exec waybar; fi'
+# the bar: pinned apps (auxo-pins), then Waybar (restarted if it crashes)
+exec auxo-bar
 # a clear cursor
 seat seat0 xcursor_theme Adwaita 24
 exec mako

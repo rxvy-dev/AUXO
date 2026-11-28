@@ -86,8 +86,10 @@ dock = [b for b in strip_jsonc(open(f"{PKG}/share/auxo/rices/hyprland-mac/waybar
 check("Mac dock: 48px pins", dock["include"] == ["~/.config/waybar/pins-48.jsonc"] and "group/pins" in dock["modules-center"])
 check("no hard-coded app icons left in the bars", not any(re.search(r'"image#(files|firefox|steam|discord)"', open(p).read())
                                                          for p in glob.glob(f"{PKG}/share/auxo/rices/*/waybar/config.jsonc")))
-check("Hyprland writes the pins before Waybar starts",
-      "exec-once = auxo-pins refresh --no-reload; waybar" in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read())
+check("Hyprland + Sway start the bar through auxo-bar (pins first, restarted if it crashes)",
+      "exec-once = auxo-bar" in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read()
+      and "\nexec auxo-bar\n" in open(f"{PKG}/share/auxo/rices/sway/sway/config").read()
+      and "auxo-pins refresh" in open(f"{PKG}/bin/auxo-bar").read())
 launcher = open(f"{PKG}/bin/auxo-launcher").read()
 check("Start menu + Launchpad: pin to taskbar / keep in Dock", "Pin to taskbar" in launcher and "Keep in Dock" in launcher)
 r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-pins"], capture_output=True, text=True,
@@ -229,7 +231,11 @@ check("auxo-autostart: shell syntax + only auxo-* entries",
       subprocess.run(["sh", "-n", f"{PKG}/bin/auxo-autostart"]).returncode == 0
       and "auxo-*.desktop" in open(f"{PKG}/bin/auxo-autostart").read())
 post = open(f"{HERE}/mklive/postsetup.sh").read()
-check("live user gets the Windows style + Sway fallback bar", "rice hyprland-win" in post and "sway-waybar" in post)
+check("live user gets the Windows style; the Sway fallback keeps its taskbar",
+      post.index("rice sway") < post.index("rice hyprland-win") and "sway-waybar" not in post)
+win = strip_jsonc(open(f"{PKG}/share/auxo/rices/hyprland-win/waybar/config.jsonc").read())
+check("Windows taskbar has no Hyprland-only modules (works in the Sway fallback)",
+      not any(m.startswith("hyprland/") for m in win["modules-left"] + win["modules-center"] + win["modules-right"]))
 check("ISO desktop entry has no konsole", "konsole" not in open(f"{HERE}/mklive/include/usr/share/applications/auxo-install.desktop").read())
 
 print("▲ auxo-fetch")

@@ -26,10 +26,6 @@ if command -v sway >/dev/null 2>&1; then
   if [ -n "${AUXO_SAFE_GRAPHICS:-}" ]; then
     export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1
   fi
-  # the live ISO keeps the Sway rice's bar config apart from Hyprland's
-  if [ -f "$HOME/.config/auxo/sway-waybar/config.jsonc" ] && [ "$want" != sway ]; then
-    export AUXO_WAYBAR_DIR="$HOME/.config/auxo/sway-waybar"
-  fi
   exec dbus-run-session sway --unsupported-gpu >> "$log" 2>&1
 fi
 note "no desktop could start"

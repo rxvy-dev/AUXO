@@ -329,7 +329,8 @@ def refresh_session(name, user):
     if name.startswith("hyprland"):          # the taskbar / dock pins (auxo-pins) for this style's icon size
         run(["auxo-pins", "refresh", "--no-reload"], check=False, user=user, env={**env, "HOME": home_of(user)})
     run(["pkill", "-x", "waybar"], check=False, user=user, env=env)
-    run(["sh", "-c", "sleep 0.3; setsid waybar >/dev/null 2>&1 &"], check=False, user=user, env=env)
+    run(["sh", "-c", "sleep 0.3; if command -v auxo-bar >/dev/null; then setsid auxo-bar >/dev/null 2>&1 & "
+                     "else setsid waybar >/dev/null 2>&1 & fi"], check=False, user=user, env=env)
     return True
 
 

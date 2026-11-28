@@ -1,0 +1,20 @@
+#!/bin/sh
+# auxo-bar — start the bar (Waybar) for the Auxo Hyprland and Sway rices: writes the pinned apps
+# first (auxo-pins), and starts Waybar again if it crashes (up to 5 times). When Waybar is stopped
+# on purpose (a style switch, a pin change), it's left alone. Log: ~/.cache/auxo-bar.log
+mkdir -p "$HOME/.cache"
+log="$HOME/.cache/auxo-bar.log"
+: > "$log"
+auxo-pins refresh --no-reload >> "$log" 2>&1 || echo "auxo-bar: auxo-pins failed (the bar starts anyway)" >> "$log"
+tries=0
+while :; do
+  waybar "$@" >> "$log" 2>&1
+  rc=$?
+  case $rc in
+    0|130|143) exit 0 ;;          # stopped on purpose (SIGINT / SIGTERM) or closed normally
+  esac
+  tries=$((tries + 1))
+  echo "auxo-bar: Waybar stopped (exit $rc), restart $tries of 5" >> "$log"
+  [ "$tries" -ge 5 ] && { notify-send -a Auxo "The bar keeps crashing" "See ~/.cache/auxo-bar.log" 2>/dev/null; exit 1; }
+  sleep 1
+done

@@ -200,8 +200,10 @@ def reload_waybar():
             pass
     if bars:
         time.sleep(0.3)
+    import shutil
     for argv in {tuple(a) for _p, a in bars}:
-        S.spawn(list(argv))
+        # through auxo-bar (restarts Waybar if it crashes) when it's there
+        S.spawn(["auxo-bar", *argv[1:]] if shutil.which("auxo-bar") else list(argv))
 
 
 def running_window(app):
