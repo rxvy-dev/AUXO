@@ -45,9 +45,19 @@ color: "transparent"
         { t: "Update the system", k: "upgrade auxo-update", icon: "download", run: () => Quickshell.execDetached(["kitty", "-e", "auxo-update"]) }]
     // moods: the whole desktop in a new colour (auxo-tweak mood)
     readonly property var moods: [
-        { n: "bloodmoon", t: "Bloodmoon", k: "red blood default" }, { n: "toxic", t: "Toxic", k: "green acid" },
-        { n: "frost", t: "Frost", k: "blue ice cold" }, { n: "ember", t: "Ember", k: "orange fire" },
-        { n: "void", t: "Void", k: "purple violet" }, { n: "sakura", t: "Sakura", k: "pink" }]
+        { n: "bloodmoon", t: "Bloodmoon", k: "blood a blood-red moon over the Auxo peak" },
+        { n: "void", t: "Void", k: "violet a violet moon in an empty sky" },
+        { n: "abyss", t: "Abyss", k: "cyan a cold cyan glow over dark water-blue ridges" },
+        { n: "verdant", t: "Verdant", k: "emerald an emerald moon over green hills" },
+        { n: "dusk", t: "Dusk", k: "amber a low amber moon at the end of the day" },
+        { n: "rosefall", t: "Rosefall", k: "rose a rose moon and pink haze" },
+        { n: "tide", t: "Tide", k: "blue a deep blue moon, still as the sea" },
+        { n: "eclipse", t: "Eclipse", k: "mono black and white, a silver moon" },
+        { n: "toxic", t: "Toxic", k: "toxic an acid-green moon over poisoned peaks" },
+        { n: "ember", t: "Ember", k: "ember a burning orange moon" },
+        { n: "sakura", t: "Sakura", k: "sakura a soft pink moon in spring" },
+        { n: "harvest", t: "Harvest", k: "gold a huge golden harvest moon" },
+        { n: "frost", t: "Frost", k: "ice a pale ice moon over frozen ridges" }]
 
     onQueryChanged: { current = 0; files = []; fileTimer.restart(); results = build() }
     Connections {
@@ -80,7 +90,7 @@ color: "transparent"
             if ((x.t + " " + x.k).toLowerCase().indexOf(ql) >= 0) out.push({ icon: x.icon, t: x.t, s: "Action", run: x.run })
         for (const m of moods)
             if (("mood theme colour color " + m.t + " " + m.k).toLowerCase().indexOf(ql) >= 0)
-                out.push({ icon: "colors-swatch", t: "Mood: " + m.t, s: "Turn the whole desktop " + m.k.split(" ")[0],
+                out.push({ icon: "colors-swatch", t: "Mood: " + m.t, s: m.k.slice(m.k.indexOf(" ") + 1),
                            run: () => Quickshell.execDetached(["auxo-tweak", "mood", m.n]) })
         for (const f of files) out.push({ icon: f.dir ? "folder" : "file", t: f.name, s: f.path, run: () => Quickshell.execDetached(["xdg-open", f.path]) })
         out.push({ icon: "earth", t: "Search the web for “" + q + "”", s: "DuckDuckGo",

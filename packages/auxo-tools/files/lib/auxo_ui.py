@@ -147,6 +147,8 @@ def qss(c=None, accent=None):
     QPushButton#primary:hover, QPushButton#install:hover {{ background: {a2}; border-color: {a2}; }}
     QPushButton#primary:disabled {{ background: {rgba(a, 0.3)}; color: {rgba(on, 0.6)}; }}
     QPushButton#dangerbtn {{ background: {c["urgent"]}; color: #ffffff; border: none; font-weight: 700; }}
+    QPushButton#mood {{ padding: 2px; background: {bg2}; }}
+    QPushButton#mood:checked {{ background: {a}; border: 1px solid {a}; }}
     QPushButton#remove {{ color: {c["urgent"]}; }}
     QPushButton#link {{ background: transparent; border: none; color: {a}; padding: 2px; text-align: left; }}
     QPushButton#link:hover {{ text-decoration: underline; }}

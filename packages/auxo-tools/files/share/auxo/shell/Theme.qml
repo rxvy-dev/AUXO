@@ -26,6 +26,11 @@ Singleton {
     readonly property string mono: p.mono || "Departure Mono"
     readonly property bool animations: p.animations === undefined ? true : p.animations
     readonly property bool scene: p.scene === true          // the wallpaper is an Auxo pixel scene
+    // which one: "bloodmoon", "frost", "ember" … (the living sky moves differently in each)
+    readonly property string sceneName: {
+        const m = (p.wallpaper || "").match(/auxo-(?:mood-)?([a-z]+)\.png$/)
+        return scene && m ? m[1] : ""
+    }
 
     // sizes: sharp, small corners; type sizes that land on the pixel font's grid
     readonly property int radius: 6

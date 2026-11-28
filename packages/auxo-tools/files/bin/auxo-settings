@@ -28,7 +28,7 @@ except ImportError:
     print("auxo-settings needs PyQt6: sudo xbps-install python3-pyqt6 python3-pyqt6-widgets", file=sys.stderr)
     sys.exit(1)
 
-from auxo_accents import ACCENTS, DEFAULT  # noqa: E402
+from auxo_accents import ACCENTS, DEFAULT, SCENES, scene_file  # noqa: E402
 import auxo_ui as U  # noqa: E402
 import auxo_look  # noqa: E402
 from auxo_desktops import DESKTOPS, HYPR_STYLES, KERNELS, SHELLS  # noqa: E402
@@ -624,31 +624,35 @@ class Settings(QMainWindow):
     def page_look(self):
         w, lay = self.page()
         self.heading(lay, "Look", "Colours, light or dark, wallpaper and fonts — on every desktop.")
-        self.section(lay, "Mood", "the wallpaper, and from it the colours of the shell, the apps and the lock screen")
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        for name, label in (("bloodmoon", "Bloodmoon"), ("toxic", "Toxic"), ("frost", "Frost"), ("ember", "Ember"),
-                            ("void", "Void"), ("sakura", "Sakura")):
-            f = "auxo-bloodmoon.png" if name == "bloodmoon" else f"auxo-mood-{name}.png"
+        self.section(lay, "Accent & scene",
+                     "every accent has its own pixel-art scene: the wallpaper, and from it the shell, apps and lock screen")
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        cur_acc = conf().get("ACCENT", DEFAULT)
+        for i, (acc, (mood, title, desc)) in enumerate(SCENES.items()):
             b = QPushButton()
             b.setObjectName("mood")
-            b.setToolTip(f"{label}: auxo-tweak mood {name}")
-            b.setFixedSize(110, 66)
-            b.setIcon(QIcon(QPixmap(os.path.join(WALLPAPERS, f)).scaled(
-                102, 58, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)))
-            b.setIconSize(QSize(102, 58))
-            b.setText("")
-            b.clicked.connect(lambda _=False, n=name, t=label: self.run(["mood", n], label=f"Mood → {t}",
-                                                                         done=lambda c: self.restyle()))
+            b.setCheckable(True)
+            b.setChecked(acc == cur_acc)
+            b.setToolTip(f"{title}: {desc}  ({acc} accent)")
+            b.setFixedSize(104, 62)
+            b.setIcon(QIcon(QPixmap(os.path.join(WALLPAPERS, scene_file(acc))).scaled(
+                96, 54, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)))
+            b.setIconSize(QSize(96, 54))
+            b.clicked.connect(lambda _=False, a=acc, t=title: self.run(
+                ["accent", a], root=True, label=f"{t} ({a})",
+                done=lambda c, t=t: self.run(["look", "set", "wallpaper=accent", "colors=wallpaper"], label=t,
+                                             done=lambda c: (self.restyle(), self.preview.update(),
+                                                             self.refresh_desktops()))))
             col = QVBoxLayout()
-            col.setSpacing(4)
+            col.setSpacing(2)
             col.addWidget(b)
-            cap = QLabel(label.upper())
+            cap = QLabel(title.upper())
             cap.setObjectName("tag")
             col.addWidget(cap)
-            row.addLayout(col)
-        row.addStretch(1)
-        lay.addLayout(row)
+            grid.addLayout(col, i // 6, i % 6)
+        grid.setColumnStretch(6, 1)
+        lay.addLayout(grid)
         self.section(lay, "Accent colour", "every desktop, the boot menu and the login screen")
         row = QHBoxLayout()
         cur = conf().get("ACCENT", DEFAULT)

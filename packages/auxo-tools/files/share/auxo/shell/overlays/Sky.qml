@@ -55,6 +55,47 @@ PanelWindow {
         }
     }
 
+    // each scene's own weather: snow in Frost, embers in Ember, petals in Sakura and Rosefall,
+    // bubbles in Abyss, spores in Toxic and Verdant. Grid-snapped pixels, moved a step per tick.
+    readonly property var weather: ({
+        frost: { n: 40, dx: [-1, 0, 0, 1], dy: 1, col: "#e6e6ec", up: false },
+        ember: { n: 26, dx: [-1, 0, 0, 1], dy: -1, col: "accent2", up: true },
+        sakura: { n: 22, dx: [1, 1, 0], dy: 1, col: "accent", up: false },
+        rosefall: { n: 22, dx: [1, 0, 1], dy: 1, col: "accent", up: false },
+        abyss: { n: 18, dx: [-1, 0, 1], dy: -1, col: "accent", up: true },
+        toxic: { n: 16, dx: [-1, 0, 1, 0], dy: -1, col: "accent2", up: true },
+        verdant: { n: 14, dx: [-1, 0, 1, 0], dy: -1, col: "accent2", up: true }
+    })[Theme.sceneName] || null
+    Repeater {
+        id: flakes
+        model: sky.weather ? sky.weather.n : 0
+        Rectangle {
+            property int gx: Math.floor(Math.random() * 320)
+            property int gy: Math.floor(Math.random() * 180)
+            x: sky.ox + gx * sky.cell; y: sky.oy + gy * sky.cell
+            width: sky.cell; height: sky.cell
+            color: !sky.weather ? "transparent" : sky.weather.col === "accent" ? Theme.accent
+                 : sky.weather.col === "accent2" ? Theme.accent2 : sky.weather.col
+            opacity: 0.85
+        }
+    }
+    Timer {
+        interval: 140; running: sky.visible && sky.weather !== null; repeat: true
+        onTriggered: {
+            const w = sky.weather
+            for (let i = 0; i < flakes.count; i++) {
+                const f = flakes.itemAt(i)
+                if (!f || Math.random() < 0.35) continue        // not every flake moves every tick: it drifts
+                f.gy += w.dy
+                f.gx += w.dx[Math.floor(Math.random() * w.dx.length)]
+                if (f.gy < 0 || f.gy >= 180 || f.gx < 0 || f.gx >= 320) {
+                    f.gx = Math.floor(Math.random() * 320)
+                    f.gy = w.up ? 179 : 0
+                }
+            }
+        }
+    }
+
     // a shooting star: a short pixel trail sliding down to the left
     Item {
         id: meteor

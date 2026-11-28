@@ -598,32 +598,34 @@ def cmd_mode(args):
     cmd_look(args)
 
 
-# AUXO 5 moods: one pixel-art scene in different colours. The shell, the apps and the lock screen
-# take their colours from the wallpaper, so one command turns the whole desktop.
-MOODS = {"bloodmoon": ("auxo-bloodmoon.png", "blood red, the Auxo 5 signature"),
-         "toxic": ("auxo-mood-toxic.png", "acid green"),
-         "frost": ("auxo-mood-frost.png", "ice blue"),
-         "ember": ("auxo-mood-ember.png", "burning orange"),
-         "void": ("auxo-mood-void.png", "deep purple"),
-         "sakura": ("auxo-mood-sakura.png", "hot pink")}
+# AUXO 5 moods: every accent's pixel-art scene (auxo_accents.SCENES). The shell, the apps and the
+# lock screen take their colours from the wallpaper, so one command turns the whole desktop.
+from auxo_accents import SCENES, scene_file  # noqa: E402
+MOODS = {name: (scene_file(acc), f"{title}: {desc}", acc) for acc, (name, title, desc) in SCENES.items()}
 
 
 def cmd_mood(args):
     """auxo-tweak mood [NAME]: a whole new colour for the desktop in one go."""
     user = _look_user(args)
     look = auxo_look.load(home_of(user))
-    cur = next((k for k, (f, _d) in MOODS.items() if look.get("wallpaper", "").endswith("/" + f)), None)
+    wall = auxo_look.wallpaper(look, auxo_theme.current())
+    cur = next((k for k, (f, _d, _a) in MOODS.items() if wall.endswith("/" + f)), None)
     if not args.name:
-        for k, (_f, desc) in MOODS.items():
-            print(f"  {'●' if k == cur else '○'} {k:<10} {desc}")
+        for k, (_f, desc, acc) in MOODS.items():
+            print(f"  {'●' if k == cur else '○'} {k:<10} {desc}  {DIM}({acc}){RESET}")
         print(f"\n{DIM}change it: auxo-tweak mood NAME  (or Super, then type: mood){RESET}")
         return
-    if args.name not in MOODS:
-        raise AuxoError(f"unknown mood '{args.name}'. moods: {', '.join(MOODS)}")
-    wall = os.path.join("/usr/share/wallpapers", MOODS[args.name][0])
+    name = args.name if args.name in MOODS else next((m for m, v in MOODS.items() if v[2] == args.name), None)
+    if not name:
+        raise AuxoError(f"unknown mood '{args.name}'. moods: {', '.join(MOODS)} (or an accent name)")
+    acc = MOODS[name][2]
+    if os.geteuid() == 0 and not args.no_accent:
+        # as root, the mood brings its accent too (boot menu, login, terminals' named colour)
+        cmd_accent(argparse.Namespace(name=acc, user=_look_user(args), no_grub=False, no_initramfs=True))
+    wall = os.path.join("/usr/share/wallpapers", MOODS[name][0])
     args.action, args.items, args.json = "set", [f"wallpaper={wall}", "colors=wallpaper"], False
     cmd_look(args)
-    log(f"mood → {args.name}")
+    log(f"mood → {name}")
 
 
 def cmd_wallpaper(args):
@@ -1660,6 +1662,7 @@ def main():
     s.add_argument("items", nargs="*"); s.add_argument("--user"); s.add_argument("--json", action="store_true")
     s.add_argument("--no-apply", action="store_true", help="write the files but leave the running desktop alone"); s.set_defaults(fn=cmd_look)
     s = sub.add_parser("mood"); s.add_argument("name", nargs="?"); s.add_argument("--user")
+    s.add_argument("--no-accent", action="store_true", help="as root: change the wallpaper only")
     s.add_argument("--no-apply", action="store_true"); s.set_defaults(fn=cmd_mood)
     s = sub.add_parser("mode"); s.add_argument("mode", choices=["dark", "light"]); s.add_argument("--user")
     s.add_argument("--no-apply", action="store_true"); s.set_defaults(fn=cmd_mode)

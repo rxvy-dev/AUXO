@@ -19,14 +19,14 @@ GNOME, Cinnamon, Xfce and KDE Plasma get the same settings through their own too
 import os
 import re
 
-from auxo_accents import ACCENTS, DEFAULT, hex_to_rgb
+from auxo_accents import ACCENTS, DEFAULT, hex_to_rgb, scene_file
 from auxo_core import R, write_file
 
 WALLDIR = "/usr/share/wallpapers"
 
 DEFAULTS = {
     "mode": "dark",              # dark | light
-    "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png",   # accent (the Auxo wallpaper in your accent) | /path
+    "wallpaper": "accent",       # accent (your accent's pixel scene: Bloodmoon for blood, Frost for ice …) | /path
     "colors": "wallpaper",       # wallpaper (the colours follow the picture) | accent (your Auxo accent)
     "ui_font": "Pixelify Sans",
     "mono_font": "Departure Mono",
@@ -180,6 +180,10 @@ def wallpaper(look, accent):
     w = look.get("wallpaper", "accent")
     if w != "accent" and os.path.exists(R(w)):
         return w
+    # AUXO 5: every accent has its own pixel scene; the AUXO 4 gradient wallpaper if it's missing
+    scene = f"{WALLDIR}/{scene_file(accent if accent in ACCENTS else DEFAULT)}"
+    if os.path.exists(R(scene)):
+        return scene
     return f"{WALLDIR}/auxo-{accent if accent in ACCENTS else DEFAULT}.png"
 
 

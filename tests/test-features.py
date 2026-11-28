@@ -182,7 +182,19 @@ core = open(f"{PKG}/etc/runit/core-services/99-auxo-bootanim.sh").read()
 check("started in the background from runit stage 1 (never blocks boot)", "&" in core and "exit" not in core)
 check("no Plymouth anywhere (it hangs runit boots)", "plymouth" not in open(f"{HERE}/mklive/packages.txt").read().split())
 import auxo_theme as T  # noqa: E402
-check("seven GRUB themes", list(T.GRUB_STYLES) == ["auxo", "windows", "mac", "neon", "zen", "candy", "minimal"])
+check("GRUB themes: Bloodmoon first, the AUXO 4 looks kept",
+      list(T.GRUB_STYLES) == ["auxo", "accent", "windows", "mac", "neon", "zen", "candy", "minimal"])
+import struct  # noqa: E402
+import tempfile  # noqa: E402
+with tempfile.TemporaryDirectory() as td:
+    w, h = T.pixel_logo_png(f"{td}/logo.png", "#e11d2e", "#ff5a3c")
+    head = open(f"{td}/logo.png", "rb").read(24)
+    check("GRUB pixel logo: auxo-fetch's logo as a real PNG (no Pillow)",
+          head[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", head[16:24]) == (w, h) == (180, 110))
+bm = T.grub_theme_bloodmoon(T.grub_palette("blood", "auxo"), {"title": "Auxo Pixel Bold 48"}, (180, 110))
+check("Bloodmoon GRUB: logo, pixel title, codename, square selection, Unifont fallback",
+      'file = "logo.png"' in bm and "Auxo Pixel Bold 48" in bm and "BLOODMOON" in bm and "select_*.png" in bm
+      and "Unifont Regular 16" in bm and "auxo-bloodmoon.png" == T.GRUB_STYLES["auxo"][1])
 txt = T.grub_theme_txt(T.grub_palette("violet", "neon"), True, "background.jpg")
 check("GRUB theme: logo, jpg background, neon colours", 'file = "logo.png"' in txt and '"background.jpg"' in txt
       and 'item_color = "#bff6ff"' in txt)
@@ -273,6 +285,22 @@ check("palette marks Auxo pixel scenes (Bloodmoon, moods) and nothing else",
 check("sky: never takes a click, ticks instead of animating, off with safe graphics",
       "mask: Region {}" in sky and "Timer" in sky and "AUXO_SAFE_GRAPHICS" in open(f"{shell_dir}/Config.qml").read()
       and "Sky {}" in open(f"{shell_dir}/shell.qml").read())
+
+print("▲ a pixel scene for every accent")
+from auxo_accents import ACCENTS as ACC, SCENES, scene_file  # noqa: E402
+check("every accent has a scene with its own name", set(SCENES) == set(ACC)
+      and len({m for m, _t, _d in SCENES.values()}) == len(ACC))
+check("every scene wallpaper ships (2560×1440)", all(
+    struct.unpack(">II", open(f"{PKG}/share/wallpapers/{scene_file(a)}", "rb").read()[16:24]) == (2560, 1440) for a in ACC))
+import auxo_look as LK  # noqa: E402
+check("the default wallpaper follows the accent's scene", LK.DEFAULTS["wallpaper"] == "accent"
+      and scene_file("ice") == "auxo-mood-frost.png" and scene_file("blood") == "auxo-bloodmoon.png"
+      and "scene_file(" in open(f"{PKG}/lib/auxo_look.py").read())
+launcher = open(f"{shell_dir}/launcher/Launcher.qml").read()
+check("the command center lists every scene", all(f'n: "{m}"' in launcher for m, _t, _d in SCENES.values()))
+sky_qml = open(f"{shell_dir}/overlays/Sky.qml").read()
+check("each scene's weather in the living sky (snow, embers, petals, bubbles, spores)",
+      all(w in sky_qml for w in ("frost:", "ember:", "sakura:", "abyss:", "toxic:")))
 
 print("▲ every app in the Auxo colours (auxo_apptheme)")
 import auxo_apptheme as AT  # noqa: E402
