@@ -24,7 +24,7 @@ cryptsetup
 lvm2
 ntfs-3g
 
-# live desktop: Hyprland in the Windows style (AUXO 5.0). Hyprland comes from Auxo's own repository
+# live desktop: Hyprland with the Auxo Shell in its Windows layout (AUXO 5.0 "Bloodmoon"). Hyprland comes from Auxo's own repository
 # (built by .github/workflows/build-hyprland.yml); Sway is the fallback when a PC or VM has no 3D.
 # Same lists as DESKTOPS["hyprland"] + live_packages() in auxo_desktops.py (tests check they match),
 # so Hyprland (every style) and Sway install offline.
@@ -47,6 +47,12 @@ hyprpaper
 hypridle
 hyprlock
 xdg-desktop-portal-hyprland
+# the Auxo Shell
+quickshell
+qt6-svg
+qt6-declarative
+python3-Pillow
+fontconfig
 sway
 swaybg
 swayidle

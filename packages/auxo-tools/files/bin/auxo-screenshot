@@ -1,0 +1,35 @@
+#!/bin/sh
+# auxo-screenshot area|window|screen [--delay SECONDS] — take a screenshot.
+# Saved to ~/Pictures/Screenshots and copied to the clipboard; the notification's "Edit" opens it
+# in swappy to draw on it. The Auxo Shell's capture panel (Print) uses this.
+mode=${1:-area}; delay=0
+[ "$2" = "--delay" ] && delay=${3:-0}
+dir="$HOME/Pictures/Screenshots"; mkdir -p "$dir"
+file="$dir/Screenshot $(date +%Y-%m-%d\ %H.%M.%S).png"
+sleep "$delay"
+case "$mode" in
+  area)   geo=$(slurp -d -b '#00000088' -c '#e11d2eff' -w 2) || exit 0; grim -g "$geo" "$file" ;;
+  window)
+    if command -v hyprctl >/dev/null && [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]; then
+      geo=$(hyprctl -j activewindow | python3 -c 'import json,sys; w=json.load(sys.stdin); print("%d,%d %dx%d" % (*w["at"], *w["size"]))' 2>/dev/null)
+    else
+      geo=$(swaymsg -t get_tree | python3 -c 'import json,sys
+def walk(n):
+    if n.get("focused"): return n
+    for c in n.get("nodes", []) + n.get("floating_nodes", []):
+        r = walk(c)
+        if r: return r
+f = walk(json.load(sys.stdin)); r = f["rect"] if f else None
+print("%d,%d %dx%d" % (r["x"], r["y"], r["width"], r["height"]) if r else "")' 2>/dev/null)
+    fi
+    [ -n "$geo" ] && grim -g "$geo" "$file" || grim "$file" ;;
+  screen) grim "$file" ;;
+  *) echo "usage: auxo-screenshot area|window|screen [--delay N]" >&2; exit 2 ;;
+esac
+[ -f "$file" ] || exit 1
+wl-copy < "$file"
+act=$(notify-send -a Screenshot -i "$file" --action=edit=Edit --action=open=Open "Screenshot saved" "Copied too · $(basename "$file")")
+case "$act" in
+  edit) swappy -f "$file" ;;
+  open) xdg-open "$file" ;;
+esac

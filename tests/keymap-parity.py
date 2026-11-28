@@ -55,7 +55,8 @@ for name, m in maps.items():
         bad = 1
         print(f"{name}: missing {missing}  extra {extra}")
 # a key must do the same job: the Windows/Mac styles may only restyle these
-same_job = {("SUPER", "a"): "auxo-launcher", ("SUPER", "c"): "auxo-control", ("SUPER", "space"): ("wofi", "$menu", "rofi")}
+same_job = {("SUPER", "a"): ("auxo-launcher", "auxo-shell launcher"), ("SUPER", "c"): ("auxo-control", "auxo-shell control"),
+            ("SUPER", "space"): ("wofi", "$menu", "rofi")}
 for name, m in maps.items():
     for k, want in same_job.items():
         want = want if isinstance(want, tuple) else (want,)

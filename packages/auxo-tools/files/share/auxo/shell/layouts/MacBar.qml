@@ -33,9 +33,12 @@ spacing: 14
             Image { required property var modelData; width: 16; height: 16; source: modelData.icon
                     MouseArea { anchors.fill: parent; onClicked: modelData.activate() } }
         }
-        StatusIcons { size: 15
-            MouseArea { anchors.fill: parent; onClicked: Shell.toggleControl() } }
-        Clock { size: Theme.textS + 1
-            MouseArea { anchors.fill: parent; onClicked: Shell.toggleControl() } }
+        Item {
+            width: right.implicitWidth; height: 24
+            Row { id: right; spacing: 14; anchors.verticalCenter: parent.verticalCenter
+                  StatusIcons { size: 15 }
+                  Clock { size: Theme.textS + 1 } }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleControl() }
+        }
     }
 }

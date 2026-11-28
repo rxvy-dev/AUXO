@@ -11,7 +11,7 @@ Singleton {
     property string name: ""
     property int strength: 0
     property var networks: []               // [{ssid, signal, secure, active}]
-    readonly property string icon: kind === "ethernet" ? "computer" : kind === "wifi" ? "wifi" : "close"
+    readonly property string icon: kind === "ethernet" ? "computer" : "wifi"
     readonly property string label: kind === "wifi" ? name : kind === "ethernet" ? "Wired" : wifiOn ? "Not connected" : "Wi-Fi off"
 
     Process {

@@ -51,12 +51,9 @@ EXTRAS = {
 DEFAULT_EXTRAS = ["snapshots", "zram", "drivers", "gaming", "discord"]
 # Hyprland styles: the rices `auxo-tweak rice` applies on top of the Auxo Hyprland rice
 # (kept in step with auxo_desktops.HYPR_STYLES; tests/test-installer.py checks)
-STYLES = {"windows": ("Windows", "Taskbar with Start in the middle, Quick settings", "hyprland-win"),
-          "mac": ("Mac", "Liquid Glass menu bar, dock, Launchpad, Control Center", "hyprland-mac"),
-          "auxo": ("Auxo", "Floating bar, tiling with gaps: the classic Auxo look", "hyprland"),
-          "neon": ("Neon", "Cyberpunk: glowing borders and a terminal-style top bar", "hyprland-neon"),
-          "zen": ("Zen", "Minimal: a slim bar, wide gaps, calm colours, nothing extra", "hyprland-zen"),
-          "candy": ("Candy", "Pastel and round: floating island bars, bouncy windows", "hyprland-candy")}
+STYLES = {"auxo": ("Auxo", "The island at the top and the command center (Super): AUXO 5's own look", "hyprland"),
+          "windows": ("Windows", "A taskbar with Start in the middle, quick settings bottom right", "hyprland-win"),
+          "mac": ("Mac", "A menu bar at the top and a dock that grows under the mouse", "hyprland-mac")}
 
 
 @dataclass
@@ -71,7 +68,7 @@ class InstallConfig:
     format_efi: bool = False       # manual mode: format the EFI partition (only if it's new)
     filesystem: str = "btrfs"
     desktop: str = "hyprland"      # what the live session runs, so it installs offline
-    style: str = "windows"         # Hyprland only: a key of STYLES (the rice's look)
+    style: str = "auxo"            # Hyprland only: a key of STYLES (the Auxo Shell layout)
     accent: str = "blood"
     kernel: str = "linux"
     shell: str = "zsh"

@@ -21,6 +21,8 @@ COMMON_WM = [
 WAYLAND_WM = ["Waybar", "wofi", "mako", "grim", "slurp", "wl-clipboard", "swappy", "cliphist", "rofimoji",
               "gammastep", "swww", "mpvpaper",
               "qt6-wayland", "qt5-wayland", "xdg-desktop-portal-gtk"]
+# the Auxo Shell (AUXO 5): Quickshell (QML) + what its island, command center and tools call
+AUXO_SHELL = ["quickshell", "qt6-svg", "qt6-declarative", "python3-Pillow", "upower", "fontconfig"]
 # desktop widgets (auxo-widgets: GTK on the desktop layer) and VPNs (auxo-tweak vpn)
 WIDGETS_VPN = ["python3-gobject", "gtk-layer-shell", "playerctl", "wireguard-tools"]
 X11 = ["xorg-minimal", "xinit", "xorg-fonts", "xrandr", "xsetroot"]
@@ -64,7 +66,7 @@ DESKTOPS = {
     "hyprland": {
         "name": "Hyprland (Auxo rice)",
         "packages": GUI_BASE + ["hyprland", "hyprpaper", "hypridle", "hyprlock", "xdg-desktop-portal-hyprland",
-                                "kitty"] + WAYLAND_WM + COMMON_WM + WIDGETS_VPN,
+                                "kitty"] + AUXO_SHELL + WAYLAND_WM + COMMON_WM + WIDGETS_VPN,
         "repo": HYPRLAND_REPO,
         "dm": "greetd",
         "session": "hyprland",
@@ -151,13 +153,12 @@ def live_packages():
 # Hyprland styles: (style, rice, name, what it looks like). Every style is the Auxo Hyprland rice
 # with its own bar, colours and window look on top; the keys are the same in all of them.
 HYPR_STYLES = [
-    ("auxo", "hyprland", "Auxo", "Floating bar, tiling with gaps: the classic Auxo look"),
-    ("mac", "hyprland-mac", "Mac", "Liquid Glass menu bar, dock, Launchpad, Control Center"),
-    ("windows", "hyprland-win", "Windows", "Taskbar with Start in the middle, Quick settings"),
-    ("neon", "hyprland-neon", "Neon", "Cyberpunk: glowing borders and a terminal-style top bar"),
-    ("zen", "hyprland-zen", "Zen", "Minimal: a slim bar, wide gaps, calm colours, nothing extra"),
-    ("candy", "hyprland-candy", "Candy", "Pastel and round: floating island bars, bouncy windows"),
+    ("auxo", "hyprland", "Auxo", "The island at the top and the command center (Super): AUXO 5's own look"),
+    ("windows", "hyprland-win", "Windows", "A taskbar with Start in the middle, quick settings bottom right"),
+    ("mac", "hyprland-mac", "Mac", "A menu bar at the top and a dock that grows under the mouse"),
 ]
+# the Auxo Shell layout each style uses (~/.config/auxo/shell.json)
+SHELL_LAYOUT = {"hyprland": "auxo", "hyprland-win": "windows", "hyprland-mac": "mac"}
 STYLE_RICE = {s: r for s, r, _n, _d in HYPR_STYLES}
 
 

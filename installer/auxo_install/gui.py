@@ -159,7 +159,7 @@ class Logo(QWidget):
     def __init__(self, size=56):
         super().__init__()
         self.setFixedSize(size, size)
-        self.accent = ACCENTS["violet"]
+        self.accent = ACCENTS["blood"]
 
     def paintEvent(self, _e):
         p = QPainter(self)
@@ -253,7 +253,7 @@ class StylePreview(QWidget):
     def __init__(self, style):
         super().__init__()
         self.style_key = style
-        self.accent = ACCENTS["violet"]
+        self.accent = ACCENTS["blood"]
         self.setFixedSize(176, 104)
 
     def paintEvent(self, _e):
@@ -270,20 +270,10 @@ class StylePreview(QWidget):
         elif self.style_key == "windows":
             g.setColorAt(0, QColor("#e4e9ef"))
             g.setColorAt(1, QColor("#8fa6bf"))
-        elif self.style_key == "neon":
-            g.setColorAt(0, QColor("#090914"))
-            g.setColorAt(0.65, QColor("#2a0b3d"))
-            g.setColorAt(1, QColor("#ff2bd6"))
-        elif self.style_key == "zen":
-            g.setColorAt(0, QColor("#e9e4da"))
-            g.setColorAt(1, QColor("#c9cfc2"))
-        elif self.style_key == "candy":
-            g.setColorAt(0, QColor("#ffd6e8"))
-            g.setColorAt(0.5, QColor("#e3d5ff"))
-            g.setColorAt(1, QColor("#c8f3e6"))
-        else:
-            g.setColorAt(0, QColor("#141420"))
-            g.setColorAt(1, QColor(self.accent[0]).darker(220))
+        else:                                   # Auxo: Bloodmoon black with a red glow
+            g.setColorAt(0, QColor("#08080a"))
+            g.setColorAt(0.7, QColor("#1a0508"))
+            g.setColorAt(1, QColor(self.accent[0]).darker(260))
         p.fillRect(0, 0, w, h, g)
         p.setPen(Qt.PenStyle.NoPen)
 
@@ -312,39 +302,14 @@ class StylePreview(QWidget):
             for i, c in enumerate(("#2563eb", "#9ca3af", "#f97316", "#374151", "#1e3a8a", "#5865f2")):
                 p.setBrush(QColor(c))
                 p.drawRoundedRect(QRectF(w / 2 - 40 + i * 14, h - 10, 8, 8), 2, 2)
-        elif self.style_key == "neon":
-            p.setBrush(QColor(9, 9, 20, 230))
-            p.drawRect(QRectF(0, 0, w, 10))
-            p.setBrush(QColor("#22e6ff"))
-            for i in range(4):
-                p.drawRect(QRectF(5 + i * 9, 3, 6, 4))
-            win(8, 16, 84, h - 22, False, 2)
-            win(98, 16, w - 106, h - 22, False, 2)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(QColor("#ff2bd6"), 1.6))
-            p.drawRect(QRectF(8, 16, 84, h - 22))
-            p.setPen(QPen(QColor("#22e6ff"), 1.0))
-            p.drawRect(QRectF(98, 16, w - 106, h - 22))
-        elif self.style_key == "zen":
-            win(18, 14, w - 36, h - 36, True, 3)
-            p.setBrush(QColor(40, 42, 38, 200))
-            p.drawRoundedRect(QRectF(w / 2 - 36, h - 14, 72, 8), 4, 4)
-            p.setBrush(QColor("#8fa889"))
-            p.drawEllipse(QPointF(w / 2, h - 10), 2, 2)
-        elif self.style_key == "candy":
-            p.setBrush(QColor(255, 255, 255, 200))
-            for x, ww in ((6, 34), (w / 2 - 22, 44), (w - 46, 40)):
-                p.drawRoundedRect(QRectF(x, 5, ww, 11), 5.5, 5.5)
-            win(14, 24, 90, 66, True, 12)
-            win(110, 24, w - 124, 66, True, 12)
-            for i, c in enumerate(("#ff8fc6", "#a98bff", "#6fdcbf")):
-                p.setBrush(QColor(c))
-                p.drawEllipse(QPointF(w / 2 - 12 + i * 12, 10.5), 3, 3)
         else:
-            p.setBrush(QColor(20, 20, 30, 210))
-            p.drawRoundedRect(QRectF(6, 5, w - 12, 10), 5, 5)
+            p.setBrush(QColor(4, 4, 6, 245))           # the island
+            p.drawRoundedRect(QRectF(w / 2 - 30, 4, 60, 12), 6, 6)
             p.setBrush(QColor(self.accent[0]))
-            p.drawEllipse(QPointF(13, 10), 2.5, 2.5)
+            p.drawEllipse(QPointF(w / 2 - 22, 10), 2.2, 2.2)
+            p.drawRect(QRectF(w / 2 + 12, 8, 2, 4))
+            p.drawRect(QRectF(w / 2 + 16, 6, 2, 6))
+            p.drawRect(QRectF(w / 2 + 20, 9, 2, 3))
             win(6, 21, 80, h - 27, False)
             win(91, 21, w - 97, (h - 31) / 2, False)
             win(91, 21 + (h - 31) / 2 + 4, w - 97, (h - 31) / 2, False)
@@ -438,7 +403,7 @@ class WelcomePage(Page):
         self.lay.addWidget(box)
         feats = QHBoxLayout()
         feats.setSpacing(12)
-        for head, text in (("Riced, every desktop", "Hyprland in six styles (Windows, Mac, Auxo, Neon, Zen, Candy), Sway, GNOME, "
+        for head, text in (("Riced, every desktop", "The new Auxo Shell (island, Windows or Mac layout), Sway, GNOME, "
                                                      "i3 and more, all themed in your colour."),
                            ("Undo button", "btrfs snapshots before every update. Boot into one if an update "
                                            "goes wrong."),
@@ -1179,7 +1144,7 @@ class Installer(QWidget):
         self.setWindowTitle("Install Auxo Linux" + (" (dry run)" if dry_run else ""))
         self.setWindowIcon(QIcon.fromTheme("auxo-logo"))
         self.setMinimumSize(1040, 700)
-        self.accent = ACCENTS["violet"]
+        self.accent = ACCENTS["blood"]
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)

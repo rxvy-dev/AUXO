@@ -13,7 +13,7 @@ Sheet {
     onClose: Shell.wallpapers = false
     property string source: "/usr/share/wallpapers"
     function apply(path) {
-        Quickshell.execDetached(["auxo-tweak", "look", "wallpaper", path])
+        Quickshell.execDetached(["auxo-tweak", "look", "set", "wallpaper=" + path])
     }
     Panel {
         anchors.centerIn: parent

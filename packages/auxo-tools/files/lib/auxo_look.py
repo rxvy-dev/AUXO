@@ -26,9 +26,10 @@ WALLDIR = "/usr/share/wallpapers"
 
 DEFAULTS = {
     "mode": "dark",              # dark | light
-    "wallpaper": "accent",       # accent (the Auxo wallpaper in your accent) | /path/to/image
-    "ui_font": "Inter",
-    "mono_font": "Fira Code",
+    "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png",   # accent (the Auxo wallpaper in your accent) | /path
+    "colors": "wallpaper",       # wallpaper (the colours follow the picture) | accent (your Auxo accent)
+    "ui_font": "Pixelify Sans",
+    "mono_font": "Departure Mono",
     "font_size": "10",           # points
     "gaps": "8",                 # pixels between windows (tiling desktops); the screen edge gets more
     "rounding": "12",            # window / bar corner radius in pixels
@@ -43,6 +44,7 @@ DEFAULTS = {
 RULES = {
     "mode": ("choice", ("dark", "light")),
     "wallpaper": ("wallpaper", None),
+    "colors": ("choice", ("wallpaper", "accent")),
     "ui_font": ("font", None),
     "mono_font": ("font", None),
     "font_size": ("int", (7, 24)),
@@ -59,6 +61,7 @@ RULES = {
 REACH = {
     "mode": "every desktop",
     "wallpaper": "every desktop",
+    "colors": "the Auxo Shell, Auxo apps",
     "ui_font": "every desktop",
     "mono_font": "every desktop",
     "font_size": "every desktop",
@@ -72,7 +75,7 @@ REACH = {
 }
 
 LABELS = {
-    "mode": "Light or dark", "wallpaper": "Wallpaper", "ui_font": "Interface font", "mono_font": "Terminal font",
+    "mode": "Light or dark", "wallpaper": "Wallpaper", "colors": "Colours from", "ui_font": "Interface font", "mono_font": "Terminal font",
     "font_size": "Font size", "gaps": "Gaps", "rounding": "Rounded corners", "border": "Window borders",
     "blur": "Blur", "transparency": "Transparency", "animations": "Animations", "bar": "Bar position",
 }
@@ -466,6 +469,10 @@ def fix_wofi_imports(home):
 def write_user(home, look, accent, desktop=None):
     """Write every look file for one user. Returns the list of files touched (relative to home)."""
     touched = []
+    import auxo_palette                       # the Auxo Shell's colours (from the wallpaper or the accent)
+    auxo_palette.write(home, accent, look, R(wallpaper(look, accent)),
+                       write_file=lambda path, text: write_file(path, text))
+    touched.append(".config/auxo/palette.json")
     cfg = f"{home}/.config/auxo"
     for name, content in generate(look, accent).items():
         write_file(f"{cfg}/{name}", content)

@@ -37,6 +37,7 @@ Run with no arguments for the interactive menu, or use a sub-command:
   auxo-tweak doctor [--fix]           find (and repair) common problems, like a login screen that rejects your password
 """
 import argparse
+import json
 import os
 import re
 import shutil
@@ -251,14 +252,11 @@ SESSION_RICES = {"gnome", "xfce", "cinnamon", "chrono"}
 # Rice styles layered on a base rice: the base is applied first, then the style's files on top
 # every Hyprland style is layered on the Auxo Hyprland rice
 RICE_LAYERS = {r: "hyprland" for _s, r, _n, _d in auxo_desktops.HYPR_STYLES if r != "hyprland"}
-RICE_PRESET = {"hyprland-mac": "mac", "hyprland-win": "win", "hyprland-neon": "neon", "hyprland-zen": "zen",
-               "hyprland-candy": "candy"}       # the look preset that goes with a style
-# each style starts light, on its own wallpaper (change both freely afterwards)
-RICE_LOOK = {"hyprland-mac": {"mode": "light", "wallpaper": "/usr/share/wallpapers/auxo-lagoon.jpg"},
-             "hyprland-win": {"mode": "light", "wallpaper": "/usr/share/wallpapers/auxo-bloom.jpg"},
-             "hyprland-neon": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-neon.jpg"},
-             "hyprland-zen": {"mode": "light", "wallpaper": "/usr/share/wallpapers/auxo-zen.jpg"},
-             "hyprland-candy": {"mode": "light", "wallpaper": "/usr/share/wallpapers/auxo-candy.jpg"}}
+RICE_PRESET = {"hyprland-mac": "mac", "hyprland-win": "win"}       # the look preset that goes with a style
+# each style starts on its own wallpaper, dark (change both freely afterwards)
+RICE_LOOK = {"hyprland-mac": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-lagoon-night.jpg"},
+             "hyprland-win": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png"},
+             "hyprland": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png"}}
 
 
 def apply_rice(name, user):
@@ -297,6 +295,9 @@ def apply_rice(name, user):
         for f in files:
             if f.endswith(".sh"):
                 os.chmod(os.path.join(base, f), 0o755)
+    if name in auxo_desktops.SHELL_LAYOUT:    # the Auxo Shell's layout for this style (it reloads by itself)
+        write_file(f"{home}/.config/auxo/shell.json",
+                   json.dumps({"layout": auxo_desktops.SHELL_LAYOUT[name]}) + "\n", owner=user)
     if name in RICE_PRESET:
         look = auxo_look.preset(auxo_look.load(home), RICE_PRESET[name])
         for k, v in RICE_LOOK.get(name, {}).items():
@@ -429,8 +430,7 @@ def cmd_desktop(args):
 
 
 # short names people type for the Hyprland styles
-STYLE_ALIASES = {"cyber": "neon", "cyberpunk": "neon", "synthwave": "neon", "minimal": "zen", "clean": "zen",
-                 "pastel": "candy", "cute": "candy", "macos": "mac", "osx": "mac", "apple": "mac", "glass": "mac", "liquid-glass": "mac",
+STYLE_ALIASES = {"island": "auxo", "bloodmoon": "auxo", "default": "auxo", "macos": "mac", "osx": "mac", "apple": "mac", "glass": "mac", "liquid-glass": "mac",
                  "win": "windows", "win11": "windows", "windows11": "windows", "default": "auxo", "normal": "auxo"}
 RICE_ALIASES = {"mac": "hyprland-mac", "hyprland-macos": "hyprland-mac", "hypr-mac": "hyprland-mac",
                 "windows": "hyprland-win", "hyprland-windows": "hyprland-win", "hypr-win": "hyprland-win"}

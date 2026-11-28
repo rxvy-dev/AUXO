@@ -25,6 +25,7 @@ width: strip.width + 24; height: 64
         border.width: 1; border.color: Theme.line
         Behavior on width { NumberAnimation { duration: 90 } }
         Row {
+            id: dockRow
             anchors { bottom: parent.bottom; bottomMargin: 6; horizontalCenter: parent.horizontalCenter }
 spacing: 4
             IconButton { icon: "grid-3x3"; width: 52; height: 52; iconSize: 26; anchors.bottom: parent.bottom

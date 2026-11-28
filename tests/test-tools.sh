@@ -51,6 +51,8 @@ check "disable = remove the link"            "! enabled dhcpcd"
 rm -f "$ROOT/etc/runit/runsvdir/default/sshd"
 
 echo "▲ accent"
+# 5.0's default wallpaper is Bloodmoon; these checks are about the accent wallpaper, so pick that
+"$T" look set wallpaper=accent --user alex --no-apply >/dev/null 2>&1 || true
 out=$("$T" accent rose --user alex --no-grub 2>&1); echo "$out" | sed 's/^/    /'
 check "auxo.conf records accent"            "grep -q 'ACCENT=\"rose\"' $ROOT/etc/auxo/auxo.conf"
 check "GRUB theme written with rose accent" "grep -q '#fb7185' $ROOT/usr/share/grub/themes/auxo/theme.txt"
@@ -98,7 +100,7 @@ check "greetd on, sddm off"                  "enabled greetd && ! enabled sddm"
 check "rice copied: hyprland.conf (0.49 syntax)" "grep -q 'source = ~/.config/auxo/colors-hyprland.conf' $ROOT/home/alex/.config/hypr/hyprland.conf"
 check "rice uses the polkit launcher"        "grep -q 'exec-once = auxo-polkit-agent' $ROOT/home/alex/.config/hypr/hyprland.conf"
 check "hyprpaper 0.7 syntax"                 "grep -q '^preload = ~/.config/auxo/wallpaper.png' $ROOT/home/alex/.config/hypr/hyprpaper.conf"
-check "waybar imports colours"               "grep -q 'auxo/colors.css' $ROOT/home/alex/.config/waybar/style.css"
+check "the shell's colours are written"       "python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(not p[\"accent\"].startswith(\"#\"))' $ROOT/home/alex/.config/auxo/palette.json"
 check "login starts Hyprland via auxo-session (D-Bus + Sway fallback)" "grep -q \"\\-\\-cmd 'auxo-session hyprland'\" $ROOT/etc/greetd/config.toml && grep -q 'dbus-run-session Hyprland' $PKG/bin/auxo-session && grep -q 'WLR_RENDERER=pixman' $PKG/bin/auxo-session"
 check "username pre-filled"                  "grep -q '^alex$' $ROOT/var/cache/tuigreet/lastuser"
 check "auxo.conf DESKTOP=hyprland"           "grep -q 'DESKTOP=\"hyprland\"' $ROOT/etc/auxo/auxo.conf"
@@ -135,11 +137,11 @@ FB="$ROOT/fakebin"; mkdir -p "$FB"
 for b in hyprctl hyprpaper swaymsg feh i3-msg gsettings plasma-apply-wallpaperimage plasma-apply-colorscheme xfconf-query makoctl; do printf '#!/bin/sh\n' > "$FB/$b"; chmod +x "$FB/$b"; done
 sa() { local o; o=$(XDG_CURRENT_DESKTOP="$1" PATH="$FB:$PATH" "$T" session-apply --accent emerald 2>&1); printf '%s\n' "$o"; }
 check "KDE: Auxo colour scheme + accent"     "sa KDE | grep -q 'plasma-apply-colorscheme --accent-color .#34d399. AuxoDark'"
-check "KDE: plasma wallpaper"                "sa KDE | grep -q 'plasma-apply-wallpaperimage /usr/share/wallpapers/auxo-emerald.png'"
-check "GNOME: gsettings picture-uri"         "sa GNOME | grep -q 'org.gnome.desktop.background picture-uri file:///usr/share/wallpapers/auxo-emerald.png'"
+check "KDE: plasma wallpaper"                "sa KDE | grep -q 'plasma-apply-wallpaperimage /usr/share/wallpapers/auxo-bloodmoon.png'"
+check "GNOME: gsettings picture-uri"         "sa GNOME | grep -q 'org.gnome.desktop.background picture-uri file:///usr/share/wallpapers/auxo-bloodmoon.png'"
 check "Hyprland: hyprpaper restarted"        "sa Hyprland | grep -q 'hyprctl dispatch exec hyprpaper'"
-check "Sway: output bg"                      "sa sway | grep -q \"swaymsg output '\\*' bg /usr/share/wallpapers/auxo-emerald.png fill\""
-check "i3: feh"                              "sa i3 | grep -q 'feh --no-fehbg --bg-fill /usr/share/wallpapers/auxo-emerald.png'"
+check "Sway: output bg"                      "sa sway | grep -q \"swaymsg output '\\*' bg /usr/share/wallpapers/auxo-bloodmoon.png fill\""
+check "i3: feh"                              "sa i3 | grep -q 'feh --no-fehbg --bg-fill /usr/share/wallpapers/auxo-bloodmoon.png'"
 
 echo "▲ shell / kernel"
 unmark fish-shell
@@ -393,7 +395,8 @@ check "Hyprland configs: no one-line { … } blocks"   "! grep -nE '\\{[^}]*\\}'
 check "Sway/i3 configs: no one-line { a; b } blocks" "! grep -nE '\\{[^}]*;[^}]*\\}' $PKG/share/auxo/rices/sway/sway/config $PKG/share/auxo/rices/i3/i3/config"
 check "monitor include lines are exact"       "grep -qx 'include ~/.config/auxo/monitors-sway' $PKG/share/auxo/rices/sway/sway/config && grep -qx 'include ~/.config/auxo/monitors-i3' $PKG/share/auxo/rices/i3/i3/config"
 if command -v sway >/dev/null 2>&1; then
-  check "Sway itself accepts the rice's config" "HOME=$A XDG_RUNTIME_DIR=\$(mktemp -d) WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -C -c $PKG/share/auxo/rices/sway/sway/config >/dev/null 2>&1"
+  SH=$(mktemp -d); cp -r "$A/.config" "$SH/"; rm -f "$SH/.config/auxo/wallpaper.png"; cp "$PKG/share/wallpapers/auxo-bloodmoon.png" "$SH/.config/auxo/wallpaper.png"
+  check "Sway itself accepts the rice's config" "HOME=$SH XDG_RUNTIME_DIR=\$(mktemp -d) WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -C -c $PKG/share/auxo/rices/sway/sway/config >/tmp/sway-check.log 2>&1"
 fi
 # run(..., user=X) must not wrap in runuser unless we're root: runuser refuses, so applying
 # monitors/looks from Auxo Settings (which runs as you) silently did nothing (a real bug in 4.0)
@@ -414,45 +417,26 @@ os.geteuid = lambda: 1000; c.run(['swaymsg', 'reload'], check=False, user='alex'
 os.geteuid = lambda: 0; c.run(['swaymsg', 'reload'], check=False, user='alex')
 sys.exit(not (seen[0] == ['swaymsg', 'reload'] and seen[1][:3] == ['runuser', '-u', 'alex']))\""
 
-echo "▲ Mac-style Hyprland rice"
+echo "▲ Hyprland styles = Auxo Shell layouts (5.0)"
 "$T" rice hyprland-mac --user alex >/dev/null 2>&1
 check "base rice + Mac style on top"          "grep -q 'Mac style' $A/.config/hypr/style.conf && grep -q 'source = ~/.config/hypr/style.conf' $A/.config/hypr/hyprland.conf"
-check "menu bar + dock"                       "grep -q '\"name\": \"menubar\"' $A/.config/waybar/config.jsonc && grep -q '\"name\": \"dock\"' $A/.config/waybar/config.jsonc && grep -q 'wlr/taskbar' $A/.config/waybar/config.jsonc"
-check "Spotlight-style search on Super+Space" "grep -q 'bind = \$mod, Space, exec, pkill wofi || wofi --show drun --conf ~/.config/wofi/spotlight' $A/.config/hypr/style.conf && [ -f $A/.config/wofi/spotlight.css ]"
-check "▲ menu script is executable"           "[ -x $A/.config/waybar/auxo-menu.sh ]"
-check "wofi colours load (full path, not ../)" "grep -q '@import url(\"/home/alex/.config/auxo/colors.css\")' $A/.config/wofi/spotlight.css && grep -q '@import url(\"/home/alex/.config/auxo/colors.css\")' $A/.config/wofi/style.css"
-check "no Nerd-Font-only icons in the bars"   "! python3 -c \"import glob,sys; sys.exit(not any(0xF0000 <= ord(c) <= 0xFFFFF for p in glob.glob('$PKG/share/auxo/rices/*/waybar/*') for c in open(p, encoding='utf-8').read()))\""
+check "Mac: the shell draws a menu bar + dock" "grep -q '\"layout\": \"mac\"' $A/.config/auxo/shell.json"
 check "Mac look preset applied"               "grep -q 'gaps=\"10\"' $A/.config/auxo/look.conf && grep -q 'border=\"1\"' $A/.config/auxo/look.conf"
 check "style remembered"                      "grep -q 'RICE_HYPRLAND=\"hyprland-mac\"' $ROOT/etc/auxo/auxo.conf"
-"$T" look set bar=bottom --user alex --no-apply >/dev/null 2>&1
-check "bar position leaves the menu bar on top" "grep -A3 '\"name\": \"menubar\"' $A/.config/waybar/config.jsonc | grep -q '\"position\": \"top\"'"
-python3 - "$A/.config/waybar/config.jsonc" <<'PY' && ok=1 || ok=0
-import json, re, sys
-json.loads(re.sub(r"^\s*//.*$", "", open(sys.argv[1]).read(), flags=re.M))
-PY
-check "Mac waybar config is valid JSON"       "[ $ok = 1 ]"
-check "Mac style: light mode + Lagoon wallpaper" "grep -q 'mode=\"light\"' $A/.config/auxo/look.conf && readlink $A/.config/auxo/wallpaper.png | grep -q auxo-lagoon"
-check "Liquid Glass: vibrant blur + glass panels" "grep -q 'vibrancy' $A/.config/hypr/style.conf && grep -q 'auxo-launchpad' $A/.config/hypr/style.conf && grep -q 'auxo-launcher --style mac' $A/.config/waybar/config.jsonc"
-
-echo "▲ Windows-style Hyprland rice"
+check "Mac style: dark, Lagoon at night"      "grep -q 'mode=\"dark\"' $A/.config/auxo/look.conf && readlink $A/.config/auxo/wallpaper.png | grep -q auxo-lagoon-night"
 "$T" rice hyprland-win --user alex >/dev/null 2>&1
-check "taskbar at the bottom with Start"      "grep -q '\"custom/start\"' $A/.config/waybar/config.jsonc && grep -q '\"position\": \"bottom\"' $A/.config/waybar/config.jsonc"
-check "Super opens Start, Super+A too, Alt+F4 closes" "grep -q 'bindr = SUPER, SUPER_L, exec, auxo-launcher --style windows' $A/.config/hypr/style.conf && grep -q 'bind = \$mod, A, exec, auxo-launcher --style windows' $A/.config/hypr/style.conf && grep -q 'ALT, F4, killactive' $A/.config/hypr/hyprland.conf"
-check "Windows preset + Bloom wallpaper"      "grep -q 'rounding=\"8\"' $A/.config/auxo/look.conf && readlink $A/.config/auxo/wallpaper.png | grep -q auxo-bloom"
+check "Windows: the shell draws a taskbar"    "grep -q '\"layout\": \"windows\"' $A/.config/auxo/shell.json"
+check "Super opens the command center, Alt+F4 closes" "grep -q 'bindr = SUPER, SUPER_L, exec, auxo-shell launcher' $A/.config/hypr/hyprland.conf && grep -q 'bind = \$mod, A, exec, auxo-shell launcher' $A/.config/hypr/hyprland.conf && grep -q 'ALT, F4, killactive' $A/.config/hypr/hyprland.conf"
 check "style remembered (win)"                "grep -q 'RICE_HYPRLAND=\"hyprland-win\"' $ROOT/etc/auxo/auxo.conf"
-python3 - "$A/.config/waybar/config.jsonc" <<'PY' && ok=1 || ok=0
-import json, re, sys
-json.loads(re.sub(r"^\s*//.*$", "", open(sys.argv[1]).read(), flags=re.M))
-PY
-check "Windows waybar config is valid JSON"   "[ $ok = 1 ]"
-check "bar icons are real glyphs (not blank)" "python3 -c \"import glob,json,re,sys; sys.exit(not all(any(0xF000 <= ord(c) <= 0xF8FF for c in json.dumps(json.loads(re.sub(r'^\\\\s*//.*\$','',open(p).read(),flags=re.M)),ensure_ascii=False)) for p in glob.glob('$PKG/share/auxo/rices/*/waybar/config.jsonc')))\""
+check "no Waybar, mako or wofi on Hyprland any more" "! grep -qE '^exec-once = (waybar|mako|auxo-bar)' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && ! grep -rq 'wofi --show' $PKG/share/auxo/rices/hyprland*/hypr/"
+check "the shell starts at login"             "grep -q '^exec-once = auxo-shell' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf"
 check "Windows: keeps the shared keys (V floats, Shift+V clipboard)" "! grep -qE 'unbind = \$mod, (V|D)$|unbind = \$mod SHIFT, S' $A/.config/hypr/style.conf && grep -q 'bind = \$mod SHIFT, V, exec, auxo-clipboard' $A/.config/hypr/hyprland.conf"
 check "clipboard history kept on every Wayland rice" "grep -q 'wl-paste --watch cliphist store' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && grep -q 'wl-paste --watch cliphist store' $PKG/share/auxo/rices/sway/sway/config"
 check "Super+Shift+V / Super+. on Hyprland and Sway" "grep -q 'SHIFT, V, exec, auxo-clipboard' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && grep -q 'mod+period exec rofimoji' $PKG/share/auxo/rices/sway/sway/config"
 check "cliphist, rofimoji, gammastep installed with the WMs" "python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); from auxo_desktops import WAYLAND_WM as W; sys.exit(not {'cliphist','rofimoji','gammastep'} <= set(W))\""
 check "auxo-clipboard parses"                  "sh -n $PKG/bin/auxo-clipboard"
 out=$(env -u WAYLAND_DISPLAY -u DISPLAY AUXO_HOME="$A" "$PKG/bin/auxo-keys" --wm hyprland --print 2>&1)
-check "auxo-keys names them"                   "echo \"\$out\" | grep -q 'Clipboard history' && echo \"\$out\" | grep -q 'Emoji picker' && echo \"\$out\" | grep -q 'Start menu'"
+check "auxo-keys names them"                   "echo \"\$out\" | grep -q 'Clipboard history' && echo \"\$out\" | grep -q 'Emoji picker' && echo \"\$out\" | grep -q 'Command center'"
 # `pkill -f X || X` kills the shell running it (its command line contains X): the menu never opened
 GM=$(mktemp -d); mkdir -p "$GM/bin"
 for c in hyprctl makoctl powerprofilesctl notify-send; do printf '#!/bin/sh\necho "%s $*" >> %s/calls\n[ "%s $1" = "powerprofilesctl get" ] && echo balanced\nexit 0\n' "$c" "$GM" "$c" > "$GM/bin/$c"; chmod +x "$GM/bin/$c"; done
@@ -469,7 +453,7 @@ check "RTX 50 cards get the current driver"  "AUXO_TEST_GPU='10de:2c02 RTX 5080'
 "$T" nvidia off >/dev/null 2>&1
 check "nvidia off: NVIDIA settings removed again" "! grep -q '^env' $A/.config/auxo/hyprland-gpu.conf"
 check "a real cursor theme on Hyprland, Sway, GTK, X11" "grep -q 'XCURSOR_THEME,Adwaita' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && grep -q 'hyprctl setcursor Adwaita' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && grep -q 'xcursor_theme Adwaita' $PKG/share/auxo/rices/sway/sway/config && grep -q 'gtk-cursor-theme-name=Adwaita' $A/.config/gtk-3.0/settings.ini && grep -q 'Inherits=Adwaita' $A/.icons/default/index.theme"
-check "volume icon opens Auxo's sound menu, not pavucontrol" "! grep -rq pavucontrol $PKG/share/auxo/rices && grep -q 'auxo-sound' $PKG/share/auxo/rices/hyprland/waybar/config.jsonc && grep -q 'auxo-sound --style windows' $PKG/share/auxo/rices/hyprland-win/waybar/config.jsonc"
+check "no pavucontrol in the rices (the shell has sound controls)" "! grep -rq pavucontrol $PKG/share/auxo/rices"
 check "same keys on every rice (3 Hyprland styles, Sway, i3)" "python3 $HERE/tests/keymap-parity.py >/dev/null"
 check "no self-killing 'pkill -f X || X' launchers"  "! grep -rnE 'pkill -f [^|]*\\|\\|' $PKG/share/auxo/rices $PKG/bin"
 check "press-again closes only the app, not its shell" "python3 -c \"
@@ -483,8 +467,7 @@ out=$(QT_QPA_PLATFORM=offscreen AUXO_HOME="$A" python3 "$HERE/tests/test-shell.p
 echo "$out" | sed 's/^/    /' | tail -3
 check "launcher + control center (offscreen)" "[ $rc = 0 ]"
 "$T" rice hyprland --user alex >/dev/null 2>&1
-check "back to the Auxo style"               "! grep -q 'Mac style' $A/.config/hypr/style.conf && ! grep -q '\"name\": \"dock\"' $A/.config/waybar/config.jsonc && grep -q 'RICE_HYPRLAND=\"hyprland\"' $ROOT/etc/auxo/auxo.conf"
-check "Hyprland waybar scrolls workspaces (0.49 syntax)" "! grep -rq 'hl.dsp' $PKG/share/auxo/rices && grep -q 'hyprctl dispatch workspace e+1' $PKG/share/auxo/rices/hyprland/waybar/config.jsonc"
+check "back to the Auxo style (the island)"   "! grep -q 'Mac style' $A/.config/hypr/style.conf && grep -q '\"layout\": \"auxo\"' $A/.config/auxo/shell.json && grep -q 'RICE_HYPRLAND=\"hyprland\"' $ROOT/etc/auxo/auxo.conf"
 
 echo "▲ keyboard shortcuts (auxo-keys)"
 out=$(env -u WAYLAND_DISPLAY -u DISPLAY AUXO_HOME="$A" "$PKG/bin/auxo-keys" --wm hyprland --print 2>&1)

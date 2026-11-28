@@ -27,6 +27,10 @@ cp -r "$src"/share/auxo/. "$d/usr/share/auxo/"
 cat "$HERE/RELEASES" > "$d/usr/share/auxo/releases" 2>/dev/null || echo rxvy-dev/AUXO > "$d/usr/share/auxo/releases"
 install -m644 "$src"/share/wallpapers/* "$d/usr/share/wallpapers/"
 install -m644 "$src"/share/pixmaps/* "$d/usr/share/pixmaps/"
+# AUXO 5 fonts: Pixelify Sans (UI), Departure Mono (terminal), Pixelarticons (shell icons)
+install -d "$d/usr/share/fonts/auxo" "$d/usr/share/licenses/auxo-fonts"
+install -m644 "$src"/share/fonts/auxo/*.ttf "$src"/share/fonts/auxo/*.otf "$d/usr/share/fonts/auxo/"
+install -m644 "$src"/share/fonts/auxo/*.txt "$d/usr/share/licenses/auxo-fonts/"
 # AUXO 5.0 app icons (branding/gen-app-icons.py)
 install -d "$d/usr/share/icons/hicolor/scalable/apps"
 install -m644 "$src"/share/icons/hicolor/scalable/apps/*.svg "$d/usr/share/icons/hicolor/scalable/apps/"

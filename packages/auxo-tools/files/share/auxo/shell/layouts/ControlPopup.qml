@@ -12,7 +12,7 @@ PanelWindow {
     visible: Shell.control || panel.opacity > 0
     anchors { right: true; top: win.top; bottom: !win.top }
 margins { right: 10; top: win.top ? 6 : 0; bottom: win.top ? 0 : 6 }
-    implicitWidth: 440
+    implicitWidth: 540
     implicitHeight: cc.implicitHeight + 36
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"

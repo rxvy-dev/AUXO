@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """AUXO 5.0 features: taskbar/dock pins, desktop widgets, VPNs, the boot animation, GRUB themes,
 the new Hyprland styles and the live session's fallback.   python3 tests/test-features.py"""
-import glob
 import importlib.machinery
 import importlib.util
 import json
@@ -77,19 +76,9 @@ check("pin: icon, click opens/focuses, right-click menu", img["path"].endswith("
       and img["on-click"] == "auxo-pins launch firefox.desktop" and img["on-click-right"] == "auxo-pins menu firefox.desktop")
 check("pinned apps left out of the task list (no doubles)", "firefox" in mods["wlr/taskbar"]["ignore-list"]
       and "auxo-start" in mods["wlr/taskbar"]["ignore-list"])
-for rice, size in (("hyprland-win", 30), ("hyprland", 22), ("hyprland-neon", 22), ("hyprland-zen", 22),
-                   ("hyprland-candy", 22)):
-    c = strip_jsonc(open(f"{PKG}/share/auxo/rices/{rice}/waybar/config.jsonc").read())
-    check(f"{rice}: bar includes the {size}px pins", f"~/.config/waybar/pins-{size}.jsonc" in c["include"]
-          and "group/pins" in c["modules-left"] + c["modules-center"] + c.get("modules-right", []))
-dock = [b for b in strip_jsonc(open(f"{PKG}/share/auxo/rices/hyprland-mac/waybar/config.jsonc").read()) if b.get("name") == "dock"][0]
-check("Mac dock: 48px pins", dock["include"] == ["~/.config/waybar/pins-48.jsonc"] and "group/pins" in dock["modules-center"])
-check("no hard-coded app icons left in the bars", not any(re.search(r'"image#(files|firefox|steam|discord)"', open(p).read())
-                                                         for p in glob.glob(f"{PKG}/share/auxo/rices/*/waybar/config.jsonc")))
-check("Hyprland + Sway start the bar through auxo-bar (pins first, restarted if it crashes)",
-      "exec-once = auxo-bar" in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read()
-      and "\nexec auxo-bar\n" in open(f"{PKG}/share/auxo/rices/sway/sway/config").read()
-      and "auxo-pins refresh" in open(f"{PKG}/bin/auxo-bar").read())
+shell_pins = open(f"{PKG}/share/auxo/shell/services/Pins.qml").read()
+check("the Auxo Shell reads the same pins file (bar-pins)", "bar-pins" in open(f"{PKG}/share/auxo/shell/Config.qml").read()
+      and "auxo-pins" in shell_pins and "watchChanges: true" in shell_pins)
 launcher = open(f"{PKG}/bin/auxo-launcher").read()
 check("Start menu + Launchpad: pin to taskbar / keep in Dock", "Pin to taskbar" in launcher and "Keep in Dock" in launcher)
 r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-pins"], capture_output=True, text=True,
@@ -214,13 +203,12 @@ for style, rice, name, _desc in D.HYPR_STYLES:
     check(f"{name}: rice folder", os.path.isdir(root))
     if rice == "hyprland":
         continue
-    check(f"{name}: style.conf, bar, lock screen", all(os.path.exists(f"{root}/{f}") for f in
-                                                     ("hypr/style.conf", "waybar/config.jsonc", "waybar/style.css")))
+    check(f"{name}: style.conf", os.path.exists(f"{root}/hypr/style.conf"))
 for n in ("neon", "zen", "candy"):
     im = Image.open(f"{PKG}/share/wallpapers/auxo-{n}.jpg")
     check(f"{n} wallpaper: original, 2560×1440", im.size == (2560, 1440))
 look = open(f"{PKG}/lib/auxo_look.py").read()
-check("look presets for the new styles", all(f'"{n}": ("' in look for n in ("neon", "zen", "candy")))
+check("Bloodmoon wallpaper: pixel art, 2560×1440", Image.open(f"{PKG}/share/wallpapers/auxo-bloodmoon.png").size == (2560, 1440))
 
 print("▲ live session")
 sess = open(f"{PKG}/bin/auxo-session").read()
@@ -233,9 +221,6 @@ check("auxo-autostart: shell syntax + only auxo-* entries",
 post = open(f"{HERE}/mklive/postsetup.sh").read()
 check("live user gets the Windows style; the Sway fallback keeps its taskbar",
       post.index("rice sway") < post.index("rice hyprland-win") and "sway-waybar" not in post)
-win = strip_jsonc(open(f"{PKG}/share/auxo/rices/hyprland-win/waybar/config.jsonc").read())
-check("Windows taskbar has no Hyprland-only modules (works in the Sway fallback)",
-      not any(m.startswith("hyprland/") for m in win["modules-left"] + win["modules-center"] + win["modules-right"]))
 check("ISO desktop entry has no konsole", "konsole" not in open(f"{HERE}/mklive/include/usr/share/applications/auxo-install.desktop").read())
 
 print("▲ auxo-fetch")
