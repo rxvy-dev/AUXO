@@ -32,7 +32,7 @@ echo "kernel args: $args"
 accel=(-accel tcg -cpu max); [[ -w /dev/kvm ]] && accel=(-enable-kvm -cpu host)
 qemu-system-x86_64 "${accel[@]}" -machine q35 -smp 4 -m 6G \
   -kernel "$tmp/vmlinuz" -initrd "$tmp/initrd" \
-  -append "$args console=tty0 console=ttyS0,115200" \
+  -append "$args auxo.smoketest console=tty0 console=ttyS0,115200" \
   -drive file="$ISO",media=cdrom,readonly=on \
   -device virtio-vga -display none -vnc none \
   -serial file:"$LOG" -qmp unix:"$tmp/qmp",server,nowait \
@@ -59,6 +59,7 @@ if (( ok )); then
   echo "booted — waiting 40s for the text installer on tty1, then a screenshot"
   sleep 40
   check "auxo: starting the installer" "the installer started on tty1"
+  sed -n '/auxo: tty1 screen/,/auxo: end of screen/p' "$LOG" | head -60
   if grep -q "auxo: the installer exited" "$LOG"; then echo "  ✗ the installer quit: $(grep -a 'auxo: the installer exited' "$LOG" | tail -1)"; fail=1; fi
   qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$OUT/screen.ppm\"}}"
   sleep 2

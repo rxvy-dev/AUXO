@@ -8,6 +8,12 @@ cols=$(stty size </dev/tty1 2>/dev/null | cut -d' ' -f2)
 if [ "${cols:-0}" -ge 200 ]; then setfont -C /dev/tty1 ter-v28b 2>/dev/null
 elif [ "${cols:-0}" -ge 150 ]; then setfont -C /dev/tty1 ter-v22b 2>/dev/null; fi
 echo "auxo: starting the installer on tty1" > /dev/console
+# the boot test (scripts/smoke-test.sh) can't see the screen: copy its text to the serial console
+if grep -qw auxo.smoketest /proc/cmdline; then
+    ( sleep 25; w=$(stty size </dev/tty1 | cut -d' ' -f2); echo "auxo: tty1 screen (${w} columns):"
+      fold -w "${w:-80}" /dev/vcs1 | sed 's/[[:space:]]*$//' | grep -v '^$'; echo "auxo: end of screen"
+      ps -eo pid,args | grep -E 'auxo|plymouth' | grep -v grep ) > /dev/console 2>&1 &
+fi
 setsid -c auxo-installer </dev/tty1 >/dev/tty1 2>&1
 rc=$?
 echo "auxo: the installer exited (code $rc)" > /dev/console
