@@ -247,14 +247,14 @@ info = {"user": "rxvy@peak", "os": "Auxo Linux 5.0 (beta)", "kernel": "6.12.1_1"
         "vpn": "mullvad-se-got", "disk": [120.0, 1000.0, "btrfs"]}
 wide = Fe.render(info, color=True, columns=140)
 check("fetch: style, GPU driver, display, VPN, temperature", all(x in wide for x in (
-    "Windows style", "RTX 5080 (nvidia)", "2560×1440 @ 165 Hz", "mullvad-se-got", "48°C", "1204 xbps")))
-check("fetch: the Auxo peak beside the text", any("▄██▄" in l and Fe.visible_len(l) > 30 for l in wide.splitlines()))
+    "Windows style", "RTX 5080 (nvidia)", "2560×1440@165Hz", "mullvad-se-got", "48°C", "1204 xbps")))
+check("fetch: the Auxo mark beside the text", any(Fe.LOGO[4].strip() in l and Fe.visible_len(l) > 30 for l in wide.splitlines()))
 narrow = Fe.render(info, color=False, columns=50)
-check("fetch: narrow terminal puts the peak on top", narrow.splitlines()[1].strip() == "▄██▄"
+check("fetch: narrow terminal puts the peak on top", narrow.splitlines()[1].strip() == Fe.LOGO[0].strip()
       and "\033" not in narrow)
 check("fetch: no colour codes when piped / NO_COLOR", "\033[" not in Fe.render(info, color=False))
 small = Fe.render(info, small=True, color=False)
-check("fetch --small: a few lines", len([l for l in small.splitlines() if l.strip()]) <= 5)
+check("fetch --small: a few lines", len([l for l in small.splitlines() if l.strip()]) <= 7)
 r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-fetch", "--json"], capture_output=True, text=True,
                    env={**os.environ, "AUXO_LIB": f"{PKG}/lib"})
 check("fetch --json: every field", r.returncode == 0 and {"gpu", "displays", "vpn", "packages", "desktop"} <= set(json.loads(r.stdout)))

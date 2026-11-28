@@ -24,18 +24,28 @@ sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 from auxo_accents import ACCENTS, DEFAULT, hex_to_rgb  # noqa: E402
 
 # the Auxo peak, as on the boot screen (console-safe block characters)
+# the Auxo mark (branding/logo/auxo-mark.svg) in quadrant blocks: the peak, the trail and the dot
 LOGO = [
-    "        ▄██▄        ",
-    "       ▄████▄       ",
-    "      ▄██▀▀██▄      ",
-    "     ▄██▀  ▀██▄     ",
-    "    ▄██▀ ▄▄ ▀██▄    ",
-    "   ▄██▀ ▄██▄ ▀██▄   ",
-    "  ▄██▀ ▄█▀▀█▄ ▀██▄  ",
-    " ▄██▀ ▄█▀  ▀█▄ ▀██▄ ",
-    " ▀▀▀▀ ▀▀▀    ▀▀▀ ▀▀▀▀",
+    "       ▗▟▙▖       ",
+    "        ▀▀        ",
+    "        ▟▙        ",
+    "      ▗▟▛▜▙▖      ",
+    "     ▗█▛  ▜█▖     ",
+    "    ▗█▛    ▜█▖    ",
+    "   ▗█▛ ▄   ▟██▖   ",
+    "  ▗█▀▄█▀▜▄▛▘ ▀█▄  ",
+    " ▟█▘▟▀        ▝█▙ ",
+    "▟█▘            ▝█▙",
+    "▀▘              ▝▀",
 ]
-SMALL = [" ▄█▄ ", "▄█▀█▄", "▀▀ ▀▀"]
+SMALL = [
+    "    ▐▌    ",
+    "    ▟▙    ",
+    "   ▟▘▝▙   ",
+    "  ▟▘▖ ▟▙  ",
+    "▗▟▚▀ ▀ ▝▙▖",
+    "▀        ▀",
+]
 STYLE_NAMES = {"hyprland": "Auxo", "hyprland-mac": "Mac", "hyprland-win": "Windows", "hyprland-neon": "Neon",
                "hyprland-zen": "Zen", "hyprland-candy": "Candy"}
 ROOT = os.environ.get("AUXO_ROOT", "/")
@@ -284,75 +294,76 @@ def lerp(a, b, t):
     return "#" + "".join(f"{int(x + (y - x) * t):02x}" for x, y in zip(ra, rb))
 
 
-def bar(p, frac, width, a, b):
-    n = max(0, min(width, int(round(frac * width))))
-    if not p.on:
-        return "[" + "#" * n + "-" * (width - n) + "]"
-    out = "".join(p.rgb(lerp(a, b, i / max(width - 1, 1))) + "━" for i in range(n))
-    return out + "\033[38;5;238m" + "━" * (width - n) + "\033[0m"
-
-
 def visible_len(s):
     return len(re.sub(r"\033\[[0-9;]*m", "", s))
+
+
+def gib(used, total, unit):
+    pct = round(100 * used / total) if total else 0
+    fmt = "{:.1f}" if unit == "GiB" else "{:.0f}"
+    return f"{fmt.format(used)} / {fmt.format(total)} {unit}", pct
 
 
 def render(info, small=False, logo=True, color=True, columns=100):
     p = Paint(color)
     c1, c2 = ACCENTS[info["accent"]]
-    RS, D = p.code("\033[0m"), p.code("\033[38;5;245m")
+    RS, D, B = p.code("\033[0m"), p.code("\033[2m"), p.code("\033[1m")
+
+    def level(pct):                                  # calm until it's nearly full
+        return p.code("\033[33m") if pct >= 75 else p.code("\033[31m") if pct >= 90 else D
 
     def row(key, value):
-        return f"{p.rgb(c1)}{key:<9}{RS}{value}"
+        return f"{p.rgb(c1, True)}{key:>8}{RS}  {value}"
 
-    def head(text):
-        return f"{D}── {text} {'─' * max(0, 26 - len(text))}{RS}"
-
-    mu, mt = info["memory"]
-    su, st = info["swap"]
+    title = info["user"]
+    lines = [f"{B}{p.rgb(c1, True)}{title}{RS}", f"{D}{'─' * len(title)}{RS}"]
+    mem, mpct = gib(info["memory"][0], info["memory"][1], "GiB")
     du, dt, fs = info["disk"]
-    lines = [f"{p.rgb(c1, True)}{info['user']}{RS}  {D}{info['os']}{RS}"]
+    disk, dpct = gib(du, dt, "GB")
     if small:
-        lines += [row("desktop", info["desktop"]), row("uptime", info["uptime"]),
-                  row("memory", f"{mu:.1f} / {mt:.1f} GiB")]
+        lines += [row("os", info["os"]), row("desktop", info["desktop"]),
+                  row("memory", f"{mem} {level(mpct)}{mpct}%{RS}")]
     else:
-        lines += [head("system"),
+        lines += [row("os", info["os"]),
                   row("kernel", info["kernel"] + (f" {D}· {info['init']}{RS}" if info["init"] != "?" else "")),
                   row("uptime", info["uptime"]),
                   row("packages", info["packages"]),
                   row("shell", info["shell"] + (f" {D}in {info['terminal']}{RS}" if info["terminal"] else "")),
                   row("desktop", info["desktop"]),
-                  head("hardware"),
+                  "",
                   row("cpu", info["cpu"] + (f" {D}· {info['cpu_temp']}°C{RS}" if info.get("cpu_temp") else ""))]
-        lines += [row("gpu", g) for g in info["gpu"]]
-        lines += [row("display", d) for d in info["displays"][:3]]
-        lines += [row("memory", f"{bar(p, mu / mt if mt else 0, 14, c1, c2)} {mu:.1f} / {mt:.1f} GiB"),
-                  row("disk /", f"{bar(p, du / dt if dt else 0, 14, c1, c2)} {du:.0f} / {dt:.0f} GB {D}{fs}{RS}")]
-        if st:
-            lines.append(row("swap", f"{su:.1f} / {st:.1f} GiB"))
+        lines += [row("gpu" if i == 0 else "", g) for i, g in enumerate(info["gpu"])]
+        if info["displays"]:
+            def area(d):
+                m = re.match(r"(\d+)×(\d+)", d)
+                return int(m.group(1)) * int(m.group(2)) if m else 0
+            shown = sorted(info["displays"], key=area, reverse=True)[:3]
+            lines.append(row("display", f" {D}·{RS} ".join(d.replace(" @ ", "@").replace(" Hz", "Hz") for d in shown)))
+        lines += [row("memory", f"{mem} {level(mpct)}{mpct}%{RS}"),
+                  row("disk", f"{disk} {level(dpct)}{dpct}%{RS} {D}{fs}{RS}")]
+        if info["swap"][1]:
+            sw, _ = gib(info["swap"][0], info["swap"][1], "GiB")
+            lines.append(row("swap", sw))
         if info.get("battery"):
             lines.append(row("battery", info["battery"]))
-        lines.append(head("auxo"))
-        lines.append(row("accent", f"{p.rgb(c1)}●{RS} {info['accent']}"))
-        lines.append(row("vpn", (f"{p.rgb('#4ade80')}●{RS} " + info["vpn"]) if info.get("vpn") else f"{D}off{RS}"))
-        lines.append("")
-        if color:
-            lines.append("".join(p.rgb(lerp(c1, c2, i / 7)) + "███" for i in range(8)) + RS)
-            lines.append("".join(f"\033[{30 + i}m███" for i in range(8)) + RS)
+        lines += ["",
+                  row("accent", f"{p.rgb(c1)}●{RS} {info['accent']}"),
+                  row("vpn", f"{p.rgb('#4ade80')}●{RS} {info['vpn']}" if info.get("vpn") else f"{D}off{RS}")]
+        if color:                                    # the 16 terminal colours, in one compact strip
+            lines += ["", " " * 10 + "".join(f"\033[{30 + i};{100 + i}m▀▀▀" for i in range(8)) + RS]
     art = [] if not logo else (SMALL if small else LOGO)
     w = max((len(line) for line in art), default=0)
     text_w = max((visible_len(line) for line in lines), default=0)
     out = [""]
-    if art and columns < w + text_w + 6:           # narrow terminal: the peak goes on top
+    if art and columns < w + text_w + 6:            # narrow terminal: the mark goes on top
         for i, line in enumerate(art):
             out.append("  " + p.rgb(lerp(c1, c2, i / max(len(art) - 1, 1)), True) + line + RS)
         out.append("")
         art, w = [], 0
-    top = max(0, (len(lines) - len(art)) // 2) if art else 0
-    for i in range(max(len(art) + top, len(lines))):
-        j = i - top
-        a = art[j] if 0 <= j < len(art) else ""
-        col = p.rgb(lerp(c1, c2, j / max(len(art) - 1, 1)), True) if a else ""
-        left = f"  {col}{a.ljust(w)}{RS}   " if art else "  "
+    for i in range(max(len(art), len(lines))):
+        a = art[i] if i < len(art) else ""
+        col = p.rgb(lerp(c1, c2, i / max(len(art) - 1, 1)), True) if a else ""
+        left = f"  {col}{a.ljust(w)}{RS}  " if art else ""
         out.append(left + (lines[i] if i < len(lines) else ""))
     out.append("")
     return "\n".join(out)
