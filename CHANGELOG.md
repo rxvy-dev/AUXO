@@ -5,58 +5,64 @@
 > Please report what breaks in [Issues](https://github.com/rxvy-dev/auxo-beta/issues) or on
 > [Discord](https://discord.gg/XbQ66dH5a7).
 
-AUXO 5.0 is a new generation of AUXO. It boots straight into Hyprland, has six Hyprland styles,
-lets you pin apps and add desktop widgets, sets up a VPN in a few clicks, and gives every Auxo app
-its own icon. The ISO is smaller (KDE Plasma is gone), and every build is checked and signed.
+AUXO 5.0, codename **Bloodmoon**. AUXO 4 was a set of rices on top of other people's bars and menus.
+AUXO 5 is its own desktop: the **Auxo Shell**, a new design language for every Auxo app, colours that
+come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by default.
 
 ### Highlights
-- **The live session is Hyprland in the Windows style.** Boot the ISO and you're on the desktop with
-  a taskbar, a Start menu and Quick settings. No login screen and no KDE. Install Auxo Linux is on the
-  desktop and in Start.
-- **Safe graphics fallback.** Hyprland needs 3D graphics. When it can't start (a virtual machine
-  without 3D, or a broken driver), Auxo starts Sway with software rendering instead, so you get a
-  desktop and the installer instead of a black screen. This is `auxo-session`, and installed systems
-  use it too.
-- **Six Hyprland styles.** Windows, Mac and Auxo, plus three new ones, each with its own bar, window
-  look, animations, lock screen and an original 2560×1440 wallpaper:
-  - **Neon**: cyberpunk. Pink-to-cyan borders that keep moving, a terminal-style top bar, a synthwave horizon.
-  - **Zen**: calm and minimal. Wide gaps, no borders, a slim bottom bar, misty mountains.
-  - **Candy**: pastel and round. Floating island bars, bouncy windows, soft clouds.
-
-  Switch with `auxo-tweak style neon|zen|candy|windows|mac|auxo`, in Auxo Settings → Desktop, or pick
-  one in the installer. The keys are the same in every style.
-- **Pin apps to the taskbar and dock.** Right-click an app in Start or Launchpad and choose *Pin to
-  taskbar* / *Keep in Dock*. Right-click a pin for *Open / Move left / Move right / Unpin*, or
-  middle-click it to unpin. Clicking a pinned app that's already open switches to it instead of
-  opening a second copy. Pinned apps don't show twice. You can also use Auxo Settings → Taskbar & widgets,
-  or `auxo-pins add|remove|move`. Works on every Hyprland style (taskbar, dock or bar).
-- **Desktop widgets.** A clock, weather (wttr.in), now playing (with play/pause/skip), CPU / memory
-  / disk, and a calendar sit on the desktop under your windows (frosted on Hyprland). Turn them on
-  or off, pick a corner and a weather city in Auxo Settings → Taskbar & widgets, or with `auxo-widgets`.
-- **VPN in a few clicks: Mullvad and Proton VPN.** Neither has a Void Linux app, so Auxo uses the
-  WireGuard support both offer, through NetworkManager (so VPNs also show up in the network menu):
-  - **Mullvad**: type your account number. Auxo makes a WireGuard key on your computer (the
-    private key never leaves it), registers the public key with Mullvad and adds servers in the
-    country you pick.
-  - **Proton VPN** (free plan included): Auxo opens Proton's download page, and the WireGuard file is
-    added the moment it lands in Downloads.
-  - Any WireGuard (`.conf`) or OpenVPN (`.ovpn`) file: *Import*.
-  - Auxo Settings → VPN (connect, disconnect, connect at startup, remove), or
-    `auxo-tweak vpn mullvad [ACCOUNT] | proton | import FILE | on | off | check`.
-- **Boot animation.** The Auxo peak builds itself, the name types in and a progress sweep runs while
-  your PC starts. It's drawn on the text console, so unlike a Plymouth splash it can never hang the
-  boot. Turn it off with `auxo-tweak bootanim off` or in Settings → System. `auxo-tweak bootanim preview`
-  shows it.
-- **GRUB themes.** Seven boot-menu looks, all with the Auxo logo: Auxo (your accent), Windows, Mac,
-  Neon, Zen, Candy and Minimal. Pick one with `auxo-tweak grub-theme NAME` or in Settings → System.
-  The installer matches the boot menu to the Hyprland style you pick.
+- **The Auxo Shell.** Auxo's own desktop shell, written in Quickshell (QML), replaces Waybar, wofi
+  and mako on Hyprland:
+  - **The island**: a black pill at the top of the screen. It shows the time and date, what's
+    playing (with a live equaliser) and status icons, and it grows (springy animations) into volume
+    and brightness OSDs, notifications, now playing and the control center.
+  - **The command center** (press **Super**): search apps, files, settings pages and actions, do
+    maths (`= 2^10`), run a command (`> htop`), search the web. With nothing typed it shows recent
+    apps, quick actions, the time, media, CPU/RAM and a calendar.
+  - **Control center** (Super+C): Wi-Fi (with a network list), Bluetooth, Do not disturb, Night
+    light, Power mode, Microphone, volume and brightness sliders, media and notifications.
+  - **Power menu** (Super+Shift+E), **wallpaper picker** and **screenshot tool** (Print: area,
+    window or screen, with a timer; saved to Pictures/Screenshots, copied, and editable in Swappy).
+  - **Three layouts**: *Auxo* (the island, a clean desktop; the default), *Windows* (taskbar, pinned
+    apps, Start) and *Mac* (menu bar and dock). Switch in Settings → Desktop or with
+    `auxo-tweak style auxo|windows|mac`. The keys are the same in all of them.
+  - **The real Auxo logo is the launch button**: on the island, as the Windows Start button and in
+    the Mac menu bar.
+- **Colours from your wallpaper.** Pick a wallpaper and the shell, the Auxo apps and the lock screen
+  take its colours within a second. Prefer a fixed colour? `auxo-tweak look set colors=accent`.
+- **Moods.** Six pixel-art scenes (Bloodmoon, Toxic, Frost, Ember, Void, Sakura) that turn the whole
+  desktop a new colour in one click: Settings → Look, type *mood* in the command center, or
+  `auxo-tweak mood toxic`.
+- **The living sky.** On Auxo's pixel wallpapers the stars twinkle and the odd shooting star goes
+  by. It ticks a few times a second instead of animating every frame, so it costs next to nothing.
+  Off: `"sky": false` in `~/.config/auxo/shell.json`.
+- **Redesigned apps.** Settings, Welcome, the App Store and the installer share the new
+  *Bloodmoon* look: near-black, sharp edges, pixel fonts and the pixel Auxo logo (the same one
+  `auxo-fetch` draws), recolouring live with your wallpaper.
+- **Pixel type everywhere.** Pixelify Sans for the interface, Departure Mono for code and the
+  terminal, Pixelarticons for icons. All open-licensed and shipped with Auxo.
+- **More accents.** **Blood** (the new default), Toxic, Ember, Sakura, Gold and Ice, on top of the
+  AUXO 4 colours.
+- **The live session is the island.** Boot the ISO and you're on the Auxo Shell, no login screen.
+  Without 3D graphics (some VMs) `auxo-session` starts Sway with software rendering and runs the
+  Auxo Shell there too, instead of a black screen.
+- **Lock screen** (hyprlock) restyled: a huge pixel clock with an accent glow, square password box.
+- **Pin apps** to the Windows taskbar and Mac dock: right-click an app, Settings → Taskbar &
+  widgets, or `auxo-pins add|remove|move`.
+- **Desktop widgets** are still there (clock, weather, now playing, system, calendar) in the new
+  look, but off by default: the island already shows the time.
+- **VPN in a few clicks: Mullvad and Proton VPN** through NetworkManager's WireGuard: Settings → VPN,
+  or `auxo-tweak vpn mullvad [ACCOUNT] | proton | import FILE | on | off | check`.
+- **Boot animation**: auxo-fetch's logo builds itself on the console with the codename and a
+  progress sweep. It can never hang the boot. `auxo-tweak bootanim off|preview`.
+- **GRUB themes**: Auxo (your accent), Windows, Mac and Minimal (`auxo-tweak grub-theme NAME`). The
+  installer matches the boot menu to the layout you pick.
 
 ### New
 - **Every Auxo app has its own icon**: Settings, App Store, System Monitor, Tweak, Update, Welcome,
   the installer, Ask Auxo, VPN, Taskbar & Widgets and more. One family of rounded tiles, each in
   its own colours.
 - **A new `auxo-fetch`**: the Auxo peak in your accent gradient, with sections for system, hardware
-  and auxo. It shows your Hyprland style, GPU and its driver, displays and refresh rates, CPU
+  and auxo. It shows your Hyprland layout, GPU and its driver, displays and refresh rates, CPU
   temperature, swap, battery and VPN. Slow lookups run side by side, so it's still instant. It also
   has `--small`, `--json` and `--no-logo`, fits narrow terminals, and outputs plain text when piped.
 - New launchers: **VPN** and **Taskbar & Widgets** (they open the matching Settings page).
@@ -69,11 +75,11 @@ its own icon. The ISO is smaller (KDE Plasma is gone), and every build is checke
   metadata stays cached longer, the memory-map limit is higher for games, there are more inotify
   watches for editors, and fq_codel and TCP Fast Open are on. Override any of them from `/etc`.
 - **Hyprland and Sway install offline.** Both are on the ISO, so the installer no longer needs the
-  internet for them. Hyprland in the Windows style is the installer's default.
-- **The installer lists Hyprland first**, with all six styles previewed. The text installer shows them too.
+  internet for them. Hyprland with the Auxo Shell (island layout) is the installer's default.
+- **The installer lists Hyprland first**, with the three layouts previewed. The text installer shows them too.
 - **The ISO is smaller.** KDE Plasma, SDDM, Konsole, Dolphin, Kate and the KDE frameworks they pulled
   in are gone.
-- `auxo-tweak rice` and `style` take the new styles and nicknames (`cyberpunk`, `minimal`, `pastel`…).
+- `auxo-tweak style` takes `island`/`bloodmoon` as names for the Auxo layout.
 
 ### Fixed
 - **The welcome app never opened on Hyprland, Sway or i3.** They don't run XDG autostart, so the
@@ -87,6 +93,8 @@ its own icon. The ISO is smaller (KDE Plasma is gone), and every build is checke
 - **KDE Plasma.** It's no longer on the ISO or offered by the installer and Settings. Existing
   Plasma installs keep working, but Auxo no longer themes them.
 - The `polkit-kde-agent` dependency of the Hyprland rice (polkit-gnome does the job).
+- The Neon, Zen and Candy styles and the classic AUXO 4 bar on Hyprland: the Auxo Shell, its three
+  layouts and the moods replace them. Waybar, wofi and mako stay for Sway.
 
 ### Security & transparency
 Some of you asked how you'd know if something bad got into AUXO. Now you can check:
@@ -97,9 +105,9 @@ Some of you asked how you'd know if something bad got into AUXO. Now you can che
   findings), and a guard against committed secrets or compiled binaries.
 - **Signed build provenance**: each ISO and package carries a GitHub attestation proving which commit
   and workflow built it. Check yours with `gh attestation verify auxo-linux-*.iso -R rxvy-dev/auxo-beta` (`-R rxvy-dev/AUXO` for stable releases).
-- Every Hyprland style is checked by Hyprland itself (`Hyprland --verify-config`) on each change.
-- Over 600 automated tests. New in 5.0: `tests/test-features.py` (pins, widgets, VPN, boot animation,
-  GRUB themes, styles, live session, auxo-fetch).
+- Every Hyprland layout is checked by Hyprland itself (`Hyprland --verify-config`) on each change.
+- Over 600 automated tests. New in 5.0: `tests/test-features.py` (the shell, moods, the living sky,
+  pins, widgets, VPN, boot animation, GRUB themes, live session, auxo-fetch, one logo everywhere).
 
 ### Install the beta
 1. Download the newest **beta-5.0-…** ISO from the
@@ -110,11 +118,11 @@ Some of you asked how you'd know if something bad got into AUXO. Now you can che
 3. Write it to a USB stick (4 GB or more) with [Ventoy](https://www.ventoy.net),
    [balenaEtcher](https://etcher.balena.io), Rufus (DD mode) or
    `sudo dd if=auxo-linux-….iso of=/dev/sdX bs=4M status=progress oflag=sync`.
-4. Boot from the stick. You land on the Hyprland desktop in the Windows style. To try another
-   style first, open Auxo Settings → Desktop.
-5. Double-click **Install Auxo Linux** (or Start → Install Auxo Linux). For the text installer, run
+4. Boot from the stick (Secure Boot off). You land on the Auxo Shell. Press **Super** to search
+   everything; try a mood or another layout in Auxo Settings first if you like.
+5. Click **Install Auxo** in Welcome (or press Super and type *install*). For the text installer, run
    `sudo auxo-installer` in a terminal.
-6. Pick your disk, desktop and style, accent, kernel, shell, account and extras. Nothing is changed
+6. Pick your disk, desktop and layout, accent, kernel, shell, account and extras. Nothing is changed
    until you press Install.
 
 Virtual machines: turn on 3D acceleration (VirtualBox: VMSVGA + *Enable 3D Acceleration*;
