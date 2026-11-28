@@ -1,0 +1,73 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Services.SystemTray
+import qs
+import qs.components
+import qs.island
+import qs.services
+
+// The Windows layout: a taskbar along the bottom with Start and the apps in the middle;
+// status and the clock on the right open quick settings.
+PanelWindow {
+    id: bar
+    required property var modelData
+    screen: modelData
+    anchors { bottom: true; left: true; right: true }
+implicitHeight: 50
+    color: "transparent"
+    WlrLayershell.namespace: "auxo-taskbar"
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.alpha(Theme.bg, 0.95)
+        Rectangle { anchors { top: parent.top; left: parent.left; right: parent.right }
+height: 1; color: Theme.line }
+    }
+    Row {
+        anchors.centerIn: parent
+        spacing: 6
+        IconButton { icon: "grid-3x3"; iconSize: 22; width: 44; height: 44; active: Shell.launcher
+                     anchors.verticalCenter: parent.verticalCenter; onClicked: Shell.toggleLauncher() }
+        Rectangle {
+            width: 220; height: 36; radius: Theme.radius; anchors.verticalCenter: parent.verticalCenter
+            color: sm.containsMouse ? Theme.bg3 : Theme.bg2; border.width: 1; border.color: Theme.line
+            Row { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+spacing: 10
+                  Icon { name: "search"; size: 16; color: Theme.muted }
+                  PText { text: "Search"; color: Theme.muted } }
+            MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.toggleLauncher() }
+        }
+        AppStrip { anchors.verticalCenter: parent.verticalCenter; barWindow: bar }
+    }
+    Row {
+        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+spacing: 8
+        Repeater {
+            model: SystemTray.items
+            Image {
+                required property var modelData
+                width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter
+                source: modelData.icon
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: e => e.button === Qt.RightButton && modelData.hasMenu ? modelData.display(bar, mapToItem(null, 0, 0).x, 0) : modelData.activate() }
+            }
+        }
+        Rectangle {
+            width: status.implicitWidth + 20; height: 38; radius: Theme.radius; anchors.verticalCenter: parent.verticalCenter
+            color: Shell.control ? Theme.alpha(Theme.accent, 0.2) : qm.containsMouse ? Theme.bg3 : "transparent"
+            StatusIcons { id: status; anchors.centerIn: parent }
+            MouseArea { id: qm; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.toggleControl() }
+        }
+        Rectangle {
+            width: clockCol.implicitWidth + 20; height: 42; radius: Theme.radius; anchors.verticalCenter: parent.verticalCenter
+            color: cm.containsMouse ? Theme.bg3 : "transparent"
+            SystemClock { id: clk; precision: SystemClock.Minutes }
+            Column {
+                id: clockCol; anchors.centerIn: parent
+                PText { anchors.right: parent.right; text: Qt.formatDateTime(clk.date, Config.twelveHour ? "h:mm ap" : "HH:mm"); font.pixelSize: Theme.textS + 1 }
+                PText { anchors.right: parent.right; text: Qt.formatDateTime(clk.date, "dd/MM/yyyy"); font.pixelSize: Theme.textS - 1; color: Theme.muted }
+            }
+            MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.toggleControl() }
+        }
+    }
+}

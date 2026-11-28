@@ -177,7 +177,8 @@ def grub_mkconfig():
 
 # nearest terminal colour for each accent (tuigreet draws with the 16 ANSI colours)
 TUI_COLOR = {"violet": "magenta", "cyan": "cyan", "emerald": "green", "amber": "yellow",
-             "rose": "red", "blue": "blue", "mono": "white"}
+             "rose": "red", "blue": "blue", "mono": "white", "blood": "red", "toxic": "green",
+             "ember": "yellow", "sakura": "magenta", "gold": "yellow", "ice": "cyan"}
 
 
 def greetd_config(accent, cmd=None):
@@ -470,7 +471,7 @@ def _gnome(look, accent, wall, rice):
     _gs("org.gnome.desktop.screensaver", "picture-uri", f"file://{wall}")
     _gs(i, "color-scheme", "prefer-dark" if dark else "default")
     _gs(i, "gtk-theme", "Adwaita-dark" if dark else "Adwaita")      # older GTK 3 apps follow too
-    _gs(i, "accent-color", GNOME_ACCENT[accent])
+    _gs(i, "accent-color", GNOME_ACCENT.get(accent, "blue"))
     _gs(i, "font-name", f"{ui} {size}")
     _gs(i, "document-font-name", f"{ui} {int(size) + 1}")
     _gs(i, "monospace-font-name", f"{mono} {size}")

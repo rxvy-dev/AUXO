@@ -15,7 +15,8 @@ import time
 
 # the Linux console has 16 colours: accent → (normal, bright) ANSI colour numbers
 ACCENT_ANSI = {"violet": (35, 95), "cyan": (36, 96), "emerald": (32, 92), "amber": (33, 93),
-               "rose": (31, 91), "blue": (34, 94), "mono": (37, 97)}
+               "rose": (31, 91), "blue": (34, 94), "mono": (37, 97), "blood": (31, 91), "toxic": (32, 92),
+               "ember": (33, 93), "sakura": (35, 95), "gold": (33, 93), "ice": (36, 96)}
 PEAK = [
     "          ▄██▄          ",
     "         ▄████▄         ",

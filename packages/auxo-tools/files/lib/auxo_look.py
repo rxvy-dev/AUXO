@@ -158,7 +158,9 @@ LIGHT = {"bg": "#f5f5f8", "bg2": "#e8e8ef", "fg": "#1b1b26", "muted": "#6b6b80",
 LIGHT_ACCENT = {"violet": ("#7c3aed", "#0891b2"), "cyan": ("#0891b2", "#4f46e5"),
                 "emerald": ("#059669", "#65a30d"), "amber": ("#d97706", "#e11d48"),
                 "rose": ("#e11d48", "#9333ea"), "blue": ("#2563eb", "#059669"),
-                "mono": ("#374151", "#6b7280")}
+                "mono": ("#374151", "#6b7280"), "blood": ("#b91c1c", "#c2410c"),
+                "toxic": ("#4d7c0f", "#15803d"), "ember": ("#c2410c", "#b91c1c"), "sakura": ("#be185d", "#7e22ce"),
+                "gold": ("#a16207", "#c2410c"), "ice": ("#0369a1", "#1d4ed8")}
 
 
 def palette(accent, mode="dark"):

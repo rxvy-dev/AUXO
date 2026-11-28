@@ -39,7 +39,9 @@ LOGO = [
 ACCENT_COLORS = {"violet": (141, curses.COLOR_MAGENTA), "cyan": (45, curses.COLOR_CYAN),
                  "emerald": (42, curses.COLOR_GREEN), "amber": (214, curses.COLOR_YELLOW),
                  "rose": (204, curses.COLOR_RED), "blue": (75, curses.COLOR_BLUE),
-                 "mono": (252, curses.COLOR_WHITE)}
+                 "mono": (252, curses.COLOR_WHITE), "blood": (160, curses.COLOR_RED),
+                 "toxic": (154, curses.COLOR_GREEN), "ember": (208, curses.COLOR_YELLOW),
+                 "sakura": (218, curses.COLOR_MAGENTA), "gold": (220, curses.COLOR_YELLOW), "ice": (153, curses.COLOR_CYAN)}
 DESKTOP_INFO = {
     "gnome": "Clean and simple, with its own login screen. Auxo rice: Papirus icons, Inter, dark mode.",
     "xfce": "Light and traditional. Great on older PCs. Riced by Auxo.",

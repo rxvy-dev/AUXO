@@ -19,7 +19,9 @@ SAVE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.loca
 
 ACCENT_COLORS = {"violet": curses.COLOR_MAGENTA, "cyan": curses.COLOR_CYAN, "emerald": curses.COLOR_GREEN,
                  "amber": curses.COLOR_YELLOW, "rose": curses.COLOR_RED, "blue": curses.COLOR_BLUE,
-                 "mono": curses.COLOR_WHITE}
+                 "mono": curses.COLOR_WHITE, "blood": curses.COLOR_RED, "toxic": curses.COLOR_GREEN,
+                 "ember": curses.COLOR_YELLOW, "sakura": curses.COLOR_MAGENTA, "gold": curses.COLOR_YELLOW,
+                 "ice": curses.COLOR_CYAN}
 
 TITLE = [
     "        /\\        ",

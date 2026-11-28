@@ -72,7 +72,7 @@ class InstallConfig:
     filesystem: str = "btrfs"
     desktop: str = "hyprland"      # what the live session runs, so it installs offline
     style: str = "windows"         # Hyprland only: a key of STYLES (the rice's look)
-    accent: str = "violet"
+    accent: str = "blood"
     kernel: str = "linux"
     shell: str = "zsh"
     fullname: str = ""

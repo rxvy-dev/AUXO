@@ -176,4 +176,5 @@ SHELLS = {
 
 # GNOME 47+ only accepts named accents; map ours to the nearest.
 GNOME_ACCENT = {"violet": "purple", "cyan": "teal", "emerald": "green", "amber": "yellow",
-                "rose": "pink", "blue": "blue", "mono": "slate"}
+                "rose": "pink", "blue": "blue", "mono": "slate", "blood": "red", "toxic": "green",
+                "ember": "orange", "sakura": "pink", "gold": "yellow", "ice": "blue"}

@@ -1,0 +1,110 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs
+import qs.services
+
+// Pinned apps, then open apps that aren't pinned. A bar under an app means it's open (wider:
+// focused). Click: open / switch to it; right-click: pin, unpin, close; scroll: next window.
+Row {
+    id: strip
+    property int iconSize: 30
+    property int cell: 44
+    property bool magnify: false        // the Mac dock: icons grow under the mouse
+    property bool vertical: false
+    property var barWindow: null
+    property real mouseX: -1000
+    spacing: 4
+
+    function key(s) { return (s || "").toLowerCase().replace(/\.desktop$/, "").split(".").pop() }
+    function windowsOf(app) {
+        const ks = [key(app.id), key(app.startupClass), key(app.command && app.command[0] ? app.command[0].split("/").pop() : "")]
+        return ToplevelManager.toplevels.values.filter(t => ks.indexOf(key(t.appId)) >= 0 && key(t.appId) !== "")
+    }
+    readonly property var entries: {
+        const pinned = Pins.apps.map(a => ({ app: a, pinned: true }))
+        const taken = new Set()
+        for (const e of pinned) for (const t of windowsOf(e.app)) taken.add(t)
+        const extra = []
+        for (const t of ToplevelManager.toplevels.values) {
+            if (taken.has(t) || (t.appId || "").startsWith("auxo-")) continue
+            const app = Apps.byId(t.appId)
+            if (extra.some(e => e.app && app && e.app.id === app.id)) continue
+            extra.push({ app: app, pinned: false, toplevel: t })
+        }
+        return pinned.concat(extra)
+    }
+
+    Menu { id: menu }
+
+    Repeater {
+        model: strip.entries
+        Item {
+            id: cellItem
+            required property var modelData
+            readonly property var wins: modelData.app ? strip.windowsOf(modelData.app) : [modelData.toplevel]
+            readonly property bool open: wins.length > 0
+            readonly property bool focused: wins.some(w => w && w.activated)
+            readonly property real dist: strip.magnify ? Math.abs(strip.mouseX - (x + width / 2)) : 999
+            readonly property real grow: strip.magnify && dist < 120 ? 1 + 0.45 * (1 - dist / 120) : 1
+            width: strip.cell * grow
+            height: strip.cell * grow
+            anchors.bottom: parent ? parent.bottom : undefined
+            Behavior on width { NumberAnimation { duration: 90 } }
+            Behavior on height { NumberAnimation { duration: 90 } }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radius
+                color: am.containsMouse ? Theme.bg3 : cellItem.focused ? Theme.alpha(Theme.accent, 0.14) : "transparent"
+                Behavior on color { ColorAnimation { duration: Theme.fast } }
+            }
+            Image {
+                anchors.centerIn: parent
+                width: strip.iconSize * cellItem.grow; height: width
+                source: modelData.app ? Quickshell.iconPath(modelData.app.icon, "application-x-executable")
+                                      : Quickshell.iconPath((modelData.toplevel && modelData.toplevel.appId) || "", "application-x-executable")
+                asynchronous: true
+                scale: am.pressed ? 0.88 : 1
+                Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
+            }
+            Rectangle {
+                visible: cellItem.open
+                anchors { bottom: parent.bottom; bottomMargin: 1; horizontalCenter: parent.horizontalCenter }
+height: 3; radius: 1
+                width: cellItem.focused ? 18 : 6
+                color: cellItem.focused ? Theme.accent : Theme.muted
+                Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
+            }
+            MouseArea {
+                id: am
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: e => {
+                    const app = cellItem.modelData.app
+                    if (e.button === Qt.RightButton) {
+                        const items = []
+                        if (app) items.push({ t: "Open new window", icon: "plus", run: () => Apps.launch(app) })
+                        if (app) items.push(Pins.has(app.id) ? { t: "Unpin", icon: "close", run: () => Pins.unpin(app.id) }
+                                                             : { t: "Pin", icon: "check", run: () => Pins.pin(app.id) })
+                        if (cellItem.open) items.push({ t: cellItem.wins.length > 1 ? "Close all" : "Close", icon: "close",
+                                                        run: () => cellItem.wins.forEach(w => w.close()) })
+                        menu.items = items
+                        menu.above = !strip.vertical
+                        menu.openAt(cellItem)
+                    } else if (e.button === Qt.MiddleButton) {
+                        if (app) Apps.launch(app)
+                    } else if (cellItem.open) {
+                        const ws = cellItem.wins
+                        const i = ws.findIndex(w => w.activated)
+                        ws[(i + 1) % ws.length].activate()
+                    } else if (app) {
+                        Apps.launch(app)
+                    }
+                }
+            }
+        }
+    }
+}
