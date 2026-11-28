@@ -1725,6 +1725,14 @@ int main(int argc, char **argv) {
         cur_step = 0;
         say_override = mood_override = NULL;
         if (welcome() < 0) break;
+        /* the live system's network often comes up a few seconds after the installer: look again */
+        if (strcmp(sysval("online"), "1")) {
+            erase();
+            fill(0, 0, H, W, col(K_TEXT, K_BG));
+            put(H / 2, (W - 26) / 2, col(K_ACC, K_BG) | A_BOLD, "Checking the connection…", -1);
+            refresh();
+            probe();
+        }
         int s = 1;
         while (s >= 1 && s <= 13) {
             cur_step = s;
