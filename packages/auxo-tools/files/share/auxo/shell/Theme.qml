@@ -25,6 +25,7 @@ Singleton {
     readonly property string font: p.font || "Pixelify Sans"
     readonly property string mono: p.mono || "Departure Mono"
     readonly property bool animations: p.animations === undefined ? true : p.animations
+    readonly property bool scene: p.scene === true          // the wallpaper is an Auxo pixel scene
 
     // sizes: sharp, small corners; type sizes that land on the pixel font's grid
     readonly property int radius: 6

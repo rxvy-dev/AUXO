@@ -264,5 +264,15 @@ check("launch buttons show the real Auxo mark (island, Start, Mac menu)",
       and "M16 112" in open(f"{PKG}/share/pixmaps/auxo-logo.svg").read()
       and "PathLine { x: 64 * logo.k; y: 22 * logo.k }" in open(f"{shell_dir}/components/AuxoLogo.qml").read())
 
+print("▲ the living sky")
+import auxo_palette  # noqa: E402
+sky = open(f"{shell_dir}/overlays/Sky.qml").read()
+check("palette marks Auxo pixel scenes (Bloodmoon, moods) and nothing else",
+      auxo_palette.build("blood", {"colors": "accent"}, f"{PKG}/share/wallpapers/auxo-mood-frost.png")["scene"]
+      and not auxo_palette.build("blood", {"colors": "accent"}, f"{PKG}/share/wallpapers/auxo-zen.jpg")["scene"])
+check("sky: never takes a click, ticks instead of animating, off with safe graphics",
+      "mask: Region {}" in sky and "Timer" in sky and "AUXO_SAFE_GRAPHICS" in open(f"{shell_dir}/Config.qml").read()
+      and "Sky {}" in open(f"{shell_dir}/shell.qml").read())
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
