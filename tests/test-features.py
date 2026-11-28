@@ -302,6 +302,35 @@ sky_qml = open(f"{shell_dir}/overlays/Sky.qml").read()
 check("each scene's weather in the living sky (snow, embers, petals, bubbles, spores)",
       all(w in sky_qml for w in ("frost:", "ember:", "sakura:", "abyss:", "toxic:")))
 
+print("▲ the guided first run (Welcome)")
+try:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    os.environ.update(AUXO_FIRSTRUN_DRY="1", AUXO_WALLPAPERS=f"{PKG}/share/wallpapers", AUXO_LIB=f"{PKG}/lib")
+    from PyQt6.QtWidgets import QApplication
+    qapp = QApplication.instance() or QApplication([])
+    WEL = load_script("auxo_welcome_fr", f"{PKG}/bin/auxo-welcome")
+    WEL.FIRSTRUN_DONE = os.path.join(tempfile.mkdtemp(), "firstrun-done")
+    fr = WEL.FirstRun()
+    fr.layout_choice = "mac"
+    fr.pick_scene("ice")
+    fr.app_boxes["discord"].setChecked(True)
+    cmds = fr.commands()
+    check("first run: style, accent (root, one password) and the scene wallpaper",
+          (True, ["auxo-tweak", "style", "mac", "--user", os.environ.get("USER", "")]) in cmds
+          and any(r and c[:3] == ["auxo-tweak", "accent", "ice"] for r, c in cmds)
+          and (False, ["auxo-tweak", "look", "set", "wallpaper=accent", "colors=wallpaper"]) in cmds
+          and (True, ["auxo-tweak", "apps", "discord"]) in cmds)
+    fr.go(4)
+    import time  # noqa: E402
+    for _ in range(40):
+        qapp.processEvents()
+        time.sleep(0.02)
+    check("first run: applying marks it done (it won't open again)", os.path.exists(WEL.FIRSTRUN_DONE)
+          and fr.next.isEnabled())
+    check("first run: thirteen scenes, three layouts", len(fr.scene_btns) == 13 and len(fr.layout_btns) == 3)
+except ImportError:
+    print("  (PyQt6 missing: first-run checks skipped)")
+
 print("▲ every app in the Auxo colours (auxo_apptheme)")
 import auxo_apptheme as AT  # noqa: E402
 pal = auxo_palette.build("blood", {"colors": "accent"})

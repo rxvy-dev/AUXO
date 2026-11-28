@@ -11,12 +11,13 @@ import sys
 
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 import auxo_ui as U  # noqa: E402
-from auxo_accents import ACCENTS, DEFAULT  # noqa: E402
+from auxo_accents import ACCENTS, DEFAULT, SCENES, scene_file  # noqa: E402
 
-from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, QUrl  # noqa: E402
-from PyQt6.QtGui import QDesktopServices, QIcon  # noqa: E402
-from PyQt6.QtWidgets import (QApplication, QCheckBox, QFrame, QGraphicsOpacityEffect, QGridLayout,  # noqa: E402
-                             QHBoxLayout, QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget)
+from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QRectF, QSize, Qt, QTimer, QUrl  # noqa: E402
+from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGraphicsOpacityEffect,  # noqa: E402
+                             QGridLayout, QHBoxLayout, QLabel, QMainWindow, QPlainTextEdit, QPushButton,
+                             QStackedWidget, QVBoxLayout, QWidget)
 
 # the live ISO ships /etc/auxo/live; the installer removes it from the installed system
 LIVE = os.path.exists("/etc/auxo/live") or os.environ.get("AUXO_WELCOME_LIVE") == "1"
@@ -253,15 +254,350 @@ class Welcome(QMainWindow):
             os.remove(p)
 
 
+# ── the guided first run (installed systems, first login) ─────────────────────────────────────
+FIRSTRUN_DONE = os.path.expanduser("~/.config/auxo/firstrun-done")
+WALLS = os.environ.get("AUXO_WALLPAPERS", "/usr/share/wallpapers")
+LAYOUTS = [("auxo", "Auxo", "The island at the top, the command center on Super. A clean desktop."),
+           ("windows", "Windows", "A taskbar with pinned apps and Start at the bottom."),
+           ("mac", "Mac", "A menu bar at the top and a dock at the bottom.")]
+FIRST_APPS = [("browsers", "Browsers", "Firefox and Chromium"), ("discord", "Discord", "from Flathub"),
+              ("media", "Media", "mpv, VLC, Celluloid"), ("creative", "Creative", "GIMP, Krita, Blender, OBS…"),
+              ("office", "Office", "LibreOffice, Thunderbird…"), ("dev", "Developer", "compilers, git, VS Code, Neovim"),
+              ("terminal", "Terminal tools", "btop, fzf, ripgrep, bat…"), ("fun", "Fun", "games and toys")]
+
+
+def layout_preview(kind, accent, w=220, h=124):
+    """A tiny drawing of each layout (pixel style)."""
+    pm = QPixmap(w, h)
+    pm.fill(QColor("#111114"))
+    p = QPainter(pm)
+    a = QColor(accent)
+    win = QColor("#1f1e24")
+    p.fillRect(QRectF(40, 30, 140, 70), win)
+    p.fillRect(QRectF(40, 30, 140, 8), QColor("#2a282e"))
+    if kind == "auxo":
+        p.fillRect(QRectF(w / 2 - 32, 6, 64, 10), QColor("#000000"))
+        p.fillRect(QRectF(w / 2 - 28, 9, 4, 4), a)
+        p.fillRect(QRectF(w / 2 + 16, 9, 10, 4), QColor("#8a8590"))
+    elif kind == "windows":
+        p.fillRect(QRectF(0, h - 14, w, 14), QColor("#000000"))
+        p.fillRect(QRectF(w / 2 - 40, h - 11, 8, 8), a)
+        for i in range(5):
+            p.fillRect(QRectF(w / 2 - 26 + i * 12, h - 11, 8, 8), QColor("#3a3840"))
+    else:
+        p.fillRect(QRectF(0, 0, w, 8), QColor("#000000"))
+        p.fillRect(QRectF(4, 2, 5, 4), a)
+        p.fillRect(QRectF(w / 2 - 46, h - 16, 92, 12), QColor("#000000"))
+        for i in range(6):
+            p.fillRect(QRectF(w / 2 - 42 + i * 15, h - 14, 9, 8), a if i == 0 else QColor("#3a3840"))
+    p.end()
+    return pm
+
+
+class FirstRun(QMainWindow):
+    """Four steps: hello → layout → accent & scene → apps; then Auxo applies it all at once."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Set up Auxo")
+        self.setWindowIcon(QIcon.fromTheme("auxo-welcome"))
+        self.setMinimumSize(QSize(900, 620))
+        self.layout_choice = "auxo"
+        c = conf()
+        self.accent = c.get("ACCENT", DEFAULT) if c.get("ACCENT") in ACCENTS else DEFAULT
+        self.apps = set()
+        root = QWidget()
+        v = QVBoxLayout(root)
+        v.setContentsMargins(40, 28, 40, 24)
+        top = QHBoxLayout()
+        self.logo = QLabel()
+        top.addWidget(self.logo)
+        self.steps = QLabel()
+        self.steps.setObjectName("tag")
+        top.addStretch(1)
+        top.addWidget(self.steps)
+        v.addLayout(top)
+        self.stack = QStackedWidget()
+        v.addWidget(self.stack, 1)
+        nav = QHBoxLayout()
+        self.back = QPushButton("◀  BACK")
+        self.back.clicked.connect(lambda: self.go(self.stack.currentIndex() - 1))
+        self.skip = QPushButton("Skip setup")
+        self.skip.setObjectName("link")
+        self.skip.clicked.connect(self.finish_quietly)
+        self.next = QPushButton("NEXT  ▶")
+        self.next.setObjectName("primary")
+        self.next.clicked.connect(self.forward)
+        nav.addWidget(self.skip)
+        nav.addStretch(1)
+        nav.addWidget(self.back)
+        nav.addWidget(self.next)
+        v.addLayout(nav)
+        self.setCentralWidget(root)
+        for build in (self.page_hello, self.page_layout, self.page_scene, self.page_apps, self.page_apply):
+            self.stack.addWidget(build())
+        self.restyle()
+        U.watch(self, self.restyle)
+        self.go(0)
+
+    def restyle(self):
+        c = U.colors(ACCENTS[self.accent][0])
+        self.logo.setPixmap(U.pixel_logo(72, ACCENTS[self.accent][0]))
+        self.setStyleSheet(U.qss(c) + f"""
+            QLabel#big {{ font-size: 30pt; font-weight: 700; letter-spacing: 2px; }}
+            QPushButton#pick {{ background: {c['bg2']}; border: 1px solid {c['line']}; padding: 8px; text-align: left; }}
+            QPushButton#pick:checked {{ border: 2px solid {c['accent']}; background: {U.rgba(c['accent'], 0.1)}; }}
+            QPushButton#mood {{ padding: 2px; }}
+            QPushButton#mood:checked {{ background: {c['accent']}; }}
+            QLabel#bigscene {{ border: 2px solid {c['accent']}; }}
+        """)
+
+    def title(self, lay, tag, big, sub):
+        lay.addWidget(U.tag(tag))
+        t = QLabel(big)
+        t.setObjectName("big")
+        lay.addWidget(t)
+        s = QLabel(sub)
+        s.setObjectName("sub")
+        s.setWordWrap(True)
+        lay.addWidget(s)
+        lay.addSpacing(10)
+
+    def page_hello(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.addStretch(1)
+        big = QLabel()
+        big.setPixmap(U.pixel_logo(216))
+        big.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hello_logo = big
+        v.addWidget(big)
+        t = QLabel("WELCOME TO AUXO 5")
+        t.setObjectName("big")
+        t.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(t)
+        code = QLabel(f"// {CODENAME.upper()}")
+        code.setObjectName("tag")
+        code.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(code)
+        s = QLabel("Three quick choices and your desktop is yours. You can change all of it later.")
+        s.setObjectName("sub")
+        s.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(s)
+        v.addStretch(1)
+        return w
+
+    def page_layout(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.title(v, "step 1 · layout", "How do you like your desktop?", "Every layout has the same apps and keys.")
+        row = QHBoxLayout()
+        grp = QButtonGroup(self)
+        self.layout_btns = {}
+        for key, name, desc in LAYOUTS:
+            b = QPushButton()
+            b.setObjectName("pick")
+            b.setCheckable(True)
+            b.setChecked(key == self.layout_choice)
+            col = QVBoxLayout(b)
+            pic = QLabel()
+            pic.setPixmap(layout_preview(key, ACCENTS[self.accent][0]))
+            col.addWidget(pic)
+            n = QLabel(name.upper())
+            n.setObjectName("h3")
+            col.addWidget(n)
+            d = QLabel(desc)
+            d.setObjectName("hint")
+            d.setWordWrap(True)
+            col.addWidget(d)
+            for x in (pic, n, d):
+                x.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            b.setMinimumHeight(220)
+            b.clicked.connect(lambda _=False, k=key: setattr(self, "layout_choice", k))
+            grp.addButton(b)
+            self.layout_btns[key] = b
+            row.addWidget(b)
+        v.addLayout(row)
+        v.addStretch(1)
+        return w
+
+    def page_scene(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.title(v, "step 2 · accent & scene", "Pick your colour.",
+                   "Every accent comes with its own pixel-art world. The whole desktop, every app and the boot menu follow it.")
+        row = QHBoxLayout()
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        grp = QButtonGroup(self)
+        self.scene_btns = {}
+        for i, (acc, (_m, title, desc)) in enumerate(SCENES.items()):
+            b = QPushButton()
+            b.setObjectName("mood")
+            b.setCheckable(True)
+            b.setChecked(acc == self.accent)
+            b.setToolTip(f"{title}: {desc}")
+            b.setFixedSize(92, 54)
+            b.setIcon(QIcon(QPixmap(os.path.join(WALLS, scene_file(acc))).scaled(
+                86, 48, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)))
+            b.setIconSize(QSize(86, 48))
+            b.clicked.connect(lambda _=False, a=acc: self.pick_scene(a))
+            grp.addButton(b)
+            self.scene_btns[acc] = b
+            grid.addWidget(b, i // 4, i % 4)
+        row.addLayout(grid)
+        right = QVBoxLayout()
+        self.big_scene = QLabel()
+        self.big_scene.setObjectName("bigscene")
+        right.addWidget(self.big_scene)
+        self.scene_name = QLabel()
+        self.scene_name.setObjectName("h2")
+        right.addWidget(self.scene_name)
+        self.scene_desc = QLabel()
+        self.scene_desc.setObjectName("sub")
+        right.addWidget(self.scene_desc)
+        right.addStretch(1)
+        row.addLayout(right, 1)
+        v.addLayout(row)
+        self.pick_scene(self.accent)
+        return w
+
+    def pick_scene(self, acc):
+        self.accent = acc
+        _m, title, desc = SCENES[acc]
+        self.big_scene.setPixmap(QPixmap(os.path.join(WALLS, scene_file(acc))).scaled(
+            384, 216, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation))
+        self.scene_name.setText(title.upper())
+        self.scene_desc.setText(f"{desc}  ·  {acc} accent")
+        if hasattr(self, "layout_btns"):
+            self.restyle()
+            for key, b in self.layout_btns.items():
+                b.findChild(QLabel).setPixmap(layout_preview(key, ACCENTS[acc][0]))
+
+    def page_apps(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.title(v, "step 3 · apps", "Grab some apps?", "Optional. They download in the background (internet needed); "
+                                                           "the App Store has thousands more.")
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        self.app_boxes = {}
+        for i, (key, name, desc) in enumerate(FIRST_APPS):
+            b = QPushButton(f"{name}\n{desc}")
+            b.setObjectName("pick")
+            b.setCheckable(True)
+            b.setMinimumHeight(58)
+            b.toggled.connect(lambda on, k=key: (self.apps.add(k) if on else self.apps.discard(k)))
+            self.app_boxes[key] = b
+            grid.addWidget(b, i // 2, i % 2)
+        v.addLayout(grid)
+        v.addStretch(1)
+        return w
+
+    def page_apply(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.title(v, "setting up", "Making it yours…", "Your layout, colours and wallpaper. You'll be asked for your password once.")
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        v.addWidget(self.log, 1)
+        self.done_hint = QLabel("SUPER  command center   ·   SUPER+/  every shortcut   ·   Auxo Settings  everything else")
+        self.done_hint.setObjectName("tag")
+        self.done_hint.hide()
+        v.addWidget(self.done_hint)
+        return w
+
+    def go(self, i):
+        i = max(0, min(self.stack.count() - 1, i))
+        self.stack.setCurrentIndex(i)
+        self.back.setVisible(0 < i < 4)
+        self.skip.setVisible(i < 4)
+        self.next.setText("LET'S GO  ▶" if i == 3 else "FINISH" if i == 4 else "NEXT  ▶")
+        self.next.setEnabled(i != 4)
+        self.steps.setText(f"// {min(i, 3)} / 3" if i else "")
+        eff = QGraphicsOpacityEffect(self.stack.currentWidget())
+        self.stack.currentWidget().setGraphicsEffect(eff)
+        a = QPropertyAnimation(eff, b"opacity", self)
+        a.setDuration(260)
+        a.setStartValue(0.0)
+        a.setEndValue(1.0)
+        a.setEasingCurve(QEasingCurve.Type.OutCubic)
+        a.finished.connect(lambda: self.stack.currentWidget().setGraphicsEffect(None))
+        a.start()
+        self._fade = a
+        if i == 4:
+            self.apply()
+
+    def forward(self):
+        if self.stack.currentIndex() == 4:
+            self.close()
+        else:
+            self.go(self.stack.currentIndex() + 1)
+
+    def commands(self):
+        """What the choices turn into: [(as root?, argv)]."""
+        user = os.environ.get("USER", "")
+        style = {"auxo": "auxo", "windows": "windows", "mac": "mac"}[self.layout_choice]
+        cmds = [(True, ["auxo-tweak", "style", style, "--user", user]),
+                (True, ["auxo-tweak", "accent", self.accent, "--user", user, "--no-initramfs"]),
+                (False, ["auxo-tweak", "look", "set", "wallpaper=accent", "colors=wallpaper"])]
+        if self.apps:
+            cmds.append((True, ["auxo-tweak", "apps", *sorted(self.apps)]))
+        return cmds
+
+    def apply(self):
+        cmds = self.commands()
+        root = [c for r, c in cmds if r]
+        script = " && ".join(" ".join(a if a.replace("-", "").replace("=", "").isalnum() else repr(a) for a in c)
+                             for c in root)
+        self.queue = [["pkexec", "sh", "-c", script]] + [c for r, c in cmds if not r]
+        self.log.appendPlainText("> " + "\n> ".join(" ".join(c) for _r, c in cmds))
+        self.run_next()
+
+    def run_next(self):
+        if not self.queue:
+            self.mark_done()
+            self.log.appendPlainText("\nDone. Welcome home.")
+            self.done_hint.show()
+            self.next.setEnabled(True)
+            return
+        argv = self.queue.pop(0)
+        if os.environ.get("AUXO_FIRSTRUN_DRY"):
+            QTimer.singleShot(50, self.run_next)
+            return
+        p = QProcess(self)
+        p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        p.readyReadStandardOutput.connect(lambda: self.log.appendPlainText(
+            bytes(p.readAllStandardOutput()).decode(errors="replace").rstrip()))
+        p.finished.connect(lambda *_: self.run_next())
+        self._proc = p
+        p.start(argv[0], argv[1:])
+
+    def mark_done(self):
+        os.makedirs(os.path.dirname(FIRSTRUN_DONE), exist_ok=True)
+        open(FIRSTRUN_DONE, "w").write("done\n")
+
+    def finish_quietly(self):
+        self.mark_done()
+        self.close()
+        w = Welcome()
+        w.show()
+        self._welcome = w
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("auxo-welcome")
     app.setDesktopFileName("auxo-welcome")
     U.setup(app)
-    w = Welcome()
+    first = "--first-run" in sys.argv or (not LIVE and not os.path.exists(FIRSTRUN_DONE) and "--welcome" not in sys.argv)
+    w = FirstRun() if first else Welcome()
     w.show()
     if os.environ.get("AUXO_SHOT"):
-        QTimer.singleShot(900, lambda: (w.grab().save(os.environ["AUXO_SHOT"]), app.quit()))
+        page = int(os.environ.get("AUXO_PAGE", "0"))
+        if first and page:
+            QTimer.singleShot(100, lambda: w.go(page))
+        QTimer.singleShot(1200, lambda: (w.grab().save(os.environ["AUXO_SHOT"]), app.quit()))
     sys.exit(app.exec())
 
 
