@@ -22,7 +22,8 @@ WAYLAND_WM = ["Waybar", "wofi", "mako", "grim", "slurp", "wl-clipboard", "swappy
               "gammastep", "swww", "mpvpaper",
               "qt6-wayland", "qt5-wayland", "xdg-desktop-portal-gtk"]
 # the Auxo Shell (AUXO 5): Quickshell (QML) + what its island, command center and tools call
-AUXO_SHELL = ["quickshell", "qt6-svg", "qt6-declarative", "python3-Pillow", "upower", "fontconfig"]
+AUXO_SHELL = ["quickshell", "qt6-svg", "qt6-declarative", "python3-Pillow", "upower", "fontconfig",
+              "qt6ct", "qt5ct"]   # qt*ct: Qt apps in the Auxo colours (auxo_apptheme)
 # desktop widgets (auxo-widgets: GTK on the desktop layer) and VPNs (auxo-tweak vpn)
 WIDGETS_VPN = ["python3-gobject", "gtk-layer-shell", "playerctl", "wireguard-tools"]
 X11 = ["xorg-minimal", "xinit", "xorg-fonts", "xrandr", "xsetroot"]

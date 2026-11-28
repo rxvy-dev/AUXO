@@ -274,5 +274,29 @@ check("sky: never takes a click, ticks instead of animating, off with safe graph
       "mask: Region {}" in sky and "Timer" in sky and "AUXO_SAFE_GRAPHICS" in open(f"{shell_dir}/Config.qml").read()
       and "Sky {}" in open(f"{shell_dir}/shell.qml").read())
 
+print("▲ every app in the Auxo colours (auxo_apptheme)")
+import auxo_apptheme as AT  # noqa: E402
+pal = auxo_palette.build("blood", {"colors": "accent"})
+check("GTK 3 + GTK 4 css use the palette's accent and background",
+      pal["accent"] in AT.gtk3_css(pal) and pal["bg"] in AT.gtk4_css(pal) and "accent_bg_color" in AT.gtk4_css(pal))
+qc = AT.qt_colors(pal)
+check("Qt palette: 21 roles, highlight = accent",
+      qc.count("#ff", qc.index("active_colors"), qc.index("disabled_colors")) == 21
+      and "#ff" + pal["accent"].lstrip("#") in qc)
+check("folder colours follow the accent", AT.folder_colour("#e11d2e") == "red" and AT.folder_colour("#3ddc84") == "green"
+      and AT.folder_colour("#5ea8ff") == "blue" and AT.folder_colour("#a78bfa") == "violet"
+      and AT.folder_colour("#c0c0c0") == "grey")
+tc = AT.terminal_colors(pal)
+check("terminals: 16 colours; foot uses its current [colors-dark] section",
+      tc["colors-kitty.conf"].count("\ncolor") == 16 and tc["colors-foot.ini"].startswith("[colors-dark]"))
+check("Qt apps follow it (qt6ct in the session and packages)",
+      "QT_QPA_PLATFORMTHEME,qt6ct" in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read()
+      and "qt6ct" in open(f"{PKG}/lib/auxo_desktops.py").read())
+if os.path.isdir("/usr/share/icons/Papirus"):
+    files, col = AT.icon_theme_files("#e11d2e")
+    check("Auxo icon theme: Papirus' red folders, renamed into place",
+          col == "red" and files.get("64x64/places/folder.svg", "").endswith("folder-red.svg")
+          and "Inherits=Papirus-Dark" in files["index.theme"])
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

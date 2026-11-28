@@ -53,6 +53,8 @@ qt6-svg
 qt6-declarative
 python3-Pillow
 fontconfig
+qt6ct
+qt5ct
 sway
 swaybg
 swayidle

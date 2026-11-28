@@ -810,6 +810,13 @@ class Settings(QMainWindow):
         anim.toggled.connect(lambda v: self.set_look("animations", "on" if v else "off", now=True))
         lay.addWidget(anim)
 
+        self.section(lay, "Every app", auxo_look.REACH["apps"], keys="gtk qt icons terminal theme apps")
+        apps = QCheckBox("Theme every app in my colours (folders, terminals, GTK and Qt apps)")
+        self.chk["apps"] = apps
+        apps.setChecked(self.look.get("apps", "on") == "on")
+        apps.toggled.connect(lambda v: self.set_look("apps", "on" if v else "off", now=True))
+        lay.addWidget(apps)
+
         self.section(lay, "Share your rice", "a small file with your accent and look", keys="export import backup")
         note = QLabel("Save your setup as a .auxorice file to share in the Auxo Discord, or import someone else's.")
         note.setObjectName("reach")

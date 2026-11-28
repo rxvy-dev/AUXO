@@ -265,7 +265,7 @@ def user_color_files(accent, mode="dark"):
         "colors-kitty.conf": f"background {c['bg']}\nforeground {c['fg']}\ncursor {c['accent']}\nselection_background {c['accent']}\n"
                              f"selection_foreground {c['bg']}\nactive_border_color {c['accent']}\nactive_tab_background {c['accent']}\n"
                              f"active_tab_foreground {c['bg']}\ncolor5 {c['accent']}\ncolor13 {c['accent']}\ncolor6 {c['accent2']}\ncolor14 {c['accent2']}\n",
-        "colors-foot.ini": f"[colors]\nbackground={c['bg'].lstrip('#')}\nforeground={c['fg'].lstrip('#')}\n"
+        "colors-foot.ini": f"[colors-dark]\nbackground={c['bg'].lstrip('#')}\nforeground={c['fg'].lstrip('#')}\n"
                            f"regular5={a}\nbright5={a}\nregular6={a2}\nbright6={a2}\nselection-background={a}\nselection-foreground={c['bg'].lstrip('#')}\n",
         "colors-alacritty.toml": f"[colors.primary]\nbackground = \"{c['bg']}\"\nforeground = \"{c['fg']}\"\n"
                                  f"[colors.cursor]\ncursor = \"{c['accent']}\"\n[colors.normal]\nmagenta = \"{c['accent']}\"\ncyan = \"{c['accent2']}\"\n"
@@ -442,6 +442,9 @@ def _q(s):
 
 
 def _icons(dark):
+    # AUXO 5: Papirus with folders in your accent (written by auxo_apptheme), when there is one
+    if dark and os.path.exists(os.path.expanduser("~/.local/share/icons/Auxo/index.theme")):
+        return "Auxo"
     name = "Papirus-Dark" if dark else "Papirus-Light"
     return name if os.path.isdir(R(f"/usr/share/icons/{name}")) or DRY else None
 
@@ -489,6 +492,19 @@ def _gnome(look, accent, wall, rice):
         _gs("org.gnome.desktop.peripherals.touchpad", "tap-to-click", "true")
         _gs("org.gnome.mutter", "center-new-windows", "true")
         _gnome_terminal_key("kgx")
+
+
+def _tiling_gsettings(look):
+    """GTK on Wayland reads fonts, icons and dark mode from GSettings, not settings.ini: push them."""
+    i = "org.gnome.desktop.interface"
+    dark = look["mode"] == "dark"
+    _gs(i, "gtk-theme", "Adwaita-dark" if dark else "Adwaita")
+    _gs(i, "color-scheme", "prefer-dark" if dark else "default")
+    _gs(i, "font-name", f"{look['ui_font']} {look['font_size']}")
+    _gs(i, "monospace-font-name", f"{look['mono_font']} {look['font_size']}")
+    icons = _icons(dark)
+    if icons:
+        _gs(i, "icon-theme", icons)
 
 
 def _cinnamon(look, wall, rice):
@@ -595,7 +611,9 @@ def session_apply(accent=None, once=False, rice=False):
         _cinnamon(look, wall, rice)
     elif "xfce" in de and have("xfconf-query"):
         _xfce(look, wall, rice)
-    elif "hyprland" in de:
+    if any(w in de for w in ("hyprland", "sway", "i3")) and have("gsettings"):
+        _tiling_gsettings(look)
+    if "hyprland" in de:
         # hyprpaper keeps the old image in memory: restart it on the new wallpaper
         run(["pkill", "-x", "hyprpaper"], check=False)
         # let Hyprland start it (so it lives in the session); detach it ourselves as a fallback

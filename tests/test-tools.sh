@@ -325,6 +325,10 @@ check "missing wallpaper refused"             "! \"$T\" wallpaper /nope.png --us
 check "reset brings the defaults back"        "grep -q 'gaps_out = 16' $LC/look-hyprland.conf && ! grep -q '^mode=\"light' $LC/look.conf"
 "$T" mood toxic --user alex --no-apply >/dev/null 2>&1
 check "mood: wallpaper + colours from it"     "grep -q 'auxo-mood-toxic.png' $LC/look.conf && grep -q '^colors=\"wallpaper' $LC/look.conf"
+check "every app themed: GTK 3/4 css + qt6ct"   "grep -q 'AUXO 5 Bloodmoon' $A/.config/gtk-3.0/gtk.css && grep -q accent_bg_color $A/.config/gtk-4.0/gtk.css && grep -q 'style=Fusion' $A/.config/qt6ct/qt6ct.conf"
+"$T" look set apps=off --user alex --no-apply >/dev/null 2>&1
+check "apps=off takes the app theme back out"  "grep -q '^apps=\"off' $LC/look.conf && [ ! -e $A/.config/gtk-3.0/gtk.css ]"
+"$T" look set apps=on --user alex --no-apply >/dev/null 2>&1
 check "mood: list + unknown refused"          "\"$T\" mood --user alex | grep -q frost && ! \"$T\" mood pastel --user alex >/dev/null 2>&1"
 check "mood wallpapers ship (pixel art, 2K)"  "python3 -c 'import struct,sys; sys.exit(0 if all(struct.unpack(\">II\", open(\"$PKG/share/wallpapers/auxo-mood-\"+m+\".png\",\"rb\").read()[16:24])==(2560,1440) for m in (\"toxic\",\"frost\",\"ember\",\"void\",\"sakura\")) else 1)'"
 "$T" look reset --user alex --no-apply >/dev/null 2>&1
