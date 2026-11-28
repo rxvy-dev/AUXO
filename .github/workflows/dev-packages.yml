@@ -8,7 +8,7 @@ on:
     inputs:
       packages:
         description: "Void packages"
-        default: "quickshell qt6-svg qt6-wayland qt6-5compat qt6-imageformats brightnessctl"
+        default: "quickshell qt6-svg qt6-wayland qt6-imageformats brightnessctl"
 
 permissions:
   contents: write
@@ -25,10 +25,10 @@ jobs:
           mkdir -p /etc/xbps.d && cp /usr/share/xbps.d/*-repository-*.conf /etc/xbps.d/
           sed -i 's|repo-default|repo-ci|g' /etc/xbps.d/*-repository-*.conf
           xbps-install -Syu xbps && xbps-install -yu && xbps-install -y github-cli xtools
-          mkdir -p /out/root /cache
+          mkdir -p /out/root/var/db/xbps/keys /cache
+          cp /var/db/xbps/keys/* /out/root/var/db/xbps/keys/
           # resolve against an empty root, so every dependency is downloaded
-          xbps-install -S -y -r /out/root -c /cache -D -R https://repo-ci.voidlinux.org/current ${{ inputs.packages }} \
-            || xbps-install -y -r /out/root -c /cache --download-only -R https://repo-ci.voidlinux.org/current ${{ inputs.packages }}
+          xbps-install -S -y -r /out/root -c /cache -D -R https://repo-ci.voidlinux.org/current ${{ inputs.packages }}
           mkdir -p /out/repo && cp /cache/*.xbps /out/repo/ && cd /out/repo && xbps-rindex -a *.xbps
           tar -C /out -cf /out/dev-packages.tar repo
           ls -la /out/dev-packages.tar; ls /out/repo | wc -l
