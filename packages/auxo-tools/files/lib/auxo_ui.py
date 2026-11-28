@@ -296,3 +296,84 @@ def qicon(name, size=18, color=None):
     p.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, ICONS.get(name, ICONS["info"]))
     p.end()
     return QIcon(pm)
+
+
+# ── Axo, the Auxo helper bot (branding/axo) ────────────────────────────────────────────────
+AXO_DIRS = ["/usr/share/auxo/axo",
+            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "share/auxo/axo")]
+AXO_MOODS = ("wave", "happy", "sleepy", "think", "oops")
+
+
+def axo_file(mood="wave"):
+    mood = mood if mood in AXO_MOODS else "wave"
+    for d in AXO_DIRS:
+        p = os.path.join(d, f"axo-{mood}.png")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def axo(mood="wave", size=96):
+    """Axo as a QPixmap (empty if the art isn't installed)."""
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QPixmap
+    f = axo_file(mood)
+    pm = QPixmap(f) if f else QPixmap()
+    return pm.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation) \
+        if not pm.isNull() else pm
+
+
+def axo_says(text, mood="wave", size=84):
+    """A row: Axo, and a speech bubble with text. Change it later with .say(text, mood)."""
+    from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QWidget
+    w = QWidget()
+    w.setObjectName("axo")
+    h = QHBoxLayout(w)
+    h.setContentsMargins(0, 0, 0, 0)
+    h.setSpacing(10)
+    pic = QLabel()
+    pic.setFixedSize(size, size)
+    h.addWidget(pic)
+    bubble = QFrame()
+    bubble.setObjectName("bubble")
+    bl = QHBoxLayout(bubble)
+    bl.setContentsMargins(14, 10, 14, 10)
+    lab = QLabel()
+    lab.setWordWrap(True)
+    lab.setObjectName("bubbletext")
+    bl.addWidget(lab)
+    h.addWidget(bubble, 1)
+
+    def say(t, m=None):
+        lab.setText(t)
+        if m:
+            pic.setPixmap(axo(m, size))
+    say(text, mood)
+    w.say = say
+    w.text = lab
+    w.pic = pic
+    return w
+
+
+def axo_qss(c=None):
+    c = c or colors()
+    return f"""
+    QFrame#bubble {{ background: {c['bg2']}; border: 1px solid {c['accent']}; border-radius: 10px;
+                     border-top-left-radius: 2px; }}
+    QLabel#bubbletext {{ color: {c['fg']}; font-size: 10.5pt; background: transparent; }}
+    """
+
+
+# tips Axo gives (Welcome, the installer's wait, auxo-fetch --tip)
+AXO_TIPS = [
+    "Press Super and just type: apps, files, settings, maths (= 2^10) or a command (> htop).",
+    "Open a terminal and run auxo-fetch to see your system. Try auxo-fetch --small too.",
+    "Super + / shows every keyboard shortcut in plain words.",
+    "Type mood in the command center to turn the whole desktop a new colour.",
+    "auxo-tweak can change almost anything: try auxo-tweak look, auxo-tweak style mac or auxo-tweak mood frost.",
+    "Super + E opens Auxo Files. Ctrl + H shows hidden files.",
+    "Print takes a screenshot of an area; Super + Print takes the whole screen.",
+    "auxo-update updates everything at once: system, Flatpaks and firmware.",
+    "Something broken? Auxo Settings → Health finds and fixes common problems.",
+    "Super + C opens the control center: Wi-Fi, Bluetooth, volume, night light.",
+]

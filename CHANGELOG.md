@@ -47,6 +47,10 @@ come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by d
   you type (Enter searches every folder below), copy/cut/paste/rename/trash with the usual keys, drag
   and drop, a real Trash with restore, and copies that run in the background. It opens folders by
   default and on Super+E. Thunar is still installable.
+- **Meet Axo**, the Auxo helper bot (glossy black, glowing red eyes, the Auxo peak on its chest). Axo
+  explains every installer step, says what's wrong when something needs fixing, shares tips while
+  Auxo installs, guides the first-run setup, gives tips in Welcome (click for another), and naps in
+  empty folders in Auxo Files. Five moods: waving, happy, sleepy, thinking and oops.
 - **A new first boot.** The boot menu is a pixel-art Auxo screen in your accent's scene, with the
   pixel fonts (made for GRUB, no tools needed). After installing, Welcome walks you through four
   steps: hello → layout (Auxo, Windows or Mac) → accent & scene → apps, then applies it all with one

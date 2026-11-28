@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
+  <!-- "Axo", the AUXO 5 helper bot. Original vector art, shaded to look 3D. -->
+  <defs>
+    <!-- glossy black shell: lit from the upper left -->
+    <radialGradient id="shell" cx="0.35" cy="0.28" r="0.85">
+      <stop offset="0" stop-color="#5a5660"/><stop offset="0.35" stop-color="#2a272e"/>
+      <stop offset="0.8" stop-color="#121014"/><stop offset="1" stop-color="#060507"/>
+    </radialGradient>
+    <radialGradient id="shellBody" cx="0.35" cy="0.25" r="0.9">
+      <stop offset="0" stop-color="#4c4852"/><stop offset="0.45" stop-color="#211e25"/><stop offset="1" stop-color="#060507"/>
+    </radialGradient>
+    <!-- red trim -->
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff6a4a"/><stop offset="0.45" stop-color="#e11d2e"/><stop offset="1" stop-color="#7a0d1c"/>
+    </linearGradient>
+    <radialGradient id="redBall" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ffb199"/><stop offset="0.3" stop-color="#ff4a3a"/><stop offset="1" stop-color="#8a0f1f"/>
+    </radialGradient>
+    <!-- visor glass -->
+    <linearGradient id="visor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a0b10"/><stop offset="1" stop-color="#05030a"/>
+    </linearGradient>
+    <linearGradient id="eye" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd0c4"/><stop offset="0.35" stop-color="#ff5a3c"/><stop offset="1" stop-color="#e11d2e"/>
+    </linearGradient>
+    <radialGradient id="jet" cx="0.5" cy="0.3" r="0.7">
+      <stop offset="0" stop-color="#ffe0d6"/><stop offset="0.3" stop-color="#ff5a3c" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#e11d2e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2"/></filter>
+    <clipPath id="headClip"><rect x="116" y="96" width="280" height="220" rx="96"/></clipPath>
+  </defs>
+
+  <!-- ground shadow and the jet's glow -->
+  <ellipse cx="256" cy="470" rx="110" ry="20" fill="url(#shadow)"/>
+  <ellipse cx="256" cy="430" rx="34" ry="46" fill="url(#jet)" filter="url(#soft)"/>
+
+  <!-- body: a small rounded capsule under the head -->
+  <path d="M196 318 C 196 300, 316 300, 316 318 L 306 392 C 302 414, 210 414, 206 392 Z" fill="url(#shellBody)"/>
+  <path d="M206 392 C 210 414, 302 414, 306 392 L 304 402 C 296 424, 216 424, 208 402 Z" fill="url(#red)"/>
+  <!-- chest light: the Auxo peak -->
+  <g filter="url(#glow)">
+    <path d="M240 372 L256 344 L272 372" fill="none" stroke="#ff5a3c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="256" cy="334" r="3.5" fill="#ffb199"/>
+  </g>
+  <path d="M206 330 C 214 320, 230 316, 244 316" fill="none" stroke="#fff" stroke-opacity="0.25" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- floating hands -->
+  <g>
+    <ellipse cx="160" cy="352" rx="26" ry="24" fill="url(#shellBody)"/>
+    <path d="M140 356 C 146 372, 174 372, 180 356" fill="none" stroke="url(#red)" stroke-width="6" stroke-linecap="round"/>
+    <ellipse cx="152" cy="342" rx="8" ry="5" fill="#fff" opacity="0.35" transform="rotate(-25 152 342)"/>
+  </g>
+  <g>
+    <!-- right hand waving, a little higher -->
+    <ellipse cx="364" cy="318" rx="26" ry="24" fill="url(#shellBody)"/>
+    <path d="M344 322 C 350 338, 378 338, 384 322" fill="none" stroke="url(#red)" stroke-width="6" stroke-linecap="round"/>
+    <ellipse cx="356" cy="308" rx="8" ry="5" fill="#fff" opacity="0.35" transform="rotate(-25 356 308)"/>
+    <path d="M396 296 q 10 -8 8 -22 M404 312 q 14 -2 20 -14" fill="none" stroke="#ff5a3c" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+  </g>
+
+  <!-- antenna with the Auxo dot -->
+  <path d="M256 100 C 256 80, 262 66, 270 58" fill="none" stroke="#2a272e" stroke-width="7" stroke-linecap="round"/>
+  <g filter="url(#glow)"><circle cx="272" cy="52" r="13" fill="url(#redBall)"/></g>
+  <circle cx="268" cy="47" r="4" fill="#fff" opacity="0.8"/>
+
+  <!-- head -->
+  <rect x="116" y="96" width="280" height="220" rx="96" fill="url(#shell)"/>
+  <!-- side ear pods (red) -->
+  <rect x="96" y="172" width="34" height="72" rx="17" fill="url(#red)"/>
+  <rect x="382" y="172" width="34" height="72" rx="17" fill="url(#red)"/>
+  <ellipse cx="108" cy="190" rx="5" ry="10" fill="#fff" opacity="0.35"/>
+  <!-- visor -->
+  <rect x="148" y="150" width="216" height="118" rx="56" fill="url(#visor)" stroke="#3a1a22" stroke-width="3"/>
+  <!-- eyes: glowing, a happy curve -->
+  <g filter="url(#glow)">
+    <rect x="192" y="182" width="34" height="50" rx="17" fill="url(#eye)"/>
+    <rect x="286" y="182" width="34" height="50" rx="17" fill="url(#eye)"/>
+  </g>
+  <rect x="198" y="188" width="10" height="16" rx="5" fill="#fff" opacity="0.85"/>
+  <rect x="292" y="188" width="10" height="16" rx="5" fill="#fff" opacity="0.85"/>
+  <!-- smile on the visor -->
+  <path d="M238 244 Q 256 258 274 244" fill="none" stroke="#ff5a3c" stroke-width="5" stroke-linecap="round" filter="url(#glow)"/>
+  <!-- cheek lights -->
+  <ellipse cx="176" cy="244" rx="12" ry="6" fill="#ff5a7a" opacity="0.55" filter="url(#soft)"/>
+  <ellipse cx="336" cy="244" rx="12" ry="6" fill="#ff5a7a" opacity="0.55" filter="url(#soft)"/>
+  <!-- glass reflection across the visor -->
+  <path d="M168 170 C 200 156, 260 152, 300 156 C 260 164, 210 172, 176 190 Z" fill="#fff" opacity="0.12"/>
+  <!-- specular highlights on the shell (the 3D gloss) -->
+  <g clip-path="url(#headClip)">
+    <ellipse cx="190" cy="120" rx="70" ry="22" fill="#fff" opacity="0.18" transform="rotate(-12 190 120)"/>
+    <ellipse cx="172" cy="118" rx="22" ry="8" fill="#fff" opacity="0.55" transform="rotate(-18 172 118)"/>
+  </g>
+  <!-- red rim light on the right edge (the moon behind it) -->
+  <clipPath id="rightSide"><rect x="330" y="0" width="200" height="512"/></clipPath>
+  <rect x="119" y="99" width="274" height="214" rx="93" fill="none" stroke="#ff4a3a" stroke-width="5" opacity="0.6"
+        clip-path="url(#rightSide)" filter="url(#soft)"/>
+  <clipPath id="bodyRight"><rect x="290" y="300" width="60" height="120"/></clipPath>
+  <path d="M196 318 C 196 300, 316 300, 316 318 L 306 392" fill="none" stroke="#ff4a3a" stroke-width="4" opacity="0.5"
+        clip-path="url(#bodyRight)" filter="url(#soft)"/>
+</svg>

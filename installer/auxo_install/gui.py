@@ -63,6 +63,8 @@ def stylesheet(accent):
     QLabel#stepnow {{ color: {FG}; font-weight: 700; border-left: 3px solid {a}; padding-left: 8px; }}
     QLabel#stepdone {{ color: {MUTED}; padding-left: 11px; }}
     QLabel#steplater {{ color: {rgba(MUTED, 0.55)}; padding-left: 11px; }}
+    QFrame#bubble {{ background: {PANEL}; border: 1px solid {a}; border-radius: 10px; border-bottom-left-radius: 2px; }}
+    QLabel#bubbletext {{ color: {FG}; font-size: 9.5pt; background: transparent; }}
     QFrame#card:disabled {{ background: {rgba(PANEL, 0.4)}; border-color: {rgba(LINE, 0.5)}; }}
     QPushButton#primary, QPushButton#dangerbtn {{ padding: 10px 26px; letter-spacing: 1px; }}
     QListWidget, QLineEdit, QComboBox, QPlainTextEdit {{ background: {PANEL}; }}
@@ -1112,6 +1114,20 @@ class Installer(QWidget):
             sl.addWidget(lab)
             self.step_labels.append(lab)
         sl.addStretch(1)
+        # Axo, the Auxo helper, explains each step
+        self.axo_pic = QLabel()
+        self.axo_pic.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        sl.addWidget(self.axo_pic)
+        self.axo_text = label("", "bubbletext", wrap=True)
+        self.axo_bubble = QFrame()
+        self.axo_bubble.setObjectName("bubble")
+        bl = QVBoxLayout(self.axo_bubble)
+        bl.setContentsMargins(12, 10, 12, 10)
+        bl.addWidget(self.axo_text)
+        sl.addWidget(self.axo_bubble)
+        self.axo_tip = 0
+        self.axo_timer = QTimer(self)
+        self.axo_timer.timeout.connect(self.axo_next_tip)
         if dry_run:
             sl.addWidget(label("Dry run: no disk is touched", "warn", wrap=True))
         root.addWidget(side)
@@ -1176,10 +1192,39 @@ class Installer(QWidget):
         p.end()
 
     # navigation
+    AXO = {
+        "Welcome": ("Hi, I'm Axo! I'll walk you through installing Auxo. Nothing changes until the very last step.", "wave"),
+        "Region": ("Pick your language, keyboard and time zone. Try typing in the keyboard box to test it.", "happy"),
+        "Disk": ("This is the big one: where Auxo goes. 'Erase disk' wipes it; 'Alongside' keeps your other system.",
+                 "think"),
+        "Desktop": ("Hyprland with the Auxo Shell is my home. GNOME, Sway and friends are here too.", "happy"),
+        "Look": ("Every accent has its own world. You can change it any time later.", "happy"),
+        "System": ("Not sure? The defaults are good. LTS kernels are the calm, steady choice.", "think"),
+        "Account": ("Your name and password. Remember the password: you'll need it to change system settings.", "think"),
+        "Extras": ("Drivers, Steam, Flatpak, snapshots… snapshots are an undo button for updates. I like those.", "happy"),
+        "Summary": ("Last look! When you press Install, I get to work on your disk.", "think"),
+        "Install": ("Installing… Here are some tips while you wait.", "happy"),
+        "Done": ("All done! Restart, take out the USB, and I'll see you on your new desktop.", "happy"),
+    }
+
+    def axo_say(self, text, mood):
+        self.axo_text.setText(text)
+        self.axo_pic.setPixmap(U.axo(mood, 112))
+
+    def axo_next_tip(self):
+        self.axo_tip = (self.axo_tip + 1) % len(U.AXO_TIPS)
+        self.axo_say("While you wait: " + U.AXO_TIPS[self.axo_tip], ("happy", "think", "wave")[self.axo_tip % 3])
+
     def show_page(self, i):
         self.index = i
         page = self.pages[i]
         page.enter()
+        text, mood = self.AXO.get(page.title, ("", "wave"))
+        self.axo_say(text, mood)
+        if page.title == "Install":
+            self.axo_timer.start(9000)
+        else:
+            self.axo_timer.stop()
         self.stack.setCurrentIndex(i)
         for j, lab in enumerate(self.step_labels):
             name = "stepdone" if j < i else ("stepnow" if j == i else "steplater")
@@ -1204,6 +1249,7 @@ class Installer(QWidget):
         errs = page.problems()
         if errs:
             self.problem.setText(errs[0])
+            self.axo_say("Oops, one thing first: " + errs[0][0].lower() + errs[0][1:], "oops")
             return
         if isinstance(page, ReviewPage):
             if self.confirm():
@@ -1327,6 +1373,9 @@ class Installer(QWidget):
                                           else f"the installer stopped (exit {code})"))
         self.pages[10].show_result(ok, self.result["notes"], error)
         self.show_page(10)
+        if not ok:
+            self.axo_say("Oh no, something went wrong. The message above says what; nothing is lost from the USB, "
+                         "so you can try again.", "oops")
 
     def restart(self):
         if self.dry_run:

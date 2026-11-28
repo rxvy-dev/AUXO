@@ -107,7 +107,7 @@ class Welcome(QMainWindow):
     def restyle(self):
         c = U.colors()
         self.logo.setPixmap(U.pixel_logo(108))
-        self.setStyleSheet(U.qss(c) + f"""
+        self.setStyleSheet(U.qss(c) + U.axo_qss(c) + f"""
             QPushButton#tile {{ background: {c['bg2']}; border: 1px solid {c['line']}; border-radius: 4px;
                                 text-align: left; padding: 0; }}
             QPushButton#tile:hover {{ border: 1px solid {c['accent']}; border-left: 4px solid {c['accent']};
@@ -149,6 +149,16 @@ class Welcome(QMainWindow):
         rule = QFrame()
         rule.setObjectName("rule")
         v.addWidget(rule)
+        self.tip_i = 0
+        self.axo = U.axo_says(("Hi, I'm Axo! Install Auxo when you're ready; nothing changes until you press Install. "
+                               if LIVE else "Hi, I'm Axo! Tip: ") + U.AXO_TIPS[0], "wave", 64)
+        v.addWidget(self.axo)
+        self.axo.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.axo.setToolTip("Another tip")
+        self.axo.mousePressEvent = lambda _e: self.next_tip()
+        self._tips = QTimer(self)
+        self._tips.timeout.connect(self.next_tip)
+        self._tips.start(12000)
 
         if LIVE:
             inst = QPushButton("INSTALL AUXO  ▶")
@@ -215,6 +225,10 @@ class Welcome(QMainWindow):
         v.addLayout(foot)
         self.setCentralWidget(root)
         QTimer.singleShot(0, self.intro)
+
+    def next_tip(self):
+        self.tip_i = (self.tip_i + 1) % len(U.AXO_TIPS)
+        self.axo.say("Tip: " + U.AXO_TIPS[self.tip_i], ("happy", "think", "wave")[self.tip_i % 3])
 
     def intro(self):
         """The tiles fade in one after another."""
@@ -306,6 +320,7 @@ class FirstRun(QMainWindow):
         c = conf()
         self.accent = c.get("ACCENT", DEFAULT) if c.get("ACCENT") in ACCENTS else DEFAULT
         self.apps = set()
+        self.axo_rows = []
         root = QWidget()
         v = QVBoxLayout(root)
         v.setContentsMargins(40, 28, 40, 24)
@@ -349,10 +364,25 @@ class FirstRun(QMainWindow):
             QPushButton#pick:checked {{ border: 2px solid {c['accent']}; background: {U.rgba(c['accent'], 0.1)}; }}
             QPushButton#mood {{ padding: 2px; }}
             QPushButton#mood:checked {{ background: {c['accent']}; }}
+            {U.axo_qss(c)}
             QLabel#bigscene {{ border: 2px solid {c['accent']}; }}
         """)
 
+    AXO_LINES = {
+        "step 1 · layout": ("Pick how your desktop looks. Not sure? Auxo is my favourite: everything is one "
+                            "Super press away.", "think"),
+        "step 2 · accent & scene": ("Every colour comes with its own world. Watch the moon change!", "happy"),
+        "step 3 · apps": ("Want some apps? I can grab them now, or you can get them later in the App Store.", "wave"),
+        "setting up": ("Working on it… When I'm done, press Super and type anything. Oh, and try auxo-fetch "
+                       "in a terminal!", "happy"),
+    }
+
     def title(self, lay, tag, big, sub):
+        if tag in self.AXO_LINES:
+            text, mood = self.AXO_LINES[tag]
+            self.axo_rows.append(U.axo_says(text, mood, 76))
+            lay.addWidget(self.axo_rows[-1])
+            lay.addSpacing(6)
         lay.addWidget(U.tag(tag))
         t = QLabel(big)
         t.setObjectName("big")
@@ -368,11 +398,16 @@ class FirstRun(QMainWindow):
         v = QVBoxLayout(w)
         v.addStretch(1)
         big = QLabel()
-        big.setPixmap(U.pixel_logo(216))
+        big.setPixmap(U.axo("wave", 240))
         big.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hello_logo = big
         v.addWidget(big)
-        t = QLabel("WELCOME TO AUXO 5")
+        hi = U.axo_says("Hi! I'm Axo, your Auxo helper. I'll set things up with you: it takes a minute.", None, 0)
+        hi.pic.hide()
+        hi.setMinimumWidth(560)
+        self.axo_rows.append(hi)
+        v.addWidget(hi, 0, Qt.AlignmentFlag.AlignHCenter)
+        t = QLabel(f'WELCOME TO AUXO <span style="font-family:\'{U.MONO}\'">5</span>')
         t.setObjectName("big")
         t.setAlignment(Qt.AlignmentFlag.AlignCenter)
         v.addWidget(t)
@@ -558,6 +593,9 @@ class FirstRun(QMainWindow):
         if not self.queue:
             self.mark_done()
             self.log.appendPlainText("\nDone. Welcome home.")
+            if self.axo_rows:
+                self.axo_rows[-1].say("All done! Your desktop is yours now. Press Super any time; I'll be in Welcome "
+                                      "if you need tips.", "happy")
             self.done_hint.show()
             self.next.setEnabled(True)
             return

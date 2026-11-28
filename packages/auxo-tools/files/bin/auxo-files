@@ -245,6 +245,7 @@ class Files(QMainWindow):
         self.proxy.setSourceModel(self.model)
         self.proxy.setDynamicSortFilter(True)
         self.work_done.connect(self.on_work_done)
+        self.model.directoryLoaded.connect(lambda _p: self.update_status())
         self.build()
         self.restyle()
         U.watch(self, self.restyle)
@@ -357,6 +358,18 @@ class Files(QMainWindow):
         self.results.itemActivated.connect(lambda it: self.reveal(it.data(Qt.ItemDataRole.UserRole)))
         self.views.addWidget(self.results)
         mv.addWidget(self.views, 1)
+        # an empty folder: Axo naps in the middle
+        self.empty = QWidget(self.views)
+        ev = QVBoxLayout(self.empty)
+        self.empty_pic = QLabel()
+        self.empty_pic.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        ev.addWidget(self.empty_pic)
+        self.empty_text = QLabel("This folder is empty")
+        self.empty_text.setObjectName("hint")
+        self.empty_text.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        ev.addWidget(self.empty_text)
+        self.empty.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.empty.hide()
 
         foot = QHBoxLayout()
         self.status = QLabel()
@@ -403,6 +416,11 @@ class Files(QMainWindow):
             b.setIcon(QIcon(pm))
         b.clicked.connect(fn)
         return b
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if getattr(self, "empty", None) is not None and self.empty.isVisible():
+            self.show_empty(True, self.empty_text.text())
 
     def restyle(self):
         c = U.colors()
@@ -622,11 +640,28 @@ class Files(QMainWindow):
             self.select_names([os.path.basename(path)])
 
     # ── status ──────────────────────────────────────────────────────────────────────────────
+    def show_empty(self, on, text="This folder is empty", mood="sleepy"):
+        if on:
+            self.empty_pic.setPixmap(U.axo(mood, 150))
+            self.empty_text.setText(text)
+            self.empty.adjustSize()
+            self.empty.move((self.views.width() - self.empty.width()) // 2,
+                            max(10, (self.views.height() - self.empty.height()) // 2 - 30))
+            self.empty.raise_()
+        self.empty.setVisible(on)
+
     def update_status(self, *_):
+        if self.views.currentWidget() is self.trash_view:
+            self.show_empty(self.trash_view.count() == 0, "The Trash is empty. Nice and tidy!", "happy")
+            return
         if self.views.currentWidget() not in (self.grid, self.list):
+            self.show_empty(False)
             return
         root = self.view().rootIndex()
         n = self.proxy.rowCount(root)
+        self.show_empty(n == 0 and self.model.rootPath() == (self.cwd or ""),
+                        f"Nothing matches “{self.proxy.text}”" if self.proxy.text else "This folder is empty",
+                        "think" if self.proxy.text else "sleepy")
         sel = self.selected()
         if sel:
             size = sum(os.path.getsize(p) for p in sel if os.path.isfile(p))
@@ -792,6 +827,7 @@ class Files(QMainWindow):
         self.set_crumbs_text("TRASH")
         self.mark_place("trash://")
         self.status.setText(f"{len(names)} in the Trash" if names else "The Trash is empty")
+        self.update_status()
         self.setWindowTitle("Trash — Files")
 
     def set_crumbs_text(self, text):

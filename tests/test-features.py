@@ -331,6 +331,17 @@ try:
 except ImportError:
     print("  (PyQt6 missing: first-run checks skipped)")
 
+print("▲ Axo, the helper bot")
+moods = ("wave", "happy", "sleepy", "think", "oops")
+check("five moods ship as SVG + PNG", all(os.path.exists(f"{PKG}/share/auxo/axo/axo-{m}.{e}") for m in moods
+                                         for e in ("svg", "png")))
+check("Axo has tips (auxo-fetch, Super, moods…)", len(auxo_ui.AXO_TIPS) >= 8
+      and any("auxo-fetch" in t for t in auxo_ui.AXO_TIPS))
+gui = open(f"{HERE}/installer/auxo_install/gui.py").read()
+check("Axo explains every installer step and reacts to problems",
+      all(f'"{t}":' in gui for t in ("Welcome", "Disk", "Account", "Install", "Done")) and '"oops"' in gui)
+check("Axo guides the first run", "AXO_LINES" in open(f"{PKG}/bin/auxo-welcome").read())
+
 print("▲ every app in the Auxo colours (auxo_apptheme)")
 import auxo_apptheme as AT  # noqa: E402
 pal = auxo_palette.build("blood", {"colors": "accent"})
