@@ -1,0 +1,1925 @@
+#!/usr/bin/env python3
+"""Auxo Settings — change how Auxo looks and works, without a terminal.
+
+Every change goes through auxo-tweak, so the app and the command line always agree:
+look settings run as you (`auxo-tweak look set …`), system changes ask for your password
+with the normal graphical prompt (`pkexec auxo-tweak …`) and show their progress live.
+"""
+import html
+import json
+import os
+import subprocess
+import pwd
+import re
+import shlex
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+
+try:
+    from PyQt6.QtCore import Qt, QProcess, QTimer, QRectF, QSize
+    from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
+    from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFileDialog,
+                                 QFontComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                                 QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
+                                 QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QTextBrowser,
+                                 QToolButton, QVBoxLayout, QWidget)
+except ImportError:
+    print("auxo-settings needs PyQt6: sudo xbps-install python3-pyqt6 python3-pyqt6-widgets", file=sys.stderr)
+    sys.exit(1)
+
+from auxo_accents import ACCENTS, DEFAULT  # noqa: E402
+import auxo_look  # noqa: E402
+from auxo_desktops import DESKTOPS, HYPR_STYLES, KERNELS, SHELLS  # noqa: E402
+
+ROOT = os.environ.get("AUXO_ROOT", "/").rstrip("/")
+TWEAK = os.environ.get("AUXO_TWEAK", "auxo-tweak")
+LIVE_WALL = os.environ.get("AUXO_WALLPAPER", "auxo-wallpaper")
+PKEXEC = os.environ.get("AUXO_PKEXEC", "pkexec")
+ME = pwd.getpwuid(os.getuid()).pw_name
+HOME = os.environ.get("AUXO_HOME") or os.path.expanduser("~")
+AI = os.environ.get("AUXO_AI", "auxo-ai")
+SVDIR = "/etc/runit/runsvdir/default"
+# auxo-tweak commands that change only your own settings: no password needed
+USER_CMDS = {"look", "mode", "wallpaper", "info", "doctor", "presets"}
+SERVICES = [("bluetooth", "bluetoothd", "Bluetooth", "headphones, mice, controllers"),
+            ("cups", "cupsd", "Printing", "printers and scanners (CUPS)"),
+            ("sshd", "sshd", "Remote login (SSH)", "log in to this PC from another one"),
+            ("power-profiles", "power-profiles-daemon", "Power profiles", "battery / balanced / performance switching")]
+
+DESKTOP_INFO = {
+    "gnome": "Clean and simple. Auxo rice: Papirus icons, Inter, dark mode, Super+Enter terminal.",
+    "xfce": "Light and traditional, great on older PCs. Riced by Auxo.",
+    "cinnamon": "A familiar layout, like Windows. Riced by Auxo.",
+    "hyprland": "Animated tiling with blur and rounded corners, fully riced by Auxo.",
+    "sway": "Tiling on Wayland, keyboard-driven, riced by Auxo.",
+    "i3": "The classic tiling window manager (X11), riced by Auxo.",
+    "chrono": "rxvy's own Wayland desktop with 40+ retro and modern themes. Built from source.",
+}
+
+
+def conf():
+    out = {}
+    try:
+        for line in open(f"{ROOT}/etc/auxo/auxo.conf"):
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.strip().split("=", 1)
+                out[k] = v.strip('"')
+    except OSError:
+        pass
+    return out
+
+
+def accent_hex():
+    a = conf().get("ACCENT", DEFAULT)
+    return ACCENTS.get(a, ACCENTS[DEFAULT])
+
+
+def my_shell():
+    try:
+        sh = os.path.basename(pwd.getpwnam(ME).pw_shell)
+        return {"fish": "fish"}.get(sh, sh)
+    except KeyError:
+        return "bash"
+
+
+# ── drawn previews ────────────────────────────────────────────────────
+class LookPreview(QWidget):
+    """A tiny desktop that redraws as you move the sliders."""
+
+    def __init__(self, look, parent=None):
+        super().__init__(parent)
+        self.look = dict(look)
+        self.setMinimumSize(360, 270)
+
+    def set_look(self, look):
+        self.look = dict(look)
+        self.update()
+
+    def paintEvent(self, _e):
+        lk = self.look
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pal = auxo_look.palette(conf().get("ACCENT", DEFAULT), lk["mode"])
+        acc = QColor(pal["accent"])
+        bg, bg2, fg = QColor(pal["bg"]), QColor(pal["bg2"]), QColor(pal["fg"])
+        w, h = self.width(), self.height()
+        scr = QRectF(0, 0, w, h)
+        clip = QPainterPath()
+        clip.addRoundedRect(scr, 12, 12)
+        p.setClipPath(clip)
+        # wallpaper: a soft gradient in the accent, or the chosen image
+        wall = auxo_look.wallpaper(lk, conf().get("ACCENT", DEFAULT))
+        pm = QPixmap(ROOT + wall if ROOT else wall)
+        if not pm.isNull():
+            p.drawPixmap(scr.toRect(), pm.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                                 Qt.TransformationMode.SmoothTransformation))
+        else:
+            p.fillRect(scr, bg)
+            p.setPen(Qt.PenStyle.NoPen)
+            c = QColor(acc)
+            c.setAlpha(60)
+            p.setBrush(c)
+            p.drawEllipse(QRectF(w * 0.55, -h * 0.3, w * 0.7, h * 0.9))
+        s = w / 360.0
+        gap = int(lk["gaps"]) * s * 0.6
+        rad = int(lk["rounding"]) * s * 0.6
+        bw = max(0.0, int(lk["border"]) * s * 0.6)
+        trans = lk["transparency"] == "on"
+        bar_h = 18 * s
+        top = lk["bar"] == "top"
+        bar = QRectF(6 * s, 6 * s if top else h - bar_h - 6 * s, w - 12 * s, bar_h)
+        bc = QColor(bg)
+        bc.setAlpha(205 if trans else 255)
+        p.setPen(QPen(QColor(acc.red(), acc.green(), acc.blue(), 110), 1))
+        p.setBrush(bc)
+        p.drawRoundedRect(bar, min(rad, bar_h / 2), min(rad, bar_h / 2))
+        p.setPen(acc)
+        f = QFont(lk["ui_font"])
+        f.setPixelSize(int(10 * s))
+        p.setFont(f)
+        p.drawText(bar.adjusted(8 * s, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, "▲")
+        p.setPen(fg)
+        p.drawText(bar, Qt.AlignmentFlag.AlignCenter, "Mon 12:00")
+        # two tiled windows
+        area = QRectF(gap + 6 * s, (bar.bottom() if top else 6 * s) + gap + 4 * s,
+                      w - 2 * gap - 12 * s, h - bar_h - 2 * gap - 18 * s)
+        left = QRectF(area.left(), area.top(), area.width() * 0.55 - gap / 2, area.height())
+        right = QRectF(left.right() + gap, area.top(), area.right() - left.right() - gap, area.height())
+        for i, r in enumerate((left, right)):
+            fill = QColor(bg2)
+            fill.setAlpha(255 if (i == 0 or not trans) else 225)
+            p.setBrush(fill)
+            p.setPen(QPen(acc if i == 0 else QColor(pal["inactive"]), bw) if bw > 0 else Qt.PenStyle.NoPen)
+            p.drawRoundedRect(r, rad, rad)
+            p.setPen(QColor(pal["muted"]))
+            fm = QFont(lk["mono_font"] if i == 1 else lk["ui_font"])
+            fm.setPixelSize(int(int(lk["font_size"]) * 1.0 * s))
+            p.setFont(fm)
+            text = "Aa  The quick fox" if i == 0 else "❯ auxo-fetch"
+            p.drawText(r.adjusted(10 * s, 10 * s, -6 * s, -6 * s), Qt.AlignmentFlag.AlignTop, text)
+            if i == 0:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(acc)
+                p.drawRoundedRect(QRectF(r.left() + 10 * s, r.bottom() - 26 * s, 60 * s, 14 * s), 4 * s, 4 * s)
+        if lk["blur"] == "on":
+            p.setPen(QColor(pal["muted"]))
+            f.setPixelSize(int(8 * s))
+            p.setFont(f)
+            p.drawText(QRectF(0, 0, w - 8 * s, h - 4 * s), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom, "blur")
+        p.end()
+
+
+class MonitorCanvas(QWidget):
+    """Monitors drawn to scale. Drag one to move it; it snaps against the others when you let go."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.mons = []            # dicts: name, x, y, w, h (logical px), enabled, label
+        self.sel = None
+        self.drag = None
+        self.on_select = None
+        self.on_moved = None
+        self.setMinimumHeight(240)
+        self.setMouseTracking(True)
+
+    def set_monitors(self, mons, sel=None):
+        self.mons = mons
+        self.sel = sel if sel in [m["name"] for m in mons] else (mons[0]["name"] if mons else None)
+        self.update()
+
+    def _view(self):
+        on = [m for m in self.mons if m["enabled"]] or self.mons
+        if not on:
+            return 1, 0, 0
+        x0 = min(m["x"] for m in on)
+        y0 = min(m["y"] for m in on)
+        x1 = max(m["x"] + m["w"] for m in on)
+        y1 = max(m["y"] + m["h"] for m in on)
+        pad = 24
+        k = min((self.width() - 2 * pad) / max(1, x1 - x0), (self.height() - 2 * pad) / max(1, y1 - y0)) * 0.8
+        ox = (self.width() - (x1 - x0) * k) / 2 - x0 * k
+        oy = (self.height() - (y1 - y0) * k) / 2 - y0 * k
+        return k, ox, oy
+
+    def _rect(self, m, view=None):
+        k, ox, oy = view or self._view()
+        return QRectF(ox + m["x"] * k, oy + m["y"] * k, m["w"] * k, m["h"] * k)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        a = QColor(accent_hex()[0])
+        view = self._view()
+        for m in self.mons:
+            r = self._rect(m, view).adjusted(2, 2, -2, -2)
+            sel = m["name"] == self.sel
+            fill = QColor(a) if sel else QColor("#2a2a38")
+            fill.setAlpha(70 if sel else (255 if m["enabled"] else 90))
+            p.setBrush(fill)
+            p.setPen(QPen(a if sel else QColor("#3a3a4a"), 2 if sel else 1, Qt.PenStyle.SolidLine if m["enabled"]
+                          else Qt.PenStyle.DashLine))
+            p.drawRoundedRect(r, 8, 8)
+            p.setPen(QColor("#e8e8f0") if m["enabled"] else QColor("#8b8ba0"))
+            f = QFont()
+            f.setBold(True)
+            f.setPixelSize(max(10, min(15, int(r.height() / 6))))
+            p.setFont(f)
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, m["name"] + ("" if m["enabled"] else "\noff") +
+                       (f"\n{m['label']}" if m.get("label") and m["enabled"] else ""))
+        p.end()
+
+    def _at(self, pos):
+        view = self._view()
+        for m in reversed(self.mons):
+            if self._rect(m, view).contains(pos.toPointF() if hasattr(pos, "toPointF") else pos):
+                return m
+        return None
+
+    def mousePressEvent(self, e):
+        m = self._at(e.position())
+        if m:
+            self.sel = m["name"]
+            self.drag = (m, e.position(), m["x"], m["y"], self._view()[0])
+            if self.on_select:
+                self.on_select(m["name"])
+            self.update()
+
+    def mouseMoveEvent(self, e):
+        if not self.drag:
+            return
+        m, start, x, y, k = self.drag
+        d = e.position() - start
+        m["x"] = int(x + d.x() / k)
+        m["y"] = int(y + d.y() / k)
+        self.update()
+
+    def mouseReleaseEvent(self, _e):
+        if not self.drag:
+            return
+        m = self.drag[0]
+        self.drag = None
+        snap(m, [o for o in self.mons if o is not m and o["enabled"]])
+        self.update()
+        if self.on_moved:
+            self.on_moved()
+
+
+def snap(m, others):
+    """Put monitor m against the nearest edge of another one (no gaps, no overlaps)."""
+    if not others:
+        m["x"], m["y"] = 0, 0
+        return
+    best = None
+    for o in others:
+        for x, y in ((o["x"] + o["w"], o["y"]), (o["x"] - m["w"], o["y"]),
+                     (o["x"], o["y"] + o["h"]), (o["x"], o["y"] - m["h"])):
+            # keep the dragged edge aligned where it was dropped, if it still touches
+            if x in (o["x"] + o["w"], o["x"] - m["w"]):
+                y = min(max(m["y"], o["y"] - m["h"] + 1), o["y"] + o["h"] - 1)
+            else:
+                x = min(max(m["x"], o["x"] - m["w"] + 1), o["x"] + o["w"] - 1)
+            if any(x < q["x"] + q["w"] and x + m["w"] > q["x"] and y < q["y"] + q["h"] and y + m["h"] > q["y"]
+                   for q in others):
+                continue
+            dist = abs(x - m["x"]) + abs(y - m["y"])
+            if best is None or dist < best[0]:
+                best = (dist, x, y)
+    if best:
+        m["x"], m["y"] = best[1], best[2]
+
+
+def paint_desktop(key, w=220, h=124):
+    """A small drawn preview of each desktop's layout (no screenshots needed)."""
+    a, a2 = accent_hex()
+    pm = QPixmap(w, h)
+    pm.fill(QColor("#0b0b10"))
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    acc, acc2 = QColor(a), QColor(a2)
+    grad_c = QColor(acc)
+    grad_c.setAlpha(50)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(grad_c)
+    p.drawEllipse(QRectF(w * 0.5, -h * 0.4, w * 0.8, h * 1.1))
+    panel = QColor("#15151e")
+    win = QColor("#1b1b26")
+
+    def window(r, active=True, radius=6):
+        p.setBrush(win)
+        p.setPen(QPen(acc if active else QColor("#2a2a38"), 1.4))
+        p.drawRoundedRect(r, radius, radius)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#2a2a38"))
+        p.drawRoundedRect(QRectF(r.left() + 6, r.top() + 6, r.width() * 0.5, 4), 2, 2)
+
+    if key == "plasma":
+        window(QRectF(30, 16, 130, 74))
+        p.setBrush(panel)
+        p.drawRoundedRect(QRectF(40, h - 22, w - 80, 16), 8, 8)
+        p.setBrush(acc)
+        for i in range(5):
+            p.drawEllipse(QRectF(w / 2 - 40 + i * 18, h - 18, 8, 8))
+    elif key == "gnome":
+        p.setBrush(QColor("#000000"))
+        p.drawRect(QRectF(0, 0, w, 10))
+        p.setBrush(QColor("#e8e8f0"))
+        p.drawRoundedRect(QRectF(w / 2 - 14, 3, 28, 4), 2, 2)
+        window(QRectF(40, 22, 140, 86), radius=10)
+    elif key in ("xfce", "cinnamon"):
+        y = 0 if key == "xfce" else h - 16
+        p.setBrush(panel)
+        p.drawRect(QRectF(0, y, w, 16))
+        p.setBrush(acc)
+        p.drawRoundedRect(QRectF(4, y + 3, 22, 10), 3, 3)
+        window(QRectF(36, 26 if key == "xfce" else 12, 140, 78), radius=4)
+    elif key == "hyprland" and conf().get("RICE_HYPRLAND") == "hyprland-win":
+        window(QRectF(18, 12, w * 0.55 - 18, h - 42), True, 5)
+        window(QRectF(w * 0.55 + 6, 12, w * 0.45 - 24, h - 42), False, 5)
+        p.setBrush(QColor(21, 21, 30, 230))
+        p.drawRect(QRectF(0, h - 20, w, 20))                             # taskbar
+        for i, col in enumerate((acc, QColor("#e8e8f0"), QColor("#fbbf24"), acc2, QColor("#e8e8f0"))):
+            p.setBrush(col)
+            p.drawRoundedRect(QRectF(w / 2 - 46 + i * 19, h - 15, 11, 11), 2, 2)
+    elif key == "hyprland" and conf().get("RICE_HYPRLAND") == "hyprland-mac":
+        p.setBrush(QColor(21, 21, 30, 200))
+        p.drawRect(QRectF(0, 0, w, 9))                                   # menu bar
+        p.setBrush(QColor("#e8e8f0"))
+        p.drawEllipse(QRectF(5, 2.5, 4, 4))
+        window(QRectF(14, 16, w * 0.56 - 14, h - 46), True, 8)
+        window(QRectF(w * 0.56 + 6, 16, w * 0.44 - 20, h - 46), False, 8)
+        p.setBrush(QColor(40, 40, 54, 220))
+        p.drawRoundedRect(QRectF(w / 2 - 52, h - 22, 104, 17), 7, 7)    # dock
+        for i, col in enumerate((acc, acc2, QColor("#fbbf24"), QColor("#e8e8f0"), acc)):
+            p.setBrush(col)
+            p.drawRoundedRect(QRectF(w / 2 - 46 + i * 19, h - 19, 12, 11), 3, 3)
+    elif key in ("hyprland", "sway", "i3"):
+        r = {"hyprland": 8, "sway": 1, "i3": 6}[key]
+        p.setBrush(panel)
+        p.drawRoundedRect(QRectF(6, 5, w - 12, 12), r, r)
+        g = 8 if key != "sway" else 5
+        window(QRectF(g + 4, 24, w * 0.55 - g, h - 24 - g), True, r)
+        window(QRectF(w * 0.55 + 4, 24, w * 0.45 - g - 8, (h - 32 - g) / 2), False, r)
+        window(QRectF(w * 0.55 + 4, 24 + (h - 32 - g) / 2 + g / 2 + 4, w * 0.45 - g - 8, (h - 32 - g) / 2 - 4), False, r)
+    elif key == "chrono":
+        window(QRectF(22, 14, 120, 70), True, 10)
+        window(QRectF(92, 34, 110, 62), False, 10)
+        p.setBrush(panel)
+        p.drawRoundedRect(QRectF(8, h - 20, w - 16, 14), 7, 7)
+        p.setBrush(acc2)
+        p.drawEllipse(QRectF(14, h - 17, 8, 8))
+    p.end()
+    return pm
+
+
+# ── the window ────────────────────────────────────────────────────────
+class Settings(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Auxo Settings")
+        self.setWindowIcon(QIcon.fromTheme("auxo-settings", QIcon.fromTheme("preferences-system")))
+        self.resize(1040, 720)
+        self.look = auxo_look.load(HOME)
+        self.proc = None
+        self.pending = {}
+        self.apply_timer = QTimer(self, singleShot=True, interval=450)
+        self.apply_timer.timeout.connect(self._flush_look)
+
+        central = QWidget()
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        body = QHBoxLayout()
+        body.setSpacing(0)
+        self.nav = QListWidget()
+        self.nav.setObjectName("nav")
+        self.nav.setFixedWidth(220)
+        self.pages = QStackedWidget()
+        self._sections = []          # (page, widget, words) for search
+        self.ai_proc = None
+        self.chat = []
+        for idx, (name, icon, build) in enumerate(PAGES):
+            self._building = idx
+            page = getattr(self, build)()
+            it = QListWidgetItem(QIcon.fromTheme(icon), "  " + name)
+            it.setSizeHint(QSize(200, 46))
+            self.nav.addItem(it)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            scroll.setWidget(page)
+            self.pages.addWidget(scroll)
+        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.nav.setCurrentRow(0)
+        side = QVBoxLayout()
+        side.setContentsMargins(0, 0, 0, 0)
+        brand = QLabel("▲  Auxo Settings")
+        brand.setObjectName("brand")
+        side.addWidget(brand)
+        self.search = QLineEdit(placeholderText="Search settings…")
+        self.search.setObjectName("search")
+        self.search.setClearButtonEnabled(True)
+        words = sorted({t for _p, _w, t, _k in self._sections})
+        comp = QCompleter(words, self)
+        comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        comp.setFilterMode(Qt.MatchFlag.MatchContains)
+        comp.activated.connect(self.jump)
+        self.search.setCompleter(comp)
+        self.search.returnPressed.connect(lambda: self.jump(self.search.text()))
+        sw = QWidget()
+        sw.setObjectName("searchwrap")
+        sl = QVBoxLayout(sw)
+        sl.setContentsMargins(14, 0, 14, 10)
+        sl.addWidget(self.search)
+        side.addWidget(sw)
+        side.addWidget(self.nav, 1)
+        give = QLabel('<a href="https://terryfox.org/?form=GENERAL" style="color:#ff8a92;text-decoration:none">'
+                      '♥ Auxo supports cancer research</a>')
+        give.setOpenExternalLinks(True)
+        give.setObjectName("give")
+        side.addWidget(give)
+        sidew = QWidget()
+        sidew.setObjectName("side")
+        sidew.setLayout(side)
+        body.addWidget(sidew)
+        body.addWidget(self.pages, 1)
+        outer.addLayout(body, 1)
+        # activity bar: what's running, with the full log on demand
+        self.status = QLabel("Ready")
+        self.status.setObjectName("status")
+        self.logbtn = QToolButton(text="Show log")
+        self.logbtn.setCheckable(True)
+        self.log = QPlainTextEdit(readOnly=True)
+        self.log.setObjectName("log")
+        self.log.setVisible(False)
+        self.log.setMaximumHeight(180)
+        self.logbtn.toggled.connect(self.log.setVisible)
+        bar = QHBoxLayout()
+        bar.setContentsMargins(16, 8, 16, 8)
+        bar.addWidget(self.status, 1)
+        bar.addWidget(self.logbtn)
+        barw = QWidget()
+        barw.setObjectName("activity")
+        barw.setLayout(bar)
+        outer.addWidget(self.log)
+        outer.addWidget(barw)
+        self.setCentralWidget(central)
+        self.restyle()
+
+    # ── style ──
+    def restyle(self):
+        a, a2 = accent_hex()
+        light = self.look["mode"] == "light"
+        bg, side, card, fg, mut, line = (("#f5f5f8", "#ececf2", "#ffffff", "#1b1b26", "#6b6b80", "#dcdce6") if light else
+                                         ("#0e0e14", "#0b0b10", "#15151e", "#e8e8f0", "#8b8ba0", "#262633"))
+        on_acc = "#ffffff" if light else "#0b0b10"
+        self.setStyleSheet(f"""
+            QMainWindow, QWidget {{ background: {bg}; color: {fg}; font-size: 10.5pt; }}
+            #side, #nav {{ background: {side}; border: none; }}
+            #brand {{ background: {side}; color: {a}; font-size: 15pt; font-weight: 700; padding: 22px 18px 14px 18px; }}
+            #give {{ background: {side}; padding: 14px 18px; }}
+            #searchwrap {{ background: {side}; }}
+            #search {{ background: {card}; border: 1px solid {line}; border-radius: 8px; padding: 6px 10px; }}
+            #search:focus {{ border-color: {a}; }}
+            QTextBrowser#chat {{ background: {card}; border: 1px solid {line}; border-radius: 12px; padding: 10px; }}
+            QLineEdit#ask {{ background: {card}; border: 1px solid {line}; border-radius: 10px; padding: 9px 12px; }}
+            QLabel#flash {{ color: {a}; }}
+            QLabel#ok {{ color: #34d399; }} QLabel#bad {{ color: #fb7185; }}
+            #nav::item {{ padding: 6px 10px; margin: 2px 10px; border-radius: 8px; color: {mut}; }}
+            #nav::item:selected {{ background: {a}; color: {on_acc}; }}
+            #nav::item:hover:!selected {{ background: {card}; color: {fg}; }}
+            QLabel#h1 {{ font-size: 20pt; font-weight: 700; }}
+            QLabel#h2 {{ font-size: 12.5pt; font-weight: 700; margin-top: 10px; }}
+            QLabel#sub, QLabel#reach {{ color: {mut}; }}
+            QLabel#reach {{ font-size: 9pt; }}
+            QFrame#card {{ background: {card}; border: 1px solid {line}; border-radius: 12px; }}
+            QFrame#card QLabel {{ background: transparent; border: none; }}
+            #nav {{ outline: 0; }}
+            QFrame#card[current="true"] {{ border: 2px solid {a}; }}
+            QPushButton {{ background: {card}; border: 1px solid {line}; border-radius: 8px; padding: 7px 14px; }}
+            QPushButton:hover {{ border-color: {a}; }}
+            QPushButton:checked, QPushButton#primary {{ background: {a}; color: {on_acc}; border-color: {a}; font-weight: 600; }}
+            QPushButton:disabled {{ color: {mut}; }}
+            QComboBox, QSpinBox, QFontComboBox {{ background: {card}; border: 1px solid {line}; border-radius: 8px; padding: 5px 8px; }}
+            QSlider::groove:horizontal {{ height: 6px; background: {line}; border-radius: 3px; }}
+            QSlider::sub-page:horizontal {{ background: {a}; border-radius: 3px; }}
+            QSlider::handle:horizontal {{ background: {fg}; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; }}
+            QCheckBox::indicator {{ width: 38px; height: 20px; border-radius: 10px; background: {line}; }}
+            QCheckBox::indicator:checked {{ background: {a}; }}
+            #activity {{ background: {side}; border-top: 1px solid {line}; }}
+            #status {{ color: {mut}; background: transparent; }}
+            #log {{ background: {side}; font-family: monospace; border: none; border-top: 1px solid {line}; }}
+            QToolButton {{ background: transparent; color: {mut}; border: none; }}
+            QScrollArea {{ border: none; }}
+        """)
+
+    # ── helpers ──
+    def heading(self, lay, title, sub=None):
+        t = QLabel(title)
+        t.setObjectName("h1")
+        lay.addWidget(t)
+        if sub:
+            s = QLabel(sub)
+            s.setObjectName("sub")
+            s.setWordWrap(True)
+            lay.addWidget(s)
+
+    def section(self, lay, title, reach=None, keys=""):
+        t = QLabel(title)
+        t.setObjectName("h2")
+        lay.addWidget(t)
+        self._sections.append((self._building, t, title, f"{title} {reach or ''} {keys}".lower()))
+        if reach:
+            r = QLabel(f"Applies to: {reach}")
+            r.setObjectName("reach")
+            lay.addWidget(r)
+
+    def jump(self, text):
+        """Search: go to the page and section that best matches, and flash it."""
+        q = text.strip().lower()
+        if not q:
+            return
+        hit = (next((x for x in self._sections if x[2].lower() == q), None)
+               or next((x for x in self._sections if x[2].lower().startswith(q)), None)
+               or next((x for x in self._sections if q in x[3]), None)
+               or next((x for x in self._sections if all(w in x[3] for w in q.split())), None))
+        if not hit:
+            self.status.setText(f"Nothing called “{text}” — try words like gaps, wallpaper, kernel, bluetooth")
+            return
+        page, label = hit[0], hit[1]
+        self.nav.setCurrentRow(page)
+        self.pages.widget(page).ensureWidgetVisible(label, 0, 120)
+        label.setObjectName("flash")
+        label.setStyleSheet("font-size: 12.5pt; font-weight: 700; margin-top: 10px;")
+        QTimer.singleShot(1600, lambda: (label.setObjectName("h2"), label.setStyleSheet("")))
+
+    def card(self):
+        f = QFrame()
+        f.setObjectName("card")
+        return f
+
+    def page(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(36, 28, 36, 28)
+        lay.setSpacing(10)
+        return w, lay
+
+    # ── running auxo-tweak ──
+    def busy(self):
+        return self.proc and self.proc.state() != QProcess.ProcessState.NotRunning
+
+    def run(self, args, root=False, label=None, done=None):
+        self.run_prog(TWEAK, args, root, label, done, shown="auxo-tweak")
+
+    def run_prog(self, prog, args, root=False, label=None, done=None, shown=None):
+        if self.busy():
+            QMessageBox.information(self, "Auxo Settings", "Something is still running. Wait for it to finish first.")
+            return False
+        exe, argv = (PKEXEC, [prog, *args]) if root else (prog, list(args))
+        self.proc = QProcess(self)
+        self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.proc.readyReadStandardOutput.connect(self._read)
+        self.proc.finished.connect(lambda code, _st: self._finished(code, label, done))
+        self.status.setText(("⏳ " + (label or " ".join(args))) + ("  (asks for your password)" if root else ""))
+        self.log.appendPlainText(f"$ {'pkexec ' if root else ''}{shown or os.path.basename(prog)} {' '.join(args)}")
+        self.proc.start(exe, argv)
+        return True
+
+    def _read(self):
+        text = bytes(self.proc.readAllStandardOutput()).decode(errors="replace")
+        import re
+        text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+        self.log.insertPlainText(text)
+        self.log.ensureCursorVisible()
+        last = [l for l in text.splitlines() if l.strip()]
+        if last:
+            self.status.setText("⏳ " + last[-1].lstrip(": ")[:140])
+
+    def _finished(self, code, label, done):
+        if code == 0:
+            self.status.setText(f"✓ {label or 'Done'}")
+        elif code in (126, 127):
+            self.status.setText("Cancelled (no password given)")
+        else:
+            self.status.setText(f"✗ {label or 'That'} didn't work — click Show log for details")
+            self.logbtn.setChecked(True)
+        if done:
+            done(code)
+
+    # look settings are batched: dragging a slider sends one change when you stop
+    def set_look(self, key, value, now=False):
+        self.look[key] = str(value)
+        self.pending[key] = str(value)
+        self.preview.set_look(self.look)
+        if key == "mode":
+            self.restyle()
+        if now:
+            self._flush_look()
+        else:
+            self.apply_timer.start()
+
+    def _flush_look(self):
+        if not self.pending:
+            return
+        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+            self.apply_timer.start()
+            return
+        items = [f"{k}={v}" for k, v in self.pending.items()]
+        self.pending = {}
+        self.run(["look", "set", *items], label="Look: " + ", ".join(items))
+
+    # ── pages ──
+    def page_look(self):
+        w, lay = self.page()
+        self.heading(lay, "Look", "Colours, light or dark, wallpaper and fonts — on every desktop.")
+        self.section(lay, "Accent colour", "every desktop, the boot menu and the login screen")
+        row = QHBoxLayout()
+        cur = conf().get("ACCENT", DEFAULT)
+        self.swatches = QButtonGroup(self)
+        for name, (c1, c2) in ACCENTS.items():
+            b = QPushButton()
+            b.setCheckable(True)
+            b.setChecked(name == cur)
+            b.setToolTip(name)
+            b.setFixedSize(46, 46)
+            b.setStyleSheet(f"QPushButton {{ background: qlineargradient(x1:0,y1:1,x2:1,y2:0, stop:0 {c1}, stop:1 {c2});"
+                            f" border-radius: 23px; border: 3px solid transparent; }}"
+                            f" QPushButton:checked {{ border: 3px solid white; }}")
+            b.clicked.connect(lambda _=False, n=name: self.run(["accent", n], root=True, label=f"Accent → {n}",
+                                                               done=lambda c: (self.restyle(), self.preview.update(),
+                                                                               self.refresh_desktops())))
+            self.swatches.addButton(b)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+        self.section(lay, "Light or dark", auxo_look.REACH["mode"])
+        row = QHBoxLayout()
+        grp = QButtonGroup(self)
+        self.mode_btns = {}
+        for m in ("dark", "light"):
+            b = QPushButton(m.title())
+            self.mode_btns[m] = b
+            b.setCheckable(True)
+            b.setChecked(self.look["mode"] == m)
+            b.setMinimumWidth(110)
+            b.clicked.connect(lambda _=False, m=m: self.set_look("mode", m, now=True))
+            grp.addButton(b)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+        self.section(lay, "Wallpaper", auxo_look.REACH["wallpaper"])
+        grid = QGridLayout()
+        grid.setSpacing(10)
+        self.wall_btns = QButtonGroup(self)
+        walls = [("accent", "Auxo (follows your accent)")]
+        wd = f"{ROOT}/usr/share/wallpapers"
+        for f in sorted(os.listdir(wd)) if os.path.isdir(wd) else []:
+            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                stem = f.rsplit(".", 1)[0]
+                walls.append((f"/usr/share/wallpapers/{f}",
+                              "Auxo " + stem[5:].title() if stem.startswith("auxo-") else stem))
+        pics = os.path.join(HOME, "Pictures", "Wallpapers")
+        for f in sorted(os.listdir(pics))[:12] if os.path.isdir(pics) else []:
+            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                walls.append((os.path.join(pics, f), f.rsplit(".", 1)[0]))
+        for i, (path, name) in enumerate(walls):
+            src = auxo_look.wallpaper({"wallpaper": "accent"}, conf().get("ACCENT", DEFAULT)) if path == "accent" else path
+            b = QToolButton()
+            b.setCheckable(True)
+            b.setChecked(self.look["wallpaper"] == path)
+            b.setText(name[:26])
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            pm = QPixmap(ROOT + src if ROOT else src)
+            if not pm.isNull():
+                b.setIcon(QIcon(pm.scaled(150, 84, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                          Qt.TransformationMode.SmoothTransformation)))
+                b.setIconSize(QSize(150, 84))
+            b.setStyleSheet("QToolButton { border: 2px solid transparent; border-radius: 10px; padding: 4px; }"
+                            "QToolButton:checked { border-color: %s; }" % accent_hex()[0])
+            b.clicked.connect(lambda _=False, p=path: self.set_look("wallpaper", p, now=True))
+            self.wall_btns.addButton(b)
+            grid.addWidget(b, i // 4, i % 4)
+        lay.addLayout(grid)
+        pick = QPushButton("Choose an image…")
+        pick.clicked.connect(self.choose_wallpaper)
+        prow = QHBoxLayout()
+        prow.addWidget(pick)
+        prow.addStretch(1)
+        lay.addLayout(prow)
+
+        # live wallpaper: a video, or a picture by day and another at night (auxo-wallpaper)
+        self.section(lay, "Live wallpaper", "Hyprland and Sway: a video or GIF as your wallpaper, or one picture by "
+                     "day and another at night. i3: day & night only.")
+        live = self.live_conf()
+        lrow = QHBoxLayout()
+        self.live_mode = QComboBox()
+        for key, text in (("still", "Off: the wallpaper above"), ("video", "Video or GIF"), ("daynight", "Day & night")):
+            self.live_mode.addItem(text, key)
+        self.live_mode.setCurrentIndex(max(0, self.live_mode.findData(live.get("MODE", "still"))))
+        lrow.addWidget(self.live_mode)
+        lrow.addStretch(1)
+        lay.addLayout(lrow)
+        self.live_video_row = QWidget()
+        vr = QHBoxLayout(self.live_video_row)
+        vr.setContentsMargins(0, 0, 0, 0)
+        self.live_video = QLabel(os.path.basename(live.get("VIDEO", "")) or "No video picked")
+        vbtn = QPushButton("Choose a video…")
+        vbtn.clicked.connect(self.choose_live_video)
+        vr.addWidget(self.live_video, 1)
+        vr.addWidget(vbtn)
+        lay.addWidget(self.live_video_row)
+        self.live_dn_row = QWidget()
+        dg = QGridLayout(self.live_dn_row)
+        dg.setContentsMargins(0, 0, 0, 0)
+        wd = f"{ROOT}/usr/share/wallpapers"
+        self.live_day = live.get("DAY") or "/usr/share/wallpapers/auxo-lagoon.jpg"
+        self.live_night = live.get("NIGHT") or "/usr/share/wallpapers/auxo-lagoon-night.jpg"
+        self.live_day_btn = QPushButton("Day: " + os.path.basename(self.live_day))
+        self.live_night_btn = QPushButton("Night: " + os.path.basename(self.live_night))
+        self.live_day_btn.clicked.connect(lambda: self.choose_live_pic("day"))
+        self.live_night_btn.clicked.connect(lambda: self.choose_live_pic("night"))
+        from PyQt6.QtWidgets import QTimeEdit
+        from PyQt6.QtCore import QTime
+        self.live_day_at = QTimeEdit(QTime.fromString(live.get("DAY_AT", "07:00"), "HH:mm"))
+        self.live_night_at = QTimeEdit(QTime.fromString(live.get("NIGHT_AT", "19:00"), "HH:mm"))
+        for te in (self.live_day_at, self.live_night_at):
+            te.setDisplayFormat("HH:mm")
+        dg.addWidget(self.live_day_btn, 0, 0)
+        dg.addWidget(QLabel("from"), 0, 1)
+        dg.addWidget(self.live_day_at, 0, 2)
+        dg.addWidget(self.live_night_btn, 1, 0)
+        dg.addWidget(QLabel("from"), 1, 1)
+        dg.addWidget(self.live_night_at, 1, 2)
+        dg.setColumnStretch(0, 1)
+        lay.addWidget(self.live_dn_row)
+        arow = QHBoxLayout()
+        self.live_apply = QPushButton("Use it")
+        self.live_apply.clicked.connect(self.apply_live_wallpaper)
+        arow.addWidget(self.live_apply)
+        arow.addStretch(1)
+        lay.addLayout(arow)
+        self.live_mode.currentIndexChanged.connect(self.live_mode_changed)
+        self.live_mode_changed()
+
+        self.section(lay, "Fonts", auxo_look.REACH["ui_font"])
+        g = QGridLayout()
+        g.addWidget(QLabel("Interface"), 0, 0)
+        self.ui_font = QFontComboBox()
+        self.ui_font.setCurrentFont(QFont(self.look["ui_font"]))
+        self.ui_font.currentFontChanged.connect(lambda f: self.set_look("ui_font", f.family()))
+        g.addWidget(self.ui_font, 0, 1)
+        g.addWidget(QLabel("Terminal"), 1, 0)
+        self.mono_font = QFontComboBox()
+        self.mono_font.setFontFilters(QFontComboBox.FontFilter.MonospacedFonts)
+        self.mono_font.setCurrentFont(QFont(self.look["mono_font"]))
+        self.mono_font.currentFontChanged.connect(lambda f: self.set_look("mono_font", f.family()))
+        g.addWidget(self.mono_font, 1, 1)
+        g.addWidget(QLabel("Size"), 2, 0)
+        size = self.size_spin = QSpinBox()
+        size.setRange(7, 24)
+        size.setValue(int(self.look["font_size"]))
+        size.setSuffix(" pt")
+        size.valueChanged.connect(lambda v: self.set_look("font_size", v))
+        g.addWidget(size, 2, 1)
+        g.setColumnStretch(2, 1)
+        lay.addLayout(g)
+
+        self.section(lay, "Animations", auxo_look.REACH["animations"])
+        anim = QCheckBox("Animate windows and menus")
+        self.chk = {"animations": anim}
+        anim.setChecked(self.look["animations"] == "on")
+        anim.toggled.connect(lambda v: self.set_look("animations", "on" if v else "off", now=True))
+        lay.addWidget(anim)
+
+        self.section(lay, "Share your rice", "a small file with your accent and look", keys="export import backup")
+        note = QLabel("Save your setup as a .auxorice file to share in the Auxo Discord, or import someone else's.")
+        note.setObjectName("reach")
+        lay.addWidget(note)
+        row = QHBoxLayout()
+        ex = QPushButton("Export my rice…")
+        ex.clicked.connect(self.export_rice)
+        im = QPushButton("Import a rice…")
+        im.clicked.connect(self.import_rice)
+        row.addWidget(ex)
+        row.addWidget(im)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        return w
+
+    def export_rice(self):
+        f, _ = QFileDialog.getSaveFileName(self, "Export your rice", os.path.join(HOME, f"my-rice{auxo_look.RICE_EXT}"),
+                                           f"Auxo rice (*{auxo_look.RICE_EXT})")
+        if f:
+            if not f.endswith(auxo_look.RICE_EXT):
+                f += auxo_look.RICE_EXT
+            name, ok = QInputDialog.getText(self, "Name your rice", "Name shown when someone imports it:",
+                                            text=f"{ME}'s Auxo rice")
+            self.run(["look", "export", f, "--name", name if ok and name else f"{ME}'s Auxo rice"],
+                     label=f"Rice saved to {os.path.basename(f)}")
+
+    def import_rice(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Import a rice", HOME, f"Auxo rice (*{auxo_look.RICE_EXT});;All files (*)")
+        if not f:
+            return
+        try:
+            changes, acc, desk, name = auxo_look.rice_import(open(f).read())
+        except (OSError, auxo_look.LookError) as e:
+            QMessageBox.warning(self, "Import a rice", f"Couldn't read that file: {e}")
+            return
+
+        def accent_too(code):
+            self.reload_look()
+            if code == 0 and acc and acc != conf().get("ACCENT", DEFAULT):
+                if QMessageBox.question(self, name, f"This rice uses the {acc} accent. Switch to it too?") \
+                        == QMessageBox.StandardButton.Yes:
+                    self.run(["accent", acc], root=True, label=f"Accent → {acc}",
+                             done=lambda c: (self.restyle(), self.preview.update(), self.refresh_desktops()))
+        self.run(["look", "import", f], label=f"Imported “{name}”", done=accent_too)
+
+    def reload_look(self):
+        """Read look.conf again and move every control to match (after a preset, import or reset)."""
+        self.look = auxo_look.load(HOME)
+        self.preview.set_look(self.look)
+        widgets = [(self.s_gaps, "gaps"), (self.s_round, "rounding"), (self.s_border, "border")]
+        for s_, k in widgets:
+            s_.blockSignals(True)
+            s_.setValue(int(self.look[k]))
+            s_.blockSignals(False)
+        for k, b in self.chk.items():
+            b.blockSignals(True)
+            b.setChecked(self.look[k] == "on")
+            b.blockSignals(False)
+        for d, b in ((self.mode_btns, "mode"), (self.bar_btns, "bar")):
+            for v, btn in d.items():
+                btn.setChecked(self.look[b] == v)
+        self.size_spin.blockSignals(True)
+        self.size_spin.setValue(int(self.look["font_size"]))
+        self.size_spin.blockSignals(False)
+        for cb, k in ((self.ui_font, "ui_font"), (self.mono_font, "mono_font")):
+            cb.blockSignals(True)
+            cb.setCurrentFont(QFont(self.look[k]))
+            cb.blockSignals(False)
+        for lbl, k in self.slider_labels:
+            lbl.setText(f"{self.look[k]} px")
+        self.restyle()
+
+    def live_conf(self):
+        conf_, path = {}, os.path.join(HOME, ".config/auxo/wallpaper-live.conf")
+        try:
+            import shlex
+            for line in open(path):
+                k, _, v = line.strip().partition("=")
+                if k and not k.startswith("#"):
+                    conf_[k] = shlex.split(v)[0] if v.strip() else ""
+        except (OSError, ValueError):
+            pass
+        return conf_
+
+    def live_mode_changed(self, *_a):
+        mode = self.live_mode.currentData()
+        self.live_video_row.setVisible(mode == "video")
+        self.live_dn_row.setVisible(mode == "daynight")
+
+    def choose_live_video(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Choose a video wallpaper", os.path.join(HOME, "Videos"),
+                                           "Videos and GIFs (*.mp4 *.webm *.mkv *.mov *.gif)")
+        if f:
+            self.live_video_file = f
+            self.live_video.setText(os.path.basename(f))
+
+    def choose_live_pic(self, which):
+        f, _ = QFileDialog.getOpenFileName(self, f"Choose the {which} wallpaper", os.path.join(HOME, "Pictures"),
+                                           "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+        if f:
+            setattr(self, f"live_{which}", f)
+            getattr(self, f"live_{which}_btn").setText(f"{which.capitalize()}: {os.path.basename(f)}")
+
+    def apply_live_wallpaper(self):
+        mode = self.live_mode.currentData()
+        if mode == "video":
+            f = getattr(self, "live_video_file", None) or self.live_conf().get("VIDEO")
+            if not f:
+                self.status.setText("Choose a video first")
+                return
+            args = ["video", f]
+        elif mode == "daynight":
+            args = ["daynight", self.live_day, self.live_night, "--day", self.live_day_at.time().toString("HH:mm"),
+                    "--night", self.live_night_at.time().toString("HH:mm")]
+        else:
+            args = ["still"]
+        self.run_prog(LIVE_WALL, args, label="Live wallpaper", shown="auxo-wallpaper")
+
+    def choose_wallpaper(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Choose a wallpaper", os.path.join(HOME, "Pictures"),
+                                           "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+        if f:
+            self.set_look("wallpaper", f, now=True)
+
+    def page_windows(self):
+        w, lay = self.page()
+        self.heading(lay, "Windows & bar", "Gaps, rounded corners, borders, blur and the bar. The preview "
+                                           "shows the result; your desktop follows a moment after you let go.")
+        self.preview = LookPreview(self.look)
+        lay.addWidget(self.preview)
+        self.section(lay, "Presets", "Hyprland, Sway, i3, Chrono and the bars", keys="style theme lite fast old pc")
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        for i, (k, (name, desc, _v)) in enumerate(auxo_look.PRESETS.items()):
+            b = QPushButton(name)
+            b.setToolTip(desc)
+            b.clicked.connect(lambda _=False, k=k, n=name: self.run(["look", "preset", k], label=f"Preset: {n}",
+                                                                      done=lambda c: self.reload_look()))
+            grid.addWidget(b, 0, i)
+        lay.addLayout(grid)
+        self.slider_labels = []
+
+        def slider(key, lo, hi, unit="px"):
+            self.section(lay, auxo_look.LABELS[key], auxo_look.REACH[key])
+            row = QHBoxLayout()
+            s = QSlider(Qt.Orientation.Horizontal)
+            s.setRange(lo, hi)
+            s.setValue(int(self.look[key]))
+            val = QLabel(f"{self.look[key]} {unit}")
+            val.setMinimumWidth(56)
+            self.slider_labels.append((val, key))
+            s.valueChanged.connect(lambda v: (val.setText(f"{v} {unit}"), self.set_look(key, v)))
+            row.addWidget(s, 1)
+            row.addWidget(val)
+            lay.addLayout(row)
+            return s
+
+        self.s_gaps = slider("gaps", 0, 40)
+        self.s_round = slider("rounding", 0, 30)
+        self.s_border = slider("border", 0, 8)
+        for key, text in (("blur", "Blur behind see-through windows and bars"),
+                          ("transparency", "See-through bars and terminals, slightly faded unfocused windows")):
+            self.section(lay, auxo_look.LABELS[key], auxo_look.REACH[key])
+            c = QCheckBox(text)
+            self.chk[key] = c
+            c.setChecked(self.look[key] == "on")
+            c.toggled.connect(lambda v, k=key: self.set_look(k, "on" if v else "off", now=True))
+            lay.addWidget(c)
+        self.section(lay, "Bar position", auxo_look.REACH["bar"])
+        row = QHBoxLayout()
+        grp = QButtonGroup(self)
+        self.bar_btns = {}
+        for pos in ("top", "bottom"):
+            b = QPushButton(pos.title())
+            self.bar_btns[pos] = b
+            b.setCheckable(True)
+            b.setChecked(self.look["bar"] == pos)
+            b.setMinimumWidth(110)
+            b.clicked.connect(lambda _=False, pos=pos: self.set_look("bar", pos, now=True))
+            grp.addButton(b)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        reset = QPushButton("Back to the Auxo defaults")
+        reset.clicked.connect(self.reset_look)
+        r2 = QHBoxLayout()
+        r2.addStretch(1)
+        r2.addWidget(reset)
+        lay.addLayout(r2)
+        lay.addStretch(1)
+        return w
+
+    def reset_look(self):
+        def after(code):
+            if code == 0:
+                self.reload_look()
+        self.run(["look", "reset", "gaps", "rounding", "border", "blur", "transparency", "animations", "bar"],
+                 label="Look back to the Auxo defaults", done=after)
+
+    def page_desktop(self):
+        w, lay = self.page()
+        self.heading(lay, "Desktop", "Every desktop comes riced by Auxo in your accent. Switching installs it "
+                                     "(internet needed) and you pick it at the next login — nothing is reinstalled.")
+        self.desk_grid = QGridLayout()
+        self.desk_grid.setSpacing(14)
+        lay.addLayout(self.desk_grid)
+        self.refresh_desktops()
+        lay.addStretch(1)
+        return w
+
+    def refresh_desktops(self):
+        if not hasattr(self, "desk_grid"):
+            return
+        while self.desk_grid.count():
+            it = self.desk_grid.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        current = conf().get("DESKTOP", "")
+        keys = [k for k in DESKTOPS if k != "none"]
+        for i, k in enumerate(keys):
+            c = self.card()
+            c.setProperty("current", "true" if k == current else "false")
+            v = QVBoxLayout(c)
+            v.setContentsMargins(14, 14, 14, 14)
+            img = QLabel()
+            img.setPixmap(paint_desktop(k))
+            v.addWidget(img)
+            name = DESKTOPS[k]["name"].replace(" (Auxo rice)", "")
+            t = QLabel(f"<b>{name}</b>" + ("  <span style='color:%s'>· current</span>" % accent_hex()[0] if k == current else ""))
+            v.addWidget(t)
+            d = QLabel(DESKTOP_INFO.get(k, ""))
+            d.setObjectName("sub")
+            d.setWordWrap(True)
+            v.addWidget(d)
+            row = QHBoxLayout()
+            if k == "hyprland" and k == current:
+                styles = QHBoxLayout()
+                styles.addWidget(QLabel("Style:"))
+                cur_style = conf().get("RICE_HYPRLAND", "hyprland")
+                grp = QButtonGroup(c)
+                for _style, rice_name, text, tip in HYPR_STYLES:
+                    sb = QPushButton(text)
+                    sb.setCheckable(True)
+                    sb.setChecked(rice_name == cur_style)
+                    sb.setToolTip(tip)
+                    sb.clicked.connect(lambda _=False, r=rice_name, t=text: self.run(
+                        ["rice", r], root=True, label=f"Hyprland style → {t}",
+                        done=lambda code: (self.reload_look(), self.refresh_desktops())))
+                    grp.addButton(sb)
+                    styles.addWidget(sb)
+                styles.addStretch(1)
+                v.addLayout(styles)
+            if k == current:
+                b = QPushButton("Re-apply the Auxo rice")
+                rice = conf().get("RICE_HYPRLAND", k) if k == "hyprland" else k
+                b.clicked.connect(lambda _=False, r=rice: self.run(["rice", r], root=True, label=f"Auxo {r} rice"))
+            else:
+                b = QPushButton("Switch to " + name.split(" (")[0])
+                b.setObjectName("primary")
+                b.clicked.connect(lambda _=False, k=k: self.switch_desktop(k))
+            row.addWidget(b)
+            row.addStretch(1)
+            v.addLayout(row)
+            self.desk_grid.addWidget(c, i // 3, i % 3)
+
+    # ── Displays ──
+    def page_displays(self):
+        w, lay = self.page()
+        self.heading(lay, "Displays", "Resolution, refresh rate, scaling, rotation and where each screen sits. "
+                                      "Drag a screen to move it. For the Hyprland, Sway and i3 rices; no password needed.")
+        self.disp_note = QLabel()
+        self.disp_note.setObjectName("reach")
+        self.disp_note.setWordWrap(True)
+        lay.addWidget(self.disp_note)
+        self.canvas = MonitorCanvas()
+        self.canvas.on_select = self._disp_select
+        self.canvas.on_moved = lambda: self._disp_dirty(True)
+        lay.addWidget(self.canvas)
+        self.section(lay, "Screen", keys="monitor screen display resolution refresh rate hz scale hidpi rotate vrr freesync gsync")
+        self.disp_name = QLabel("—")
+        lay.addWidget(self.disp_name)
+        g = QGridLayout()
+        g.setHorizontalSpacing(14)
+        self.disp_mode = QComboBox()
+        self.disp_scale = QComboBox()
+        for v in ("auto", "1", "1.25", "1.5", "1.75", "2"):
+            self.disp_scale.addItem("Automatic" if v == "auto" else f"{float(v) * 100:.0f}%", v)
+        self.disp_rot = QComboBox()
+        for v in ("0", "90", "180", "270"):
+            self.disp_rot.addItem("Normal" if v == "0" else f"Rotated {v}°", v)
+        self.disp_vrr = QCheckBox("Variable refresh rate (FreeSync / G-Sync)")
+        self.disp_on = QCheckBox("Use this screen")
+        self.disp_ws = QLineEdit(placeholderText="e.g. 1-5")
+        for r, (label, wdg) in enumerate((("Resolution", self.disp_mode), ("Scale", self.disp_scale),
+                                          ("Rotation", self.disp_rot), ("Workspaces here", self.disp_ws))):
+            g.addWidget(QLabel(label), r, 0)
+            g.addWidget(wdg, r, 1)
+        g.addWidget(self.disp_vrr, 4, 1)
+        g.addWidget(self.disp_on, 5, 1)
+        g.setColumnStretch(2, 1)
+        lay.addLayout(g)
+        for wdg, sig in ((self.disp_mode, "currentIndexChanged"), (self.disp_scale, "currentIndexChanged"),
+                         (self.disp_rot, "currentIndexChanged"), (self.disp_vrr, "toggled"), (self.disp_on, "toggled"),
+                         (self.disp_ws, "textEdited")):
+            getattr(wdg, sig).connect(lambda *_: self._disp_store())
+        row = QHBoxLayout()
+        self.disp_apply = QPushButton("Apply")
+        self.disp_apply.setObjectName("primary")
+        self.disp_apply.clicked.connect(self.apply_displays)
+        again = QPushButton("Detect screens")
+        again.clicked.connect(self.load_displays)
+        reset = QPushButton("Back to automatic")
+        reset.clicked.connect(lambda: self.run(["monitors", "reset"], label="Displays back to automatic",
+                                               done=lambda c: self.load_displays()))
+        row.addWidget(self.disp_apply)
+        row.addWidget(again)
+        row.addWidget(reset)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.disp = {}
+        self._disp_loading = False
+        lay.addStretch(1)
+        QTimer.singleShot(0, self.load_displays)
+        return w
+
+    def load_displays(self):
+        p = QProcess(self)
+        p.finished.connect(lambda *_: self._disp_loaded(bytes(p.readAllStandardOutput()).decode(errors="replace")))
+        p.start(TWEAK, ["monitors", "--json"])
+        self._disp_proc = p
+
+    def _disp_loaded(self, out):
+        try:
+            data = json.loads(out or "{}")
+        except ValueError:
+            data = {}
+        saved = data.get("saved", {})
+        self.disp = {}
+        for m in data.get("detected", []):
+            s = saved.get(m["name"], {})
+            scale = float(s.get("scale")) if s.get("scale", "auto") != "auto" else float(m.get("scale") or 1)
+            rot = s.get("rotate", m.get("rotate", "0"))
+            w, h = m["width"] or 1920, m["height"] or 1080
+            if rot in ("90", "270"):
+                w, h = h, w
+            pos = s.get("position", "auto")
+            x, y = (int(v) for v in pos.split("x")) if pos != "auto" else (m["x"], m["y"])
+            cur = f"{m['width']}x{m['height']}" + (f"@{m['refresh']}" if m["refresh"] else "")
+            self.disp[m["name"]] = {
+                "name": m["name"], "desc": m.get("desc", ""), "modes": m.get("modes") or [cur],
+                "mode": s.get("mode", "highrr"), "current": cur, "scale": s.get("scale", "auto"), "rotate": rot,
+                "vrr": s.get("vrr", "on" if m.get("vrr") else "off") == "on",
+                "enabled": s.get("enabled", "on" if m.get("enabled", True) else "off") == "on",
+                "workspaces": s.get("workspaces", ""), "x": x, "y": y, "w": int(w / scale), "h": int(h / scale),
+                "label": cur}
+        # screens the kernel reports all sit at 0,0: put them side by side
+        placed = []
+        for m in self.disp.values():
+            if any(m["x"] < q["x"] + q["w"] and m["x"] + m["w"] > q["x"] and m["y"] < q["y"] + q["h"]
+                   and m["y"] + m["h"] > q["y"] for q in placed):
+                m["x"], m["y"] = max(q["x"] + q["w"] for q in placed), 0
+            placed.append(m)
+        desk = data.get("desktop", "")
+        own = {"plasma": ("KDE Plasma", "kcmshell6 kcm_kscreen"), "gnome": ("GNOME", "gnome-control-center display"),
+               "xfce": ("Xfce", "xfce4-display-settings"), "cinnamon": ("Cinnamon", "cinnamon-settings display"),
+               "chrono": ("Chrono", "chrono-settings")}
+        if desk in own:
+            self.disp_note.setText(f"You're on {own[desk][0]}, which has its own display settings "
+                                   f"(<code>{own[desk][1]}</code>). These here are used when you log in to Hyprland, "
+                                   "Sway or i3.")
+        elif data.get("source") == "kernel":
+            self.disp_note.setText("Couldn't ask a running desktop, so refresh rates aren't known yet: log in to "
+                                   "Hyprland, Sway or i3 and press Detect screens for the full list.")
+        else:
+            self.disp_note.setText("")
+        sel = self.canvas.sel
+        self.canvas.set_monitors(list(self.disp.values()), sel)
+        self._disp_select(self.canvas.sel)
+        self._disp_dirty(False)
+        if not self.disp:
+            self.disp_name.setText("No screens found")
+
+    def _disp_select(self, name):
+        m = self.disp.get(name)
+        if not m:
+            return
+        self._disp_loading = True
+        self.disp_name.setText(f"<b>{m['name']}</b>  <span style='color:#8b8ba0'>{html.escape(m['desc'])}"
+                               f"  · now {m['current']}</span>")
+        self.disp_mode.clear()
+        self.disp_mode.addItem("Best (highest refresh rate)", "highrr")
+        self.disp_mode.addItem("Monitor's preferred", "preferred")
+        for md in m["modes"]:
+            wd, rest = md.split("x", 1)
+            hgt, _, hz = rest.partition("@")
+            self.disp_mode.addItem(f"{wd} × {hgt}" + (f"  ·  {hz} Hz" if hz else ""), md)
+        idx = self.disp_mode.findData(m["mode"])
+        if idx < 0:
+            self.disp_mode.addItem(m["mode"], m["mode"])
+            idx = self.disp_mode.count() - 1
+        self.disp_mode.setCurrentIndex(idx)
+        self.disp_scale.setCurrentIndex(max(0, self.disp_scale.findData(m["scale"])))
+        self.disp_rot.setCurrentIndex(max(0, self.disp_rot.findData(m["rotate"])))
+        self.disp_vrr.setChecked(m["vrr"])
+        self.disp_on.setChecked(m["enabled"])
+        self.disp_ws.setText(m["workspaces"])
+        self._disp_loading = False
+
+    def _disp_store(self):
+        if self._disp_loading or self.canvas.sel not in self.disp:
+            return
+        m = self.disp[self.canvas.sel]
+        old_rot, old_scale = m["rotate"], m["scale"]
+        m.update(mode=self.disp_mode.currentData(), scale=self.disp_scale.currentData(),
+                 rotate=self.disp_rot.currentData(), vrr=self.disp_vrr.isChecked(), enabled=self.disp_on.isChecked(),
+                 workspaces=self.disp_ws.text().strip())
+        if m["rotate"] != old_rot and (int(m["rotate"]) - int(old_rot)) % 180:
+            m["w"], m["h"] = m["h"], m["w"]
+        if m["scale"] != old_scale:
+            f = (float(old_scale) if old_scale != "auto" else 1) / (float(m["scale"]) if m["scale"] != "auto" else 1)
+            m["w"], m["h"] = int(m["w"] * f), int(m["h"] * f)
+        snap(m, [o for o in self.disp.values() if o is not m and o["enabled"]]) if len(self.disp) > 1 else None
+        self.canvas.update()
+        self._disp_dirty(True)
+
+    def _disp_dirty(self, dirty):
+        self.disp_apply.setEnabled(dirty)
+        self.disp_apply.setText("Apply" if dirty else "Applied")
+
+    def apply_displays(self):
+        if self.disp and not any(m["enabled"] for m in self.disp.values()):
+            QMessageBox.warning(self, "Displays", "At least one screen has to stay on.")
+            return
+        on = [m for m in self.disp.values() if m["enabled"]]
+        x0 = min((m["x"] for m in on), default=0)
+        y0 = min((m["y"] for m in on), default=0)
+        queue = []
+        for m in self.disp.values():
+            queue.append(["monitors", "set", m["name"], f"mode={m['mode']}", f"scale={m['scale']}",
+                          f"position={m['x'] - x0}x{m['y'] - y0}", f"rotate={m['rotate']}",
+                          f"vrr={'on' if m['vrr'] else 'off'}", f"enabled={'on' if m['enabled'] else 'off'}",
+                          f"workspaces={m['workspaces']}", "--no-apply"])
+        queue[-1] = queue[-1][:-1]                 # the last one reloads the desktop
+
+        def step(code=0):
+            if code != 0:
+                return
+            if queue:
+                self.run(queue.pop(0), label="Displays applied" if not queue else "Saving displays…", done=step)
+            else:
+                self._disp_dirty(False)
+        step()
+
+    def switch_desktop(self, k):
+        name = DESKTOPS[k]["name"]
+        extra = "\n\nChrono is built from source, which takes a few minutes." if k == "chrono" else ""
+        if QMessageBox.question(self, "Switch desktop", f"Install {name} and make it your desktop?\n\n"
+                                f"It needs an internet connection. You'll use it after logging out.{extra}") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.run(["desktop", k], root=True, label=f"Desktop → {name}", done=lambda c: self.refresh_desktops())
+
+    def page_system(self):
+        w, lay = self.page()
+        self.heading(lay, "System", "Kernel, shell, drivers and the switches you'd otherwise need a terminal for. "
+                                    "These ask for your password.")
+        c = conf()
+        self.graphics_section(lay)
+
+        def combo_row(title, items, current, cmd, reach=None):
+            self.section(lay, title, reach)
+            row = QHBoxLayout()
+            cb = QComboBox()
+            for key, label in items:
+                cb.addItem(label, key)
+            idx = max(0, cb.findData(current))
+            cb.setCurrentIndex(idx)
+            go = QPushButton("Apply")
+            go.clicked.connect(lambda: self.run([*cmd, cb.currentData()], root=True, label=f"{title} → {cb.currentText()}"))
+            row.addWidget(cb, 1)
+            row.addWidget(go)
+            lay.addLayout(row)
+
+        combo_row("Kernel", [(k, f"{k} — {v}") for k, v in KERNELS.items()], c.get("KERNEL", "linux"), ["kernel"])
+        combo_row("Login shell", [(k, k) for k in SHELLS], my_shell(), ["shell"])
+        combo_row("Power profile", [(k, k.replace("-", " ").title()) for k in ("balanced", "performance", "power-saver")],
+                  c.get("POWER", "balanced"), ["power"])
+        import auxo_theme
+        combo_row("Boot menu theme", [(k, f"{k.title()} — {v[0]}") for k, v in auxo_theme.GRUB_STYLES.items()],
+                  c.get("GRUB_STYLE", "auxo"), ["grub-theme"])
+        combo_row("DNS servers", [("auto", "From your network"), ("cloudflare", "Cloudflare"), ("quad9", "Quad9"),
+                                  ("google", "Google")], c.get("DNS", "auto"), ["dns"])
+
+        self.section(lay, "Switches")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(24)
+        toggles = [("Snapshots", "SNAPSHOTS", ["snapshots"], "a bootable btrfs snapshot before every update"),
+                   ("Firewall", "FIREWALL", ["firewall"], "block incoming connections"),
+                   ("zram swap", "ZRAM", ["zram"], "compressed swap in RAM"),
+                   ("Boot animation", "BOOTANIM", ["bootanim"], "the Auxo logo animation while your PC starts"),
+                   ("Gaming setup", "GAMING", ["gaming"], "installs Steam, GameMode, MangoHud, gamescope + tweaks "
+                    "(Gaming mode itself is Super+G)")]
+        for i, (title, key, cmd, desc) in enumerate(toggles):
+            box = QCheckBox(title)
+            box.setChecked(c.get(key, "on" if key == "BOOTANIM" else "off") not in ("off", "", "nouveau", "0", "no"))
+            box.toggled.connect(lambda v, box=box, cmd=cmd, title=title: self.toggle(box, cmd, title, v))
+            sub = QLabel(desc)
+            sub.setObjectName("reach")
+            grid.addWidget(box, i, 0)
+            grid.addWidget(sub, i, 1)
+        grid.setColumnStretch(1, 1)
+        lay.addLayout(grid)
+
+        self.section(lay, "Services", keys="bluetooth printer printing cups ssh remote power")
+        sg = QGridLayout()
+        sg.setHorizontalSpacing(24)
+        for i, (key, sv, title, desc) in enumerate(SERVICES):
+            box = QCheckBox(title)
+            box.setChecked(os.path.lexists(f"{ROOT}{SVDIR}/{sv}"))
+            box.toggled.connect(lambda v, box=box, key=key, title=title: self.toggle(box, ["service", key], title, v))
+            sub = QLabel(desc)
+            sub.setObjectName("reach")
+            sg.addWidget(box, i, 0)
+            sg.addWidget(sub, i, 1)
+        sg.setColumnStretch(1, 1)
+        lay.addLayout(sg)
+
+        self.section(lay, "Snapshots & undo", "btrfs installs with snapshots on", keys="rollback restore backup undo")
+        row = QHBoxLayout()
+        for text, fn in (("Take a snapshot now", lambda: self.run(["snapshots", "now", "--description", "taken in Auxo Settings"],
+                                                                     root=True, label="Snapshot taken")),
+                         ("Show snapshots", lambda: (self.logbtn.setChecked(True),
+                                                     self.run(["snapshots", "status"], root=True, label="Snapshots listed"))),
+                         ("Roll back…", self.rollback)):
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+        self.section(lay, "Maintenance", keys="clean disk space cache mirrors flatpak flathub drivers")
+        row = QHBoxLayout()
+        for text, args in (("Free up disk space", ["cleanup"]), ("Fastest mirror", ["mirrors"]),
+                           ("Add Flathub", ["flatpak", "on"]), ("Detect drivers", ["drivers"])):
+            b = QPushButton(text)
+            b.clicked.connect(lambda _=False, a=args, t=text: self.run(a, root=True, label=t))
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+        self.section(lay, "Apps", keys="install software programs games steam discord")
+        note = QLabel("Tick what you want; everything comes from Void's repositories (Discord from its nonfree repo).")
+        note.setObjectName("reach")
+        lay.addWidget(note)
+        from auxo_apps import APP_BUNDLES as bundles
+        self.app_boxes = []
+        ag = QGridLayout()
+        for i, (k, (desc, _pkgs)) in enumerate(bundles.items()):
+            b = QCheckBox(k.title())
+            b.setProperty("bundle", k)
+            sub = QLabel(desc)
+            sub.setObjectName("reach")
+            sub.setWordWrap(True)
+            ag.addWidget(b, i, 0)
+            ag.addWidget(sub, i, 1)
+            self.app_boxes.append(b)
+        ag.setColumnStretch(1, 1)
+        lay.addLayout(ag)
+        store = QPushButton("Open the App Store")
+        store.setToolTip("Every app from Void and Flathub, with search")
+        store.clicked.connect(lambda: subprocess.Popen(["auxo-store"], start_new_session=True))
+        srow = QHBoxLayout()
+        srow.addWidget(store)
+        srow.addStretch(1)
+        lay.addLayout(srow)
+        inst = QPushButton("Install selected apps")
+        inst.setObjectName("primary")
+        inst.clicked.connect(self.install_apps)
+        r = QHBoxLayout()
+        r.addWidget(inst)
+        upd = QPushButton("Update everything")
+        upd.clicked.connect(lambda: self.run_update())
+        r.addWidget(upd)
+        r.addStretch(1)
+        lay.addLayout(r)
+        lay.addStretch(1)
+        return w
+
+    def gpu_status(self):
+        try:
+            r = subprocess.run([TWEAK, "nvidia", "status", "--json"], capture_output=True, text=True, timeout=8)
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+            return None
+
+    def graphics_section(self, lay):
+        self.section(lay, "Graphics card", keys="gpu nvidia amd intel driver graphics card nouveau prime")
+        st = self.gpu_status()
+        box = QVBoxLayout()
+        self.gpu_label = QLabel()
+        self.gpu_label.setWordWrap(True)
+        self.gpu_label.setTextFormat(Qt.TextFormat.RichText)
+        box.addWidget(self.gpu_label)
+        row = QHBoxLayout()
+        self.gpu_buttons = []
+        if not st:
+            self.gpu_label.setText("Couldn't read your graphics card (lspci). <i>auxo-tweak nvidia status</i> in a "
+                                   "terminal shows it.")
+        else:
+            cards = "<br>".join(f"<b>{g}</b>" for g in st.get("gpus", [])) or "<b>No graphics card found</b>"
+            if not st.get("nvidia"):
+                note = "Its driver is open source and comes with Linux: nothing to install."
+            elif st.get("fits") == "nouveau":
+                note = "This NVIDIA card is too old for NVIDIA's driver; the open-source nouveau driver is used."
+            elif st.get("installed"):
+                note = (f"✓ NVIDIA's driver is set up (<b>{', '.join(st['installed'])}</b>), with Wayland support. "
+                        "Games and Hyprland use it.")
+            else:
+                pkg = st.get("fits")
+                note = (f"Using the open-source nouveau driver: slow, and no gaming. NVIDIA's driver for this card is "
+                        f"<b>{pkg}</b>{' (open kernel modules)' if pkg == 'nvidia' else ''}. One click sets it up, "
+                        "with Wayland, Steam's 32-bit libraries and every installed kernel. Restart afterwards.")
+            self.gpu_label.setText(f"{cards}<br><span style='opacity:.75'>{note}</span>")
+            if st.get("nvidia") and st.get("fits") not in (None, "nouveau"):
+                if st.get("installed"):
+                    b = QPushButton("Switch back to nouveau")
+                    b.clicked.connect(lambda: self.run(["nvidia", "off"], root=True, label="Back to nouveau"))
+                else:
+                    b = QPushButton("Set up the NVIDIA driver")
+                    b.setObjectName("primary")
+                    b.clicked.connect(lambda: self.run(["nvidia", "on"], root=True, label="Setting up the NVIDIA driver"))
+                row.addWidget(b)
+                self.gpu_buttons.append(b)
+            if st.get("hybrid") and not st.get("prime"):
+                b = QPushButton("Laptop with two GPUs: add prime-run")
+                b.setToolTip("Run a game on the NVIDIA GPU with: prime-run <program> (Steam: prime-run %command%)")
+                b.clicked.connect(lambda: self.run(["nvidia", "prime"], root=True, label="Adding prime-run"))
+                row.addWidget(b)
+                self.gpu_buttons.append(b)
+        row.addStretch(1)
+        box.addLayout(row)
+        lay.addLayout(box)
+
+    def rollback(self):
+        n, ok = QInputDialog.getInt(self, "Roll back", "Snapshot number to go back to\n(click “Show snapshots” to see them):",
+                                    1, 1, 999999)
+        if not ok:
+            return
+        if QMessageBox.question(self, "Roll back", f"Replace your system with snapshot {n}?\n\nYour files in /home are kept, "
+                                "and the current system is saved so you can come back. Restart afterwards.") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.logbtn.setChecked(True)
+        self.run_prog("auxo-rollback", ["--yes", str(n)], root=True, label=f"Rolled back to {n} — restart to use it")
+
+    # ── Health ──
+    def page_health(self):
+        w, lay = self.page()
+        self.heading(lay, "Health", "Auxo checks the things that most often break a Linux install, and fixes them "
+                                    "for you. If you can't log in, can't get online or ran out of space, start here.")
+        self.section(lay, "Checks", keys="doctor fix login password broken problem repair")
+        self.health_box = QVBoxLayout()
+        lay.addLayout(self.health_box)
+        row = QHBoxLayout()
+        again = QPushButton("Check again")
+        again.clicked.connect(self.check_health)
+        self.fix_btn = QPushButton("Fix everything")
+        self.fix_btn.setObjectName("primary")
+        self.fix_btn.clicked.connect(lambda: self.run(["doctor", "--fix"], root=True, label="Repaired",
+                                                      done=lambda c: self.check_health()))
+        row.addWidget(self.fix_btn)
+        row.addWidget(again)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        QTimer.singleShot(0, self.check_health)
+        return w
+
+    def check_health(self):
+        p = QProcess(self)
+        p.finished.connect(lambda *_: self._show_health(bytes(p.readAllStandardOutput()).decode(errors="replace")))
+        p.start(TWEAK, ["doctor", "--json"])
+        self._health_proc = p
+
+    def _show_health(self, out):
+        while self.health_box.count():
+            it = self.health_box.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        try:
+            checks = json.loads(out or "[]")
+        except ValueError:
+            checks = []
+        bad = [c for c in checks if c.get("problem")]
+        for c in checks:
+            row = QLabel()
+            row.setWordWrap(True)
+            row.setTextFormat(Qt.TextFormat.RichText)
+            if c.get("problem"):
+                row.setText(f"<span style='color:#fb7185'>✗</span>&nbsp; <b>{html.escape(c['title'])}</b><br>"
+                            f"<span style='color:#8b8ba0'>{html.escape(c['problem'])} — "
+                            f"{'fix: ' if c.get('fixable') else ''}{html.escape(c.get('hint', ''))}</span>")
+            else:
+                row.setText(f"<span style='color:#34d399'>✓</span>&nbsp; {html.escape(c['title'])}")
+            self.health_box.addWidget(row)
+        self.fix_btn.setEnabled(any(c.get("fixable") for c in bad))
+        if not checks:
+            self.health_box.addWidget(QLabel("Couldn't run the checks (is auxo-tweak installed?)"))
+        idx = [n for n, *_ in PAGES].index("Health")
+        it = self.nav.item(idx) if self.nav.count() > idx else None
+        if it:
+            it.setText(f"  Health  ·  {len(bad)} to fix" if bad else "  Health")
+
+    # ── Ask Auxo (local AI) ──
+    # ── Taskbar & widgets ──
+    def page_taskbar(self):
+        import auxo_shell
+        w, lay = self.page()
+        self.heading(lay, "Taskbar & widgets", "The apps pinned to your taskbar (Windows style), dock (Mac style) or bar, "
+                                               "and the widgets on your desktop. You can also right-click an app in the "
+                                               "Start menu or Launchpad, or right-click a pin on the bar.")
+        self.section(lay, "Pinned apps", "Hyprland (every style)", keys="pin unpin dock taskbar favourites favorites")
+        self.pin_apps = auxo_shell.load_apps()
+        self.pin_list = QListWidget()
+        self.pin_list.setIconSize(QSize(28, 28))
+        self.pin_list.setMinimumHeight(260)
+        lay.addWidget(self.pin_list)
+        row = QHBoxLayout()
+        self.pin_add = QComboBox()
+        self.pin_add.setEditable(True)
+        self.pin_add.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        for a in self.pin_apps:
+            self.pin_add.addItem(QIcon.fromTheme(a["icon"]), a["name"], a["id"])
+        self.pin_add.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        row.addWidget(self.pin_add, 1)
+        for text, fn in (("Pin", self.pin_selected), ("Move up", lambda: self.pin_move(-1)),
+                         ("Move down", lambda: self.pin_move(1)), ("Unpin", self.unpin_selected)):
+            b = QPushButton(text)
+            if text == "Pin":
+                b.setObjectName("primary")
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        lay.addLayout(row)
+        self.refresh_pins()
+
+        self.section(lay, "Desktop widgets", "Hyprland and Sway", keys="widget clock weather music calendar system")
+        wid = self.widgets_conf()
+        on = [x for x in wid.get("WIDGETS", "clock,system,music").split(",") if x]
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(24)
+        self.widget_boxes = {}
+        for i, (key, title, desc) in enumerate(WIDGETS):
+            box = QCheckBox(title)
+            box.setChecked(key in on)
+            box.toggled.connect(lambda v, key=key: self.run_prog("auxo-widgets", ["add" if v else "remove", key],
+                                                                   label=f"Widget {key} {'on' if v else 'off'}",
+                                                                   shown="auxo-widgets"))
+            sub = QLabel(desc)
+            sub.setObjectName("reach")
+            grid.addWidget(box, i, 0)
+            grid.addWidget(sub, i, 1)
+            self.widget_boxes[key] = box
+        grid.setColumnStretch(1, 1)
+        lay.addLayout(grid)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Corner:"))
+        place = QComboBox()
+        for key in ("top-right", "top-left", "bottom-right", "bottom-left"):
+            place.addItem(key.replace("-", " ").capitalize(), key)
+        place.setCurrentIndex(max(0, place.findData(wid.get("PLACE", "top-right"))))
+        place.activated.connect(lambda _i: self.run_prog("auxo-widgets", ["place", place.currentData()],
+                                                          label="Widgets moved", shown="auxo-widgets"))
+        row.addWidget(place)
+        row.addSpacing(16)
+        row.addWidget(QLabel("Weather city:"))
+        city = QLineEdit(wid.get("CITY", ""))
+        city.setPlaceholderText("Automatic (from your connection)")
+        city.editingFinished.connect(lambda: self.run_prog("auxo-widgets", ["city", city.text().strip()],
+                                                            label="Weather city set", shown="auxo-widgets"))
+        row.addWidget(city, 1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        return w
+
+    def widgets_conf(self):
+        c = {}
+        try:
+            for line in open(os.path.join(HOME, ".config/auxo/widgets.conf")):
+                k, sep, v = line.strip().partition("=")
+                if sep and not k.startswith("#"):
+                    c[k] = v
+        except OSError:
+            pass
+        return c
+
+    def refresh_pins(self):
+        import auxo_pins
+        by_id = {a["id"]: a for a in self.pin_apps}
+        cur = self.pin_list.currentRow()
+        self.pin_list.clear()
+        for i in auxo_pins.load(self.pin_apps):
+            a = by_id[i]
+            it = QListWidgetItem(QIcon.fromTheme(a["icon"]), a["name"])
+            it.setData(Qt.ItemDataRole.UserRole, i)
+            self.pin_list.addItem(it)
+        if self.pin_list.count():
+            self.pin_list.setCurrentRow(max(0, min(cur, self.pin_list.count() - 1)))
+
+    def _pins_changed(self, label):
+        import auxo_pins
+        auxo_pins.write_waybar(self.pin_apps)
+        auxo_pins.reload_waybar()
+        self.refresh_pins()
+        self.status.setText(f"✓ {label}")
+
+    def pin_selected(self):
+        import auxo_pins
+        app = self.pin_add.currentData()
+        if app:
+            auxo_pins.add(app, self.pin_apps)
+            self._pins_changed(f"Pinned {self.pin_add.currentText()}")
+
+    def unpin_selected(self):
+        import auxo_pins
+        it = self.pin_list.currentItem()
+        if it:
+            auxo_pins.remove(it.data(Qt.ItemDataRole.UserRole), self.pin_apps)
+            self._pins_changed(f"Unpinned {it.text()}")
+
+    def pin_move(self, delta):
+        import auxo_pins
+        it = self.pin_list.currentItem()
+        if it:
+            auxo_pins.move(it.data(Qt.ItemDataRole.UserRole), delta, self.pin_apps)
+            self.pin_list.setCurrentRow(self.pin_list.currentRow() + delta)
+            self._pins_changed(f"Moved {it.text()}")
+
+    # ── VPN ──
+    def page_vpn(self):
+        import auxo_vpn
+        w, lay = self.page()
+        self.heading(lay, "VPN", "Mullvad and Proton VPN in a few clicks, or any WireGuard / OpenVPN file. Your VPNs "
+                                 "also appear in the network menu on the bar.")
+        self.section(lay, "Your VPNs", keys="vpn wireguard openvpn connect disconnect")
+        self.vpn_list = QListWidget()
+        self.vpn_list.setMinimumHeight(150)
+        lay.addWidget(self.vpn_list)
+        row = QHBoxLayout()
+        for text, fn in (("Connect", lambda: self.vpn_do("on")), ("Disconnect", lambda: self.vpn_do("off")),
+                         ("Connect at startup", lambda: self.vpn_do("auto", "on")),
+                         ("Remove", lambda: self.vpn_do("remove"))):
+            b = QPushButton(text)
+            if text == "Connect":
+                b.setObjectName("primary")
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.refresh_vpns()
+
+        self.section(lay, "Add Mullvad", keys="mullvad account")
+        t = QLabel("Type your 16-digit account number: Auxo makes a key on this computer (the private key never "
+                   "leaves it), registers it with Mullvad and adds three servers. Or download a WireGuard file "
+                   "from Mullvad's website.")
+        t.setWordWrap(True)
+        t.setObjectName("sub")
+        lay.addWidget(t)
+        row = QHBoxLayout()
+        acct = QLineEdit()
+        acct.setPlaceholderText("Account number")
+        acct.setEchoMode(QLineEdit.EchoMode.Password)
+        country = QComboBox()
+        for code, name in (("", "Any country"), ("se", "Sweden"), ("ch", "Switzerland"), ("nl", "Netherlands"),
+                           ("de", "Germany"), ("gb", "United Kingdom"), ("us", "United States"), ("ca", "Canada"),
+                           ("jp", "Japan"), ("au", "Australia")):
+            country.addItem(name, code)
+        add = QPushButton("Add Mullvad")
+        add.setObjectName("primary")
+        add.clicked.connect(lambda: self.run(["vpn", "mullvad", acct.text().replace(" ", "")] +
+                                             (["--country", country.currentData()] if country.currentData() else []),
+                                             label="Mullvad added", done=lambda _c: (acct.clear(), self.refresh_vpns())))
+        web = QPushButton("Use a file from the website")
+        web.clicked.connect(lambda: self.run(["vpn", "mullvad", "--wait", "900"], label="Mullvad added",
+                                             done=lambda _c: self.refresh_vpns()))
+        row.addWidget(acct, 1)
+        row.addWidget(country)
+        row.addWidget(add)
+        row.addWidget(web)
+        lay.addLayout(row)
+
+        self.section(lay, "Add Proton VPN", keys="proton protonvpn free")
+        t = QLabel(auxo_vpn.PROVIDERS["proton"]["how"] + " Auxo opens the page and adds the file the moment it's "
+                   "downloaded. The free plan works.")
+        t.setWordWrap(True)
+        t.setObjectName("sub")
+        lay.addWidget(t)
+        b = QPushButton("Open Proton VPN downloads")
+        b.setObjectName("primary")
+        b.clicked.connect(lambda: self.run(["vpn", "proton", "--wait", "900"], label="Proton VPN added",
+                                           done=lambda _c: self.refresh_vpns()))
+        row = QHBoxLayout()
+        row.addWidget(b)
+        imp = QPushButton("Import a .conf or .ovpn file…")
+        imp.clicked.connect(self.vpn_import)
+        row.addWidget(imp)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addStretch(1)
+        return w
+
+    def refresh_vpns(self):
+        import auxo_vpn
+        if not hasattr(self, "vpn_list"):
+            return
+        self.vpn_list.clear()
+        conns = auxo_vpn.VPN().connections()
+        for c in conns:
+            it = QListWidgetItem(("●  " if c["active"] else "○  ") + c["name"] + f"   ·  {c['type']}"
+                                 + ("  ·  connected" if c["active"] else ""))
+            it.setData(Qt.ItemDataRole.UserRole, c["name"])
+            self.vpn_list.addItem(it)
+        if not conns:
+            self.vpn_list.addItem("No VPNs yet: add Mullvad or Proton VPN below")
+        self.vpn_list.setCurrentRow(0)
+
+    def vpn_do(self, action, *extra):
+        it = self.vpn_list.currentItem()
+        name = it.data(Qt.ItemDataRole.UserRole) if it else None
+        if action != "off" and not name:
+            return
+        self.run(["vpn", action] + ([name] if name else []) + list(extra),
+                 label=f"VPN {action} {name or ''}".strip(), done=lambda _c: self.refresh_vpns())
+
+    def vpn_import(self):
+        f, _ = QFileDialog.getOpenFileName(self, "VPN config", os.path.join(HOME, "Downloads"),
+                                           "VPN configs (*.conf *.ovpn)")
+        if f:
+            self.run(["vpn", "import", f], label="VPN added", done=lambda _c: self.refresh_vpns())
+
+    def page_ai(self):
+        w, lay = self.page()
+        self.heading(lay, "Ask Auxo", "Auxo AI runs on your own PC: free, private, and it works offline once it's set up. "
+                                      "It knows Auxo and your settings, and can run the fixes it suggests (you confirm first).")
+        self.section(lay, "Auxo AI", keys="ai assistant help chat question local llm ollama")
+        self.ai_setup = self.card()
+        v = QVBoxLayout(self.ai_setup)
+        v.setContentsMargins(18, 16, 18, 16)
+        v.addWidget(QLabel("<b>Turn on Auxo AI</b> — one download (Ollama and a model), then it's yours."))
+        self.ai_model = QComboBox()
+        for key, (model, desc) in (("small", ("llama3.2:1b", "Small — about 1.3 GB, any PC with 8 GB of RAM")),
+                                   ("standard", ("llama3.2:3b", "Standard — about 2 GB, 8 GB of RAM or more")),
+                                   ("large", ("qwen3:8b", "Large — about 5 GB, 16 GB of RAM or a recent GPU"))):
+            self.ai_model.addItem(desc, key)
+        self.ai_model.setCurrentIndex(1)
+        r = QHBoxLayout()
+        r.addWidget(self.ai_model, 1)
+        on = QPushButton("Turn on")
+        on.setObjectName("primary")
+        on.clicked.connect(lambda: (self.logbtn.setChecked(True),
+                                    self.run(["ai", "on", "--model", self.ai_model.currentData()], root=True,
+                                             label="Auxo AI is ready", done=lambda c: self._ai_state())))
+        r.addWidget(on)
+        v.addLayout(r)
+        lay.addWidget(self.ai_setup)
+        self.chat_view = QTextBrowser()
+        self.chat_view.setObjectName("chat")
+        self.chat_view.setOpenLinks(False)
+        self.chat_view.anchorClicked.connect(lambda url: self.run_suggested(url.toString()))
+        self.chat_view.setMinimumHeight(340)
+        lay.addWidget(self.chat_view, 1)
+        r = QHBoxLayout()
+        self.ask = QLineEdit(placeholderText="Ask anything — “why is my wifi slow?”, “make my desktop look minimal”…")
+        self.ask.setObjectName("ask")
+        self.ask.returnPressed.connect(self.send_question)
+        send = QPushButton("Ask")
+        send.setObjectName("primary")
+        send.clicked.connect(self.send_question)
+        clear = QPushButton("New chat")
+        clear.clicked.connect(lambda: (self.chat.clear(), self.render_chat()))
+        r.addWidget(self.ask, 1)
+        r.addWidget(send)
+        r.addWidget(clear)
+        lay.addLayout(r)
+        self._ai_state()
+        return w
+
+    def _ai_state(self):
+        on = conf().get("AI") == "on"
+        self.ai_setup.setVisible(not on)
+        self.ask.setEnabled(on)
+        if not self.chat:
+            self.render_chat()
+
+    def render_chat(self, streaming=""):
+        a = accent_hex()[0]
+        parts = []
+        if not self.chat and not streaming:
+            tips = ["How do I install Steam?", "My laptop battery drains fast", "Make my desktop look minimal",
+                    "What does auxo-tweak doctor do?"]
+            parts.append("<p style='color:#8b8ba0'>Try: " + " · ".join(html.escape(t) for t in tips) + "</p>")
+        msgs = self.chat + ([{"role": "assistant", "content": streaming}] if streaming else [])
+        for m in msgs:
+            text = html.escape(m["content"])
+            if m["role"] == "user":
+                parts.append(f"<p><b style='color:{a}'>You</b><br>{text}</p>")
+            else:
+                text = re.sub(r"```[a-z]*\n?(.*?)```", lambda x: f"<pre>{x.group(1)}</pre>", text, flags=re.S)
+                text = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", text).replace("\n", "<br>")
+                links = ""
+                if m is not msgs[-1] or not streaming:
+                    for cmd in self.suggested(m["content"]):
+                        links += f"<br><a href='{html.escape(cmd, quote=True)}' style='color:{a}'>▶ Run: {html.escape(cmd)}</a>"
+                parts.append(f"<p><b>Auxo AI</b><br>{text}{links}</p>")
+        self.chat_view.setHtml("".join(parts))
+        self.chat_view.verticalScrollBar().setValue(self.chat_view.verticalScrollBar().maximum())
+
+    @staticmethod
+    def suggested(text):
+        found = []
+        for m in re.finditer(r"(?m)^\s*(?:\$\s*)?(?:sudo\s+)?(auxo-tweak\s+[a-z][^\n`#]*)", text):
+            cmd = m.group(1).strip()
+            if cmd not in found:
+                found.append(cmd)
+        return found[:4]
+
+    def run_suggested(self, cmd):
+        try:
+            argv = shlex.split(cmd)[1:]
+        except ValueError:
+            return
+        if not argv:
+            return
+        root = argv[0] not in USER_CMDS
+        if QMessageBox.question(self, "Run this?", f"Auxo AI suggested:\n\n  {cmd}\n\n"
+                                f"{'This changes the system and asks for your password.' if root else 'This changes only your own settings.'}"
+                                "\nRun it?") != QMessageBox.StandardButton.Yes:
+            return
+        self.logbtn.setChecked(True)
+        self.run(argv, root=root, label=cmd, done=lambda c: self.reload_look() if argv[0] in USER_CMDS else None)
+
+    def send_question(self):
+        q = self.ask.text().strip()
+        if not q or (self.ai_proc and self.ai_proc.state() != QProcess.ProcessState.NotRunning):
+            return
+        self.ask.clear()
+        self.chat.append({"role": "user", "content": q})
+        self._answer = ""
+        self.render_chat("…")
+        p = self.ai_proc = QProcess(self)
+        p.readyReadStandardOutput.connect(self._ai_read)
+        p.finished.connect(self._ai_done)
+        p.start(AI, ["--plain", "--json"])
+        p.write(json.dumps(self.chat).encode())
+        p.closeWriteChannel()
+        self.status.setText("⏳ Auxo AI is thinking…")
+
+    def _ai_read(self):
+        self._answer += bytes(self.ai_proc.readAllStandardOutput()).decode(errors="replace")
+        self.render_chat(self._answer or "…")
+
+    def _ai_done(self, code, _st):
+        err = bytes(self.ai_proc.readAllStandardError()).decode(errors="replace").strip()
+        self.chat.append({"role": "assistant", "content": self._answer.strip() or err or "(no answer)"})
+        self.status.setText("✓ Auxo AI answered" if code == 0 else "Auxo AI couldn't answer — see the chat")
+        self.render_chat()
+
+    def toggle(self, box, cmd, title, value):
+        def undo(code):
+            if code != 0:           # cancelled or failed: put the switch back the way it was
+                box.blockSignals(True)
+                box.setChecked(not value)
+                box.blockSignals(False)
+        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+            undo(1)
+            return
+        self.run([*cmd, "on" if value else "off"], root=True, label=f"{title} {'on' if value else 'off'}", done=undo)
+
+    def install_apps(self):
+        picked = [b.property("bundle") for b in self.app_boxes if b.isChecked()]
+        if not picked:
+            self.status.setText("Tick the app bundles you want first")
+            return
+        self.run(["apps", *picked], root=True, label="Apps: " + ", ".join(picked),
+                 done=lambda c: [b.setChecked(False) for b in self.app_boxes] if c == 0 else None)
+
+    def run_update(self):
+        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+            return
+        self.proc = QProcess(self)
+        self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.proc.readyReadStandardOutput.connect(self._read)
+        self.proc.finished.connect(lambda code, _s: self._finished(code, "Update", None))
+        self.status.setText("⏳ Updating everything (asks for your password)")
+        self.logbtn.setChecked(True)
+        self.proc.start(PKEXEC, ["auxo-update", "-y"])
+
+
+WIDGETS = [("clock", "Clock", "the time and date, big"), ("weather", "Weather", "from wttr.in"),
+           ("music", "Now playing", "what's playing, with play / pause / skip"),
+           ("system", "System", "CPU, memory and disk"), ("calendar", "Calendar", "this month")]
+
+PAGES = [("Look", "preferences-desktop-theme", "page_look"),
+         ("Windows & bar", "preferences-system-windows", "page_windows"),
+         ("Desktop", "preferences-desktop", "page_desktop"),
+         ("Displays", "video-display", "page_displays"),
+         ("Taskbar & widgets", "auxo-widgets", "page_taskbar"),
+         ("VPN", "auxo-vpn", "page_vpn"),
+         ("System", "preferences-system", "page_system"),
+         ("Health", "help-faq", "page_health"),
+         ("Ask Auxo", "dialog-information", "page_ai")]
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName("Auxo Settings")
+    app.setDesktopFileName("auxo-settings")
+    win = Settings()
+    page = {"look": 0, "windows": 1, "desktop": 2, "displays": 3, "taskbar": 4, "widgets": 4, "pins": 4, "vpn": 5,
+            "system": 6, "health": 7, "ai": 8}.get(
+        (sys.argv[1:2] or [""])[0].lstrip("-"), 0)
+    win.nav.setCurrentRow(page)
+    win.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

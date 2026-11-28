@@ -1,0 +1,5 @@
+[general]
+import = ["~/.config/auxo/colors-alacritty.toml", "~/.config/auxo/look-alacritty.toml"]
+
+[window]
+padding = { x = 12, y = 12 }

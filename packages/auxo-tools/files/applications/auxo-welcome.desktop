@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Auxo
+Comment=Install, update and customise Auxo Linux
+Exec=auxo-welcome
+Icon=auxo-welcome
+Categories=System;Settings;
+StartupWMClass=auxo-welcome

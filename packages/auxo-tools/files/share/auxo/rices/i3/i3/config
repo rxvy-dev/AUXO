@@ -1,0 +1,115 @@
+# ── Auxo i3 rice ─────────────────────────────────────────────────
+include ~/.config/auxo/colors-i3
+
+set $mod Mod4
+set $term alacritty
+font pango:Inter 10
+default_border pixel 2
+gaps inner 6
+gaps outer 8
+
+client.focused          $accent $accent $bg     $accent2  $accent
+client.unfocused        $bg     $bg     $muted  $bg       #2a2a38
+client.focused_inactive $bg     $bg     $muted  $bg       #2a2a38
+
+exec_always --no-startup-id feh --bg-fill ~/.config/auxo/wallpaper.png
+exec_always --no-startup-id ~/.config/polybar/launch.sh
+# sound (i3 doesn't run XDG autostart)
+exec --no-startup-id pipewire
+# clipboard history (Super+Shift+V)
+exec --no-startup-id clipmenud
+# day & night wallpaper when picked in Auxo Settings → Look (video needs Wayland)
+exec --no-startup-id auxo-wallpaper
+exec --no-startup-id picom -b
+exec --no-startup-id dunst
+exec --no-startup-id nm-applet
+exec --no-startup-id blueman-applet
+exec --no-startup-id auxo-polkit-agent
+exec --no-startup-id xss-lock --transfer-sleep-lock -- i3lock -n -c 0b0b10
+exec --no-startup-id auxo-tweak session-apply --once
+exec --no-startup-id auxo-autostart
+
+bindsym $mod+Return exec $term
+bindsym $mod+d exec --no-startup-id rofi -show drun
+bindsym $mod+e exec thunar
+bindsym $mod+i exec auxo-settings
+bindsym $mod+slash exec --no-startup-id auxo-keys
+bindsym $mod+q kill
+bindsym $mod+f fullscreen toggle
+bindsym $mod+v floating toggle
+bindsym $mod+l exec i3lock -c 0b0b10
+bindsym $mod+t exec $term -e auxo-tweak
+bindsym $mod+Shift+r restart
+bindsym $mod+Shift+c reload
+bindsym $mod+Shift+e exec i3-nagbar -t warning -m 'Leave i3?' -B 'Yes' 'i3-msg exit'
+bindsym Print exec --no-startup-id maim -s | xclip -selection clipboard -t image/png
+floating_modifier $mod
+
+# same keys as every Auxo rice (Hyprland in all 3 styles, Sway, i3)
+bindsym $mod+space exec --no-startup-id rofi -show drun
+bindsym $mod+a exec --no-startup-id auxo-launcher --style mac
+bindsym $mod+c exec --no-startup-id auxo-control --style mac
+bindsym $mod+comma exec --no-startup-id auxo-settings
+bindsym $mod+g exec --no-startup-id auxo-gamemode
+bindsym Ctrl+Shift+Escape exec --no-startup-id auxo-monitor
+bindsym $mod+Shift+v exec --no-startup-id clipmenu
+bindsym Mod1+F4 kill
+bindsym $mod+j layout toggle split
+bindsym $mod+Tab exec --no-startup-id auxo-overview
+bindsym Mod1+Tab focus next
+bindsym $mod+m move scratchpad
+bindsym $mod+s scratchpad show
+bindsym $mod+Shift+s move scratchpad
+bindsym $mod+period exec --no-startup-id rofimoji --action copy --skin-tone neutral
+bindsym $mod+Print exec --no-startup-id maim | xclip -selection clipboard -t image/png
+for_window [class="(?i)^auxo-(launcher|control|sound)"] floating enable, border none
+for_window [class="(?i)^auxo-overview"] fullscreen enable
+
+bindsym $mod+Left focus left
+bindsym $mod+Right focus right
+bindsym $mod+Up focus up
+bindsym $mod+Down focus down
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Right move right
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Down move down
+bindsym $mod+b split h
+bindsym $mod+n split v
+bindsym $mod+w layout tabbed
+
+bindsym $mod+1 workspace number 1
+bindsym $mod+2 workspace number 2
+bindsym $mod+3 workspace number 3
+bindsym $mod+4 workspace number 4
+bindsym $mod+5 workspace number 5
+bindsym $mod+6 workspace number 6
+bindsym $mod+7 workspace number 7
+bindsym $mod+8 workspace number 8
+bindsym $mod+9 workspace number 9
+bindsym $mod+Shift+1 move container to workspace number 1
+bindsym $mod+Shift+2 move container to workspace number 2
+bindsym $mod+Shift+3 move container to workspace number 3
+bindsym $mod+Shift+4 move container to workspace number 4
+bindsym $mod+Shift+5 move container to workspace number 5
+bindsym $mod+Shift+6 move container to workspace number 6
+bindsym $mod+Shift+7 move container to workspace number 7
+bindsym $mod+Shift+8 move container to workspace number 8
+bindsym $mod+Shift+9 move container to workspace number 9
+
+bindsym XF86AudioPlay exec --no-startup-id playerctl play-pause
+bindsym XF86AudioNext exec --no-startup-id playerctl next
+bindsym XF86AudioPrev exec --no-startup-id playerctl previous
+bindsym --whole-window $mod+button4 workspace prev
+bindsym --whole-window $mod+button5 workspace next
+bindsym XF86AudioRaiseVolume exec --no-startup-id wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+
+bindsym XF86AudioLowerVolume exec --no-startup-id wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+bindsym XF86AudioMute exec --no-startup-id wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+bindsym XF86MonBrightnessUp exec --no-startup-id brightnessctl s 5%+
+bindsym XF86MonBrightnessDown exec --no-startup-id brightnessctl s 5%-
+
+for_window [class="Pavucontrol|Blueman-manager|auxo-welcome"] floating enable
+
+# ── your look settings (Auxo Settings / auxo-tweak look) — loaded last so they win ──
+# Auxo Settings → Displays
+include ~/.config/auxo/monitors-i3
+include ~/.config/auxo/look-i3
