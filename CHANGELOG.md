@@ -32,6 +32,12 @@ come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by d
   OpenVPN `.ovpn` file from a USB stick. Optionally it connects at every startup.
 - **Blender** is an install option, next to Steam, Discord, Flatpak and the rest, plus a list of
   apps (GIMP, Krita, OBS, LibreOffice, Godot…) and any other package by search.
+- **A boot splash (Plymouth).** Your accent's pixel scene fades in, the Auxo peak draws itself line
+  by line with a glow, then AUXO, GNU/LINUX and the scene's name (B L O O D M O O N, F R O S T…)
+  appear over a thin progress line, with twinkling stars. It's remade whenever you change the
+  accent. Plymouth runs from runit's first stage, never from the initramfs, and a watchdog closes it
+  after 25 seconds whatever happens, so it can't hang a boot like splashes on Void used to.
+  `sudo auxo-tweak bootanim text` keeps the console animation instead; `off` turns both off.
 - **Auxo Browser**: Firefox with uBlock Origin, no telemetry, strict tracking protection and
   HTTPS-only, wearing your accent. Its tabs, address bar and menus are recoloured from your palette
   every time it starts and whenever the accent changes. Your own `userChrome-user.css` is kept.

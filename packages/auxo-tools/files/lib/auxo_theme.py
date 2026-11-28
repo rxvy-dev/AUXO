@@ -5,7 +5,7 @@ import re
 import shutil
 
 from auxo_accents import ACCENTS, DEFAULT, hex_to_rgb
-from auxo_core import (R, DRY, log, run, have, read_conf, write_conf, write_file, set_kv,
+from auxo_core import (R, ROOT, DRY, log, warn, run, have, read_conf, write_conf, write_file, set_kv,
                        home_of, chown)
 from auxo_desktops import GNOME_ACCENT
 import auxo_look
@@ -376,6 +376,25 @@ def motd(accent):
             f"{c2}   /_/  \\_\\    {rs}  auxo-fetch   system summary\n\n")
 
 
+def splash_installed():
+    return any(os.path.exists(R(p)) for p in ("/usr/bin/plymouthd", "/usr/sbin/plymouthd"))
+
+
+def apply_splash(accent, force=False):
+    """The Plymouth boot splash in this accent (only when Plymouth is installed)."""
+    if not (force or splash_installed()):
+        return False
+    import auxo_plymouth
+    root = "" if ROOT == "/" else ROOT.rstrip("/")
+    try:
+        auxo_plymouth.write_theme(accent, root=root)
+        auxo_plymouth.write_conf(root=root)
+    except OSError as e:
+        warn(f"boot splash not updated: {e}")
+        return False
+    return True
+
+
 def apply_system(accent, mkconfig=True):
     if accent not in ACCENTS:
         raise ValueError(f"unknown accent '{accent}'. choose: {', '.join(ACCENTS)}")
@@ -384,6 +403,7 @@ def apply_system(accent, mkconfig=True):
     apply_sddm(accent)
     apply_login(accent)
     write_file("/etc/motd", motd(accent))
+    apply_splash(accent)
     import auxo_kde
     auxo_kde.apply_system(accent)
     log(f"system accent → {accent} ({ACCENTS[accent][0]})")

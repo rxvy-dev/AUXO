@@ -21,7 +21,7 @@ Run with no arguments for the interactive menu, or use a sub-command:
   auxo-tweak firewall on|off|status   ufw: block incoming, allow outgoing
   auxo-tweak dns cloudflare|quad9|google|auto             DNS servers for every connection
   auxo-tweak grub-theme [NAME]        boot menu look: auxo | windows | mac | neon | zen | candy | minimal
-  auxo-tweak bootanim on|off|preview  the Auxo boot animation
+  auxo-tweak bootanim on|text|off|preview  the Auxo boot splash (Plymouth) or console animation
   auxo-tweak vpn [mullvad [ACCOUNT]|proton|import FILE|on|off]   Mullvad, Proton VPN or any WireGuard/OpenVPN file
   auxo-tweak snapshots on|off|status  btrfs time-travel: snapper + bootable snapshots in GRUB
   auxo-tweak gaming on|off|status     Steam, GameMode, MangoHud, gamescope + low-latency tweaks
@@ -1049,16 +1049,34 @@ def cmd_grub_theme(args):
 
 
 def cmd_bootanim(args):
-    """auxo-tweak bootanim on|off|status|preview"""
+    """auxo-tweak bootanim on|text|off|status|preview
+    on: the Plymouth splash (your accent's scene, the peak drawing itself); text: the console
+    animation only; off: neither."""
     cur = read_conf().get("BOOTANIM", "on")
     if args.state in (None, "status"):
-        print(f"boot animation: {cur}  (sudo auxo-tweak bootanim on|off · auxo-tweak bootanim preview)")
+        splash = auxo_theme.splash_installed()
+        what = {"on": "the Plymouth splash" if splash else "the console animation (Plymouth isn't installed)",
+                "text": "the console animation", "off": "off"}.get(cur, cur)
+        print(f"boot animation: {what}  (sudo auxo-tweak bootanim on|text|off · sudo auxo-tweak bootanim preview)")
         return
     if args.state == "preview":
-        run(["/usr/libexec/auxo/auxo-bootanim", "--tty", "/dev/tty"], check=False)
+        if cur != "text" and auxo_theme.splash_installed() and os.geteuid() == 0 and not os.environ.get("WAYLAND_DISPLAY"):
+            # on a console: the real splash for eight seconds
+            run(["sh", "-c", "plymouthd --mode=boot --kernel-command-line='splash' && plymouth show-splash "
+                             "&& sleep 8; plymouth quit"], check=False)
+        else:
+            run(["/usr/libexec/auxo/auxo-bootanim", "--tty", "/dev/tty"], check=False)
         return
     require_root()
     write_conf({"BOOTANIM": args.state})
+    if args.state == "on":
+        if not auxo_theme.splash_installed() and (online() or DRY):
+            xbps_install("plymouth")
+        if auxo_theme.apply_splash(read_conf().get("ACCENT", "blood"), force=DRY):
+            log("boot animation on: the Auxo splash (Plymouth) in your accent")
+        else:
+            log("boot animation on: the console animation (install plymouth for the splash)")
+        return
     log(f"boot animation {args.state}")
 
 
@@ -1690,8 +1708,8 @@ def main():
     s = sub.add_parser("firewall"); s.add_argument("state", choices=["on", "off", "status"]); s.set_defaults(fn=cmd_firewall)
     s = sub.add_parser("grub-theme", help="the boot menu's look: " + ", ".join(auxo_theme.GRUB_STYLES))
     s.add_argument("name", nargs="?", choices=list(auxo_theme.GRUB_STYLES)); s.set_defaults(fn=cmd_grub_theme)
-    s = sub.add_parser("bootanim", help="the Auxo boot animation: on, off, status or preview")
-    s.add_argument("state", nargs="?", choices=["on", "off", "status", "preview"]); s.set_defaults(fn=cmd_bootanim)
+    s = sub.add_parser("bootanim", help="the Auxo boot animation: on (the splash), text, off, status or preview")
+    s.add_argument("state", nargs="?", choices=["on", "text", "off", "status", "preview"]); s.set_defaults(fn=cmd_bootanim)
     s = sub.add_parser("vpn", help="Mullvad, Proton VPN or any WireGuard/OpenVPN file, on and off")
     s.add_argument("action", nargs="?", default="status"); s.add_argument("rest", nargs="*")
     s.add_argument("--country", help="Mullvad: servers in this country (code or name)")

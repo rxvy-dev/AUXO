@@ -180,7 +180,9 @@ check("in the accent colour (console colours)", "\033[1;96m" in "".join(t for _,
 check("only console-safe characters", all(ord(ch) < 0x2600 for _, t in fr for ch in t))
 core = open(f"{PKG}/etc/runit/core-services/99-auxo-bootanim.sh").read()
 check("started in the background from runit stage 1 (never blocks boot)", "&" in core and "exit" not in core)
-check("no Plymouth anywhere (it hangs runit boots)", "plymouth" not in open(f"{HERE}/mklive/packages.txt").read().split())
+check("Plymouth never in the initramfs or on the ISO (runit can't close it there)",
+      "plymouth" not in open(f"{HERE}/mklive/packages.txt").read().split()
+      and 'omit_dracutmodules+=" plymouth "' in open(f"{PKG}/dracut/90-auxo-no-plymouth.conf").read())
 import auxo_theme as T  # noqa: E402
 check("GRUB themes: Bloodmoon first, the AUXO 4 looks kept",
       list(T.GRUB_STYLES) == ["auxo", "accent", "windows", "mac", "neon", "zen", "candy", "minimal"])
@@ -418,6 +420,33 @@ rs = tw[tw.index("def refresh_session"):tw.index("DISPLAY_MANAGERS")]
 check("a style/mood change only restarts a Waybar that was running", "pgrep -x waybar >/dev/null || exit 0" in rs)
 th = open(f"{PKG}/lib/auxo_theme.py").read()
 check("look changes don't start Waybar either", 'run(["pgrep", "-x", "waybar"], check=False) != 0' in th)
+
+print("▲ the Plymouth boot splash")
+import auxo_plymouth as PLY  # noqa: E402
+import struct as _st  # noqa: E402
+sroot = tempfile.mkdtemp()
+for acc in ("blood", "ice"):
+    d = PLY.write_theme(acc, root=sroot, share=f"{PKG}/share/auxo/plymouth", wallpapers=f"{PKG}/share/wallpapers")
+    files = set(os.listdir(d))
+    n = len(PLY.logo_bits())
+    check(f"{acc}: the theme, the peak in {n} frames, lettering, the scene behind",
+          {"auxo.plymouth", "auxo.script", "bg.png", "title.png", "gnu.png", "scene.png", "bar.png", "glow.png"} <= files
+          and all(f"logo-{i}.png" in files for i in range(n)) and f"LOGO_FRAMES = {n};" in open(f"{d}/auxo.script").read())
+    head = open(f"{d}/bar.png", "rb").read()
+    check(f"{acc}: valid PNGs in the accent", head[:8] == b"\x89PNG\r\n\x1a\n" and _st.unpack(">II", head[16:24]) == (4, 4))
+    bgsrc = f"{PKG}/share/wallpapers/{scene_file(acc)}"
+    check(f"{acc}: its own pixel scene", os.path.getsize(f"{d}/bg.png") == os.path.getsize(bgsrc))
+w_, h_, a_ = PLY.read_mask(f"{PKG}/share/auxo/plymouth/title.mask")
+check("lettering masks for AUXO and all 13 scenes", w_ > 100 and len(a_) == w_ * h_
+      and all(os.path.exists(f"{PKG}/share/auxo/plymouth/scene-{t.lower()}.mask") for _m, t, _d in SCENES.values()))
+scr = open(f"{PKG}/share/auxo/plymouth/auxo.script").read()
+check("script: refresh, progress and password hooks", all(x in scr for x in ("SetRefreshFunction", "SetBootProgressFunction",
+      "SetDisplayPasswordFunction")))
+check("conf: Theme=auxo", "Theme=auxo" in open(PLY.write_conf(root=sroot)).read())
+check("the accent switch remakes the splash", "apply_splash(accent)" in open(f"{PKG}/lib/auxo_theme.py").read())
+check("installed desktops get Plymouth; the installer turns the splash on",
+      '"plymouth"' in open(f"{PKG}/lib/auxo_desktops.py").read()
+      and '"bootanim", "on"' in open(f"{HERE}/installer/auxo_install/plan.py").read())
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

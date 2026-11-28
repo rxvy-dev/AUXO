@@ -247,7 +247,9 @@ check "ISO ships no plymouth"                "! grep -qx plymouth $HERE/mklive/p
 check "D-Bus starts elogind through runit"   "grep -q '^Exec=/usr/libexec/auxo/elogind-activate' $PKG/share/dbus-1/system-services/org.freedesktop.login1.service && sh -n $PKG/libexec/elogind-activate && grep -q 'sv -w 15 start elogind' $PKG/libexec/elogind-activate"
 check "login1 override is packaged first"    "grep -q 'usr/local/share/dbus-1/system-services' $HERE/packages/build-xbps.sh && grep -q 'libexec/elogind-activate' $HERE/packages/build-xbps.sh"
 check "initramfs never gets plymouth"        "grep -q '^omit_dracutmodules+=\" plymouth \"' $PKG/dracut/90-auxo-no-plymouth.conf && grep -q 'dracut.conf.d/\"' $HERE/packages/build-xbps.sh"
-check "no splash command or theme left"      "! \"$T\" splash on >/dev/null 2>&1 && [ ! -e $PKG/share/auxo/plymouth ] && ! grep -rqi plymouth $PKG/bin $PKG/lib --exclude-dir=__pycache__"
+check "the splash runs from runit, with a watchdog" "grep -q 'plymouthd --mode=boot' $PKG/etc/runit/core-services/03-auxo-splash.sh && grep -q 'sleep 25; plymouth quit' $PKG/etc/runit/core-services/03-auxo-splash.sh && grep -q 'plymouth quit' $PKG/etc/runit/core-services/99-auxo-splash-quit.sh && grep -q 'core-services/\*.sh' $HERE/packages/build-xbps.sh"
+out=$(AUXO_DRY_RUN=1 "$T" bootanim on 2>&1)
+check "bootanim on: the Plymouth splash" "echo \"\$out\" | grep -q 'splash'"
 
 echo "▲ gaming"
 out=$(AUXO_TEST_GPU="1002:744c AMD RX 7900" "$T" gaming on --user alex 2>&1)

@@ -50,7 +50,7 @@ install -Dm644 "$src/sysctl/60-auxo-performance.conf" "$d/usr/lib/sysctl.d/60-au
 install -Dm644 "$src/udev/60-auxo-ioschedulers.rules" "$d/usr/lib/udev/rules.d/60-auxo-ioschedulers.rules"
 # the boot animation starts at the end of runit stage 1
 install -d "$d/etc/runit/core-services"
-install -m644 "$src/etc/runit/core-services/99-auxo-bootanim.sh" "$d/etc/runit/core-services/"
+install -m644 "$src"/etc/runit/core-services/*.sh "$d/etc/runit/core-services/"
 install -m644 "$src/share/dbus-1/system-services/org.freedesktop.login1.service" \
   "$d/usr/local/share/dbus-1/system-services/"
 find "$d/usr/share/auxo" -name '*.sh' -exec chmod 755 {} +

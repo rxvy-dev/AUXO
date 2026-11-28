@@ -11,7 +11,8 @@ GUI_BASE = ["dbus", "elogind", "polkit", "NetworkManager", "pipewire", "wireplum
             "noto-fonts-ttf", "noto-fonts-emoji", "font-inter", "font-firacode", "papirus-icon-theme",
             # Auxo Settings and the welcome app (python3-pyqt6 alone has no GUI modules on Void)
             "python3-pyqt6", "python3-pyqt6-gui", "python3-pyqt6-widgets",
-            "firefox"]   # Auxo Browser is Firefox with Auxo's profile (auxo-browser)
+            "firefox",   # Auxo Browser is Firefox with Auxo's profile (auxo-browser)
+            "plymouth"]  # the boot splash (started from runit stage 1, never from the initramfs)
 GUI_SERVICES = ["dbus", "elogind", "NetworkManager"]
 
 COMMON_WM = [

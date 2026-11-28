@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Auxo
+Description=AUXO 5.0 Bloodmoon: your accent's pixel scene, the Auxo peak building itself, a thin progress line
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/auxo
+ScriptFile=/usr/share/plymouth/themes/auxo/auxo.script

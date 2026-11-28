@@ -386,6 +386,8 @@ def build_plan(cfg, env):
         acts.append(tweak(T, "rice", STYLES[cfg.style][2], *u))
     if desktop == "hyprland":
         acts.append(tweak(T, "grub-theme", cfg.style))       # the boot menu matches the style
+    if desktop != "none":
+        acts.append(tweak(T, "bootanim", "on"))             # the Plymouth splash in your accent
     if "drivers" in extras:
         acts.append(tweak(T, "drivers", "--prune", "--no-initramfs"))
     if "nvidia" in extras:

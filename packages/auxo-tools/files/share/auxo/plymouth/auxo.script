@@ -1,0 +1,161 @@
+# Auxo boot splash (Plymouth script plugin). AUXO 5.0 Bloodmoon.
+# The images next to this file are made for your accent by auxo-tweak (lib/auxo_plymouth.py):
+# your accent's pixel scene behind, the Auxo peak building itself line by line, AUXO in pixel
+# type, the scene's name, a thin progress line, and twinkling stars.
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+Window.SetBackgroundTopColor(0.02, 0.016, 0.024);
+Window.SetBackgroundBottomColor(0.03, 0.02, 0.03);
+
+# ── the scene, dimmed, filling the screen ──
+bg_raw = Image("bg.png");
+f = W / bg_raw.GetWidth();
+if (H / bg_raw.GetHeight() > f) f = H / bg_raw.GetHeight();
+bg = Sprite(bg_raw.Scale(bg_raw.GetWidth() * f, bg_raw.GetHeight() * f));
+bg.SetX((W - bg_raw.GetWidth() * f) / 2);
+bg.SetY((H - bg_raw.GetHeight() * f) / 2);
+bg.SetZ(-100);
+bg.SetOpacity(0);
+shade = Sprite(Image("shade.png").Scale(W, H));
+shade.SetZ(-90);
+shade.SetOpacity(0.55);
+
+# sizes follow the screen (a 1080p screen gets the 1x pixels times 1)
+u = H / 1080;
+if (u < 0.6) u = 0.6;
+
+# ── stars ──
+star_img = Image("star.png");
+for (i = 0; i < 40; i++) {
+    star[i] = Sprite(star_img.Scale(3 * u, 3 * u));
+    star[i].SetX(Math.Random() * W);
+    star[i].SetY(Math.Random() * H * 0.55);
+    star[i].SetZ(-80);
+    star[i].SetOpacity(0);
+    star_phase[i] = Math.Random() * 6.28;
+    star_speed[i] = 1 + Math.Random() * 3;
+}
+
+# ── the Auxo peak, built row by row ──
+LOGO_FRAMES = 19;
+for (i = 0; i < LOGO_FRAMES; i++) {
+    raw = Image("logo-" + i + ".png");
+    logo_img[i] = raw.Scale(raw.GetWidth() * u, raw.GetHeight() * u);
+}
+logo = Sprite(logo_img[0]);
+logo_w = logo_img[0].GetWidth();
+logo_h = logo_img[0].GetHeight();
+logo_x = (W - logo_w) / 2;
+logo_y = H * 0.40 - logo_h / 2;
+logo.SetX(logo_x);
+logo.SetY(logo_y);
+logo.SetZ(10);
+logo.SetOpacity(0);
+
+glow_raw = Image("glow.png");
+glow = Sprite(glow_raw.Scale(glow_raw.GetWidth() * u * 1.4, glow_raw.GetHeight() * u * 1.4));
+glow.SetX((W - glow_raw.GetWidth() * u * 1.4) / 2);
+glow.SetY(logo_y + logo_h / 2 - glow_raw.GetHeight() * u * 0.7);
+glow.SetZ(5);
+glow.SetOpacity(0);
+
+# ── lettering ──
+fun text_sprite(file, y) {
+    raw = Image(file);
+    img = raw.Scale(raw.GetWidth() * u, raw.GetHeight() * u);
+    s = Sprite(img);
+    s.SetX((W - img.GetWidth()) / 2);
+    s.SetY(y);
+    s.SetZ(10);
+    s.SetOpacity(0);
+    return s;
+}
+title_y = logo_y + logo_h + 34 * u;
+title = text_sprite("title.png", title_y);
+gnu = text_sprite("gnu.png", title_y + Image("title.png").GetHeight() * u + 10 * u);
+scene_y = H - 150 * u;
+scene = text_sprite("scene.png", scene_y);
+
+# ── a thin progress line ──
+BAR_W = 300 * u;
+track = Sprite(Image("track.png").Scale(BAR_W, 3 * u));
+track.SetX((W - BAR_W) / 2);
+track.SetY(scene_y + 52 * u);
+track.SetZ(10);
+track.SetOpacity(0);
+bar_img = Image("bar.png");
+bar = Sprite(bar_img.Scale(1, 3 * u));
+bar.SetX((W - BAR_W) / 2);
+bar.SetY(scene_y + 52 * u);
+bar.SetZ(11);
+bar.SetOpacity(0);
+
+global.t = 0;
+global.progress = 0;
+global.shown = 0;
+
+fun clamp(v) {
+    if (v < 0) return 0;
+    if (v > 1) return 1;
+    return v;
+}
+fun ease(v) {
+    v = clamp(v);
+    return 1 - (1 - v) * (1 - v) * (1 - v);
+}
+
+fun refresh() {
+    global.t += 1 / 50;
+    t = global.t;
+    bg.SetOpacity(ease(t / 0.8));
+    for (i = 0; i < 40; i++)
+        star[i].SetOpacity(clamp(t / 1.2) * (0.35 + 0.45 * Math.Sin(t * star_speed[i] + star_phase[i])));
+
+    # the peak draws itself, then breathes
+    k = Math.Int(clamp((t - 0.3) / 1.3) * (LOGO_FRAMES - 1));
+    if (k != global.shown) {
+        logo.SetImage(logo_img[k]);
+        global.shown = k;
+    }
+    logo.SetOpacity(clamp((t - 0.2) / 0.3));
+    glow.SetOpacity(clamp((t - 1.0) / 0.8) * (0.55 + 0.25 * Math.Sin(t * 2.2)));
+
+    a = ease((t - 1.5) / 0.6);
+    title.SetOpacity(a);
+    title.SetY(title_y + (1 - a) * 14 * u);
+    gnu.SetOpacity(ease((t - 1.9) / 0.6) * 0.8);
+    scene.SetOpacity(ease((t - 2.2) / 0.7));
+    track.SetOpacity(ease((t - 2.4) / 0.5) * 0.6);
+    bar.SetOpacity(ease((t - 2.4) / 0.5));
+
+    # runit doesn't report progress: time gives a steady line, Plymouth's estimate wins when bigger
+    p = clamp((t - 2.4) / 9);
+    if (global.progress > p) p = global.progress;
+    w = BAR_W * p;
+    if (w < 1) w = 1;
+    bar.SetImage(bar_img.Scale(w, 3 * u));
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun boot_progress(duration, progress) {
+    global.progress = progress;
+}
+Plymouth.SetBootProgressFunction(boot_progress);
+
+# ── a disk password, if one is ever asked for: one pixel square per character ──
+bullet_img = Image("bar.png").Scale(10 * u, 10 * u);
+fun password(prompt, count) {
+    for (i = 0; i < 40; i++) if (bullet[i]) bullet[i].SetOpacity(0);
+    for (i = 0; i < count && i < 40; i++) {
+        bullet[i] = Sprite(bullet_img);
+        bullet[i].SetX(W / 2 - count * 8 * u + i * 16 * u);
+        bullet[i].SetY(scene_y - 50 * u);
+        bullet[i].SetZ(20);
+    }
+}
+Plymouth.SetDisplayPasswordFunction(password);
+fun normal() {
+    for (i = 0; i < 40; i++) if (bullet[i]) bullet[i].SetOpacity(0);
+}
+Plymouth.SetDisplayNormalFunction(normal);
