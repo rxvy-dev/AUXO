@@ -1,9 +1,6 @@
 # Changelog
 
-## 5.0.0 beta (public testing)
-> **THIS IS A BETA VERSION OF AUXO LIKELY TO BE UNSTABLE!** Built in [rxvy-dev/auxo-beta](https://github.com/rxvy-dev/auxo-beta).
-> Please report what breaks in [Issues](https://github.com/rxvy-dev/auxo-beta/issues) or on
-> [Discord](https://discord.gg/XbQ66dH5a7).
+## 5.0.0 "Bloodmoon"
 
 AUXO 5.0, codename **Bloodmoon**. AUXO 4 was a set of rices on top of other people's bars and menus.
 AUXO 5 is its own desktop: the **Auxo Shell**, a new design language for every Auxo app, colours that
@@ -170,17 +167,15 @@ Some of you asked how you'd know if something bad got into AUXO. Now you can che
   script, ruff on every Python file, bandit (a Python security scanner, failing on high-severity
   findings), and a guard against committed secrets or compiled binaries.
 - **Signed build provenance**: each ISO and package carries a GitHub attestation proving which commit
-  and workflow built it. Check yours with `gh attestation verify auxo-linux-*.iso -R rxvy-dev/auxo-beta` (`-R rxvy-dev/AUXO` for stable releases).
+  and workflow built it. Check yours with `gh attestation verify auxo-linux-*.iso -R rxvy-dev/AUXO`.
 - Every Hyprland layout is checked by Hyprland itself (`Hyprland --verify-config`) on each change.
 - Over 600 automated tests. New in 5.0: `tests/test-features.py` (the shell, moods, the living sky,
   pins, widgets, VPN, boot animation, GRUB themes, live session, auxo-fetch, one logo everywhere).
 
-### Install the beta
-1. Download the newest **beta-5.0-…** ISO from the
-   [auxo-beta releases page](https://github.com/rxvy-dev/auxo-beta/releases/latest). The stable ISO
-   stays at [rxvy-dev/AUXO](https://github.com/rxvy-dev/AUXO/releases/latest).
+### Install
+1. Download the ISO from the [releases page](https://github.com/rxvy-dev/AUXO/releases/latest).
 2. Check it: `sha256sum -c auxo-linux-*.iso.sha256` (and, if you have the GitHub CLI,
-   `gh attestation verify auxo-linux-*.iso -R rxvy-dev/auxo-beta`).
+   `gh attestation verify auxo-linux-*.iso -R rxvy-dev/AUXO`).
 3. Write it to a USB stick (4 GB or more) with [Ventoy](https://www.ventoy.net),
    [balenaEtcher](https://etcher.balena.io), Rufus (DD mode) or
    `sudo dd if=auxo-linux-….iso of=/dev/sdX bs=4M status=progress oflag=sync`.
@@ -194,9 +189,8 @@ NVIDIA cards (RTX 20 series and newer included) get NVIDIA's driver during the i
 works on the first boot. Virtual machines: turn on 3D acceleration (VirtualBox: VMSVGA + *Enable 3D
 Acceleration*; virt-manager: Virtio + *OpenGL*) for Hyprland. Without it, you get the Sway fallback.
 
-**From 4.x:** stable installs never get the beta: `auxo-update` only follows the repository a
-system was installed from. To test 5.0, use the ISO (a spare disk, a VM or dual boot). Beta installs
-update from rxvy-dev/auxo-beta.
+**From 4.x:** `auxo-update` brings the new Auxo tools, apps and the Auxo Shell to your system. The new
+installer and the minimal ISO only matter for new installs.
 
 ### Known issues
 - Hyprland needs working 3D. In VMs without it, you get Sway (the reason is in

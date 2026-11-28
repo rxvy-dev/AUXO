@@ -144,13 +144,14 @@ jobs:
             gh release list --limit 100 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("beta-"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \
               | while read -r old; do gh release delete "$old" --yes --cleanup-tag || true; done
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            gh release create "${GITHUB_REF_NAME}" $files --title "Auxo Linux ${GITHUB_REF_NAME}" --notes "$note" \
+            gh release create "${GITHUB_REF_NAME}" $files --title "Auxo GNU/Linux ${GITHUB_REF_NAME#v} \"Bloodmoon\"" --latest \
+              --notes "AUXO 5.0 Bloodmoon: the Auxo Shell, a world for every accent, a new installer in C on a minimal ISO, Auxo Browser, Axo and the Plymouth boot splash. What's new and how to install: [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/${GITHUB_REF_NAME}/CHANGELOG.md). Built by GitHub Actions and booted in a VM before upload. $note Check where it was built: \`gh attestation verify $iso -R $GITHUB_REPOSITORY\`" \
               || gh release upload "${GITHUB_REF_NAME}" $files --clobber
           else
             # a new tag per build: with immutable releases, a tag name can't be reused once released
             tag="nightly-$(date -u +%Y.%m.%d-%H%M)-${GITHUB_SHA::7}"   # time too: a rebuild of the same commit gets its own tag
             gh release create "$tag" $files --target "$GITHUB_SHA" --latest \
-              --title "Auxo Linux $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" \
+              --title "Auxo GNU/Linux $(date -u +%Y-%m-%d) (${GITHUB_SHA::7})" \
               --notes "Built from main by GitHub Actions and booted in a VM before upload. Newest build is always at https://github.com/$GITHUB_REPOSITORY/releases/latest — $note"
             # keep the newest three builds
             gh release list --limit 100 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("nightly-"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' \

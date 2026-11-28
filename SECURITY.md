@@ -34,7 +34,6 @@ make one for a file they built themselves.
 
 ```bash
 gh attestation verify auxo-linux-*.iso -R rxvy-dev/AUXO        # stable
-gh attestation verify auxo-linux-*.iso -R rxvy-dev/auxo-beta   # public beta
 ```
 
 ## What AUXO does on your computer

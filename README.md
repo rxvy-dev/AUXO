@@ -20,14 +20,6 @@
 
 ---
 
-> [!WARNING]
-> **THIS IS A BETA VERSION OF AUXO LIKELY TO BE UNSTABLE!**
->
-> This is **rxvy-dev/auxo-beta**, where AUXO Linux 5.0 is tested before it goes to the main
-> [AUXO](https://github.com/rxvy-dev/AUXO) repository. Beta ISOs (`beta-5.0-…`) are on the
-> [releases page](../../releases). Report problems in [Issues](../../issues) or on
-> [Discord](https://discord.gg/XbQ66dH5a7). The stable release is at [rxvy-dev/AUXO](https://github.com/rxvy-dev/AUXO).
-
 > **Auxo 4.0 moves from Arch to Void Linux.** Auxo 3.x (Arch-based, Calamares installer) is kept
 > on the [`arch`](../../tree/arch) branch.
 

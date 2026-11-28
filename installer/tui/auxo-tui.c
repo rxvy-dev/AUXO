@@ -1208,7 +1208,7 @@ static int welcome(void) {
         int bx = x0 + aw + 4;
         for (int i = 0; i < 6; i++) put(y0 + 1 + i, bx, col(K_ACC, K_BG) | A_BOLD, BANNER[i], -1);
         put(y0 + 8, bx, col(K_WHITE, K_BG) | A_BOLD, "GNU/Linux", -1);
-        put(y0 + 8, bx + 10, col(K_DIM, K_BG), "· " VERSION " (beta)", -1);
+        put(y0 + 8, bx + 10, col(K_DIM, K_BG), "· " VERSION, -1);
         const char *on = sysval("online");
         put(y0 + 9, bx, col(!strcmp(on, "1") ? K_OK : K_WARN, K_BG),
             !strcmp(on, "1") ? "● online: the desktop downloads during the install" : "○ offline: connect for a desktop", -1);
