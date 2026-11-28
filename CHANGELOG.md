@@ -29,12 +29,28 @@ come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by d
     the Mac menu bar.
 - **Colours from your wallpaper.** Pick a wallpaper and the shell, the Auxo apps and the lock screen
   take its colours within a second. Prefer a fixed colour? `auxo-tweak look set colors=accent`.
-- **Moods.** Six pixel-art scenes (Bloodmoon, Toxic, Frost, Ember, Void, Sakura) that turn the whole
-  desktop a new colour in one click: Settings → Look, type *mood* in the command center, or
-  `auxo-tweak mood toxic`.
-- **The living sky.** On Auxo's pixel wallpapers the stars twinkle and the odd shooting star goes
-  by. It ticks a few times a second instead of animating every frame, so it costs next to nothing.
-  Off: `"sky": false` in `~/.config/auxo/shell.json`.
+- **A world for every accent.** Each of the 13 accents has its own pixel-art scene, the way blood has
+  Bloodmoon: **Void** (a ringed planet), **Abyss** (bubbles from the deep), **Verdant** (pine forest),
+  **Dusk**, **Rosefall** (falling petals), **Tide** (the moon on the sea), **Eclipse**, **Toxic**
+  (poison clouds), **Ember** (sparks), **Sakura** (a cherry tree), **Harvest** (a wheat field) and
+  **Frost** (snow caps). Pick one in Settings → Look or the first-run setup, type *mood* in the
+  command center, or `auxo-tweak mood frost` (an accent name works too).
+- **The living sky.** On those scenes the stars twinkle and the odd shooting star goes by, and each
+  has its own weather: snow falls in Frost, sparks rise in Ember, petals drift in Sakura and Rosefall,
+  bubbles in Abyss, spores in Toxic and Verdant. It ticks a few times a second instead of animating
+  every frame, so it costs next to nothing. Off: `"sky": false` in `~/.config/auxo/shell.json`.
+- **Every app in your colours, not just Auxo's.** GTK 3 and GTK 4 (libadwaita) apps, Qt apps, folder
+  icons and terminals all switch to the near-black Bloodmoon look in your accent (or your wallpaper's
+  colours, if you chose that): Firefox, Thunar, file pickers, Kitty, Foot… Folders are Papirus in the
+  colour nearest your accent. Off: Settings → Look → Every app, or `auxo-tweak look set apps=off`.
+- **Auxo Files**, our own file manager: places, path pieces you can click, grid or list, search as
+  you type (Enter searches every folder below), copy/cut/paste/rename/trash with the usual keys, drag
+  and drop, a real Trash with restore, and copies that run in the background. It opens folders by
+  default and on Super+E. Thunar is still installable.
+- **A new first boot.** The boot menu is a pixel-art Auxo screen in your accent's scene, with the
+  pixel fonts (made for GRUB, no tools needed). After installing, Welcome walks you through four
+  steps: hello → layout (Auxo, Windows or Mac) → accent & scene → apps, then applies it all with one
+  password.
 - **Redesigned apps.** Settings, Welcome, the App Store and the installer share the new
   *Bloodmoon* look: near-black, sharp edges, pixel fonts and the pixel Auxo logo (the same one
   `auxo-fetch` draws), recolouring live with your wallpaper.
@@ -54,8 +70,9 @@ come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by d
   or `auxo-tweak vpn mullvad [ACCOUNT] | proton | import FILE | on | off | check`.
 - **Boot animation**: auxo-fetch's logo builds itself on the console with the codename and a
   progress sweep. It can never hang the boot. `auxo-tweak bootanim off|preview`.
-- **GRUB themes**: Auxo (your accent), Windows, Mac and Minimal (`auxo-tweak grub-theme NAME`). The
-  installer matches the boot menu to the layout you pick.
+- **GRUB themes**: Auxo (Bloodmoon pixel art in your accent's scene), Accent (the AUXO 4 look),
+  Windows, Mac, Neon, Zen, Candy and Minimal (`auxo-tweak grub-theme NAME`). The installer matches the
+  boot menu to the layout you pick.
 
 ### New
 - **Every Auxo app has its own icon**: Settings, App Store, System Monitor, Tweak, Update, Welcome,
@@ -82,6 +99,7 @@ come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by d
 - `auxo-tweak style` takes `island`/`bloodmoon` as names for the Auxo layout.
 
 ### Fixed
+- Foot terminal colours and fonts were ignored on foot 1.28 (it renamed `[colors]` to `[colors-dark]`).
 - **The welcome app never opened on Hyprland, Sway or i3.** They don't run XDG autostart, so the
   first-login welcome was skipped. `auxo-autostart` now starts Auxo's own autostart entries on them.
 - VPN configs are written to a private, randomly named folder, never a predictable path in `/tmp`
