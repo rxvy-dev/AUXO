@@ -10,7 +10,8 @@ GUI_BASE = ["dbus", "elogind", "polkit", "NetworkManager", "pipewire", "wireplum
             "xdg-user-dirs", "xdg-utils", "mesa-dri", "vulkan-loader",
             "noto-fonts-ttf", "noto-fonts-emoji", "font-inter", "font-firacode", "papirus-icon-theme",
             # Auxo Settings and the welcome app (python3-pyqt6 alone has no GUI modules on Void)
-            "python3-pyqt6", "python3-pyqt6-gui", "python3-pyqt6-widgets"]
+            "python3-pyqt6", "python3-pyqt6-gui", "python3-pyqt6-widgets",
+            "firefox"]   # Auxo Browser is Firefox with Auxo's profile (auxo-browser)
 GUI_SERVICES = ["dbus", "elogind", "NetworkManager"]
 
 COMMON_WM = [

@@ -84,6 +84,11 @@ GLYPHS = {
     # a folder with the Auxo peak on it
     "files": f'<path d="M22 40 Q22 32 30 32 H52 L60 40 H98 Q106 40 106 48 V92 Q106 100 98 100 H30 Q22 100 22 92 Z" {F}/>'
              '<path d="M48 88 L64 60 L80 88" fill="none" stroke="#0005" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
+    # a globe with the Auxo peak rising through it (Auxo Browser)
+    "browser": f'<circle cx="64" cy="62" r="38" {stroke(7)}/>'
+               f'<path d="M30 48 Q64 58 98 48 M28 70 Q46 74 52 75" {stroke(5)}/>'
+               '<path d="M36 100 L64 56 L92 100 Z" fill="#fff" stroke="#0003" stroke-width="3" stroke-linejoin="round"/>'
+               '<path d="M56 69 L64 56 L72 69 L64 64 Z" fill="#0004"/>',
 }
 # app → (glyph, top colour, bottom colour, .desktop name)
 APPS = {
@@ -105,6 +110,7 @@ APPS = {
     "auxo-widgets": ("widgets", "#facc15", "#d97706"),
     "auxo-pins": ("pins", "#f87171", "#b91c1c"),
     "auxo-files": ("files", "#ff5a3c", "#9f1239"),
+    "auxo-browser": ("browser", "#ff5a3c", "#7f1d1d"),
 }
 
 

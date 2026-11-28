@@ -9,7 +9,6 @@ hands the engine.
 import json
 import os
 import pty
-import re
 import select
 import shutil
 import struct

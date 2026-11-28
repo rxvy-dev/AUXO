@@ -59,7 +59,7 @@ if [[ -f $OUT/hyprland-x86_64.tar ]]; then
   chown -R root:root "$INCLUDE/var/lib/auxo"
   echo "Hyprland packages on the ISO: $(ls "$INCLUDE"/var/lib/auxo/hyprland-repo/*.xbps | wc -l)"
 else
-  # 5.0: the live session IS Hyprland, so the ISO can't be built without Auxo's Hyprland packages
+  # 5.0: installs download Hyprland from this repository on the ISO, so it can't be built without it
   echo "error: no out/hyprland-x86_64.tar (run the 'Build Hyprland packages' workflow first)" >&2
   exit 1
 fi
@@ -79,7 +79,8 @@ cd "$MK"
   -I "$INCLUDE" \
   -x "$SRC/mklive/postsetup.sh" \
   -e /bin/bash \
-  -T "Auxo Linux" \
+  -C "live.autologin" \
+  -T "Auxo GNU/Linux" \
   -o "$OUT/$ISO"
 
 cd "$OUT"

@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""axo — Axo, the Auxo helper bot, teaches you Auxo's commands in the terminal.
+
+  axo                 pick a lesson (auxo-fetch, auxo-tweak, moods, updates, VPN, snapshots…)
+  axo LESSON          one lesson: fetch, tweak, mood, update, apps, keys, vpn, snapshots, files, help
+  axo tip             one random tip (nice in your shell's startup file)
+  axo list            the lessons
+"""
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+
+SHARE = os.environ.get("AUXO_SHARE", "/usr/share/auxo")
+ART_FILE = os.path.join(SHARE, "axo", "axo-pixel.txt")
+HERE = os.path.dirname(os.path.realpath(__file__))
+if not os.path.exists(ART_FILE):   # running from the source tree
+    ART_FILE = os.path.join(HERE, "..", "share", "auxo", "axo", "axo-pixel.txt")
+
+TTY = sys.stdout.isatty()
+TRUECOLOR = os.environ.get("COLORTERM") in ("truecolor", "24bit") or os.environ.get("TERM", "").startswith(("xterm-kitty", "foot", "alacritty", "wezterm"))
+CONSOLE = os.environ.get("TERM") == "linux"
+
+
+def hex_rgb(h, fallback):
+    try:
+        h = h.lstrip("#")
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    except (ValueError, AttributeError):
+        return fallback
+
+
+def palette():
+    try:
+        return json.load(open(os.path.expanduser("~/.config/auxo/palette.json")))
+    except (OSError, ValueError):
+        return {}
+
+
+P = palette()
+ACC = hex_rgb(P.get("accent"), (225, 29, 46))
+# Axo's lights follow your accent
+RGB = {"k": (10, 8, 12), "d": (44, 40, 48), "g": (110, 104, 118), "r": tuple(int(c * 0.6) for c in ACC),
+       "R": tuple(min(255, int(c * 1.12) + 12) for c in ACC), "w": (240, 240, 240)}
+ANSI16 = {"k": 30, "d": 90, "g": 37, "r": 31, "R": 91, "w": 97}
+
+
+def c(text, rgb=ACC, bold=False):
+    if not TTY:
+        return text
+    b = "\033[1m" if bold else ""
+    if TRUECOLOR:
+        return f"{b}\033[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m{text}\033[0m"
+    return f"{b}\033[91m{text}\033[0m"
+
+
+def dim(text):
+    return f"\033[2m{text}\033[0m" if TTY else text
+
+
+def cmd(text):
+    return c(text, (255, 255, 255), bold=True) if TTY else text
+
+
+def load_art():
+    moods, cur = {}, None
+    try:
+        for line in open(ART_FILE):
+            line = line.rstrip("\n")
+            if line.startswith("#") or not line:
+                continue
+            if line.startswith("["):
+                cur = line.strip("[]")
+                moods[cur] = []
+            elif cur:
+                moods[cur].append(line)
+    except OSError:
+        pass
+    return moods
+
+
+ART = load_art()
+
+
+def axo_lines(mood):
+    rows = ART.get(mood) or ART.get("wave") or []
+    if not rows or not TTY:
+        return ["(•‿•)"] if not rows else []
+    if TRUECOLOR:
+        if len(rows) % 2:
+            rows = rows + ["." * len(rows[0])]
+        out = []
+        for top, bot in zip(rows[::2], rows[1::2]):
+            s = ""
+            for a, b in zip(top, bot):
+                if a == "." and b == ".":
+                    s += "\033[0m "
+                elif a == ".":
+                    s += "\033[0m\033[38;2;%d;%d;%dm▄" % RGB[b]
+                elif b == ".":
+                    s += "\033[0m\033[38;2;%d;%d;%dm▀" % RGB[a]
+                else:
+                    s += "\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm▀" % (RGB[a] + RGB[b])
+            out.append(s + "\033[0m")
+        return out
+    # 16 colours (the Linux console, older terminals): full blocks, two per pixel
+    out = []
+    for row in rows:
+        s = ""
+        for ch in row:
+            s += "  " if ch == "." else f"\033[{ANSI16[ch]}m██\033[0m"
+        out.append(s)
+    return out
+
+
+ANSI = __import__("re").compile(r"\033\[[0-9;]*m")
+
+
+def vislen(s):
+    return len(ANSI.sub("", s))
+
+
+def wrap_ansi(para, width):
+    """textwrap, but colour codes don't count as width (and indentation stays)."""
+    indent = len(para) - len(para.lstrip(" "))
+    words, lines, cur = para.split(" ")[indent:], [], " " * indent
+    for w in words:
+        if vislen(cur) + vislen(w) + (1 if cur.strip() else 0) > width and cur.strip():
+            lines.append(cur)
+            cur = " " * (indent + 2) + w
+        else:
+            cur = (cur + " " + w) if cur.strip() else cur + w
+    if cur.strip():
+        lines.append(cur)
+    return lines
+
+
+def say(text, mood="happy"):
+    """Axo on the left, a speech bubble on the right."""
+    art = axo_lines(mood)
+    width = 16 if TRUECOLOR or not TTY else 32
+    cols = shutil.get_terminal_size((80, 24)).columns
+    bw = max(24, min(60, cols - width - 8))
+    lines = []
+    for para in text.split("\n"):
+        lines += wrap_ansi(para, bw) or [""]
+    bubble = (["╭" + "─" * (bw + 2) + "╮"] + [f"│ {line}{' ' * max(0, bw - vislen(line))} │" for line in lines]
+              + ["╰" + "─" * (bw + 2) + "╯"])
+    bubble = [c(b[:1], bold=False) + b[1:-1] + c(b[-1:]) if TTY else b for b in bubble]
+    top = max(0, (len(art) - len(bubble)) // 2)
+    n = max(len(art), top + len(bubble))
+    print()
+    for i in range(n):
+        left = art[i] if i < len(art) else " " * width
+        right = bubble[i - top] if 0 <= i - top < len(bubble) else ""
+        tail = c("◀ ") if i - top == 1 else "  "
+        print(f"  {left}  {tail if right else '  '}{right}")
+    print()
+
+
+def ask(prompt):
+    if not sys.stdin.isatty():
+        return ""
+    try:
+        return input(c("  ▸ ", bold=True) + prompt + " ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        sys.exit(0)
+
+
+def have(x):
+    return shutil.which(x) is not None
+
+
+def try_it(argv, label=None):
+    """Offer to run a harmless command right now."""
+    label = label or " ".join(argv)
+    if not have(argv[0]):
+        print(dim(f"    ({argv[0]} isn't installed here)"))
+        return
+    a = ask(f"Try {cmd(label)} now? [Y/n]")
+    if a in ("", "y", "yes"):
+        print()
+        subprocess.run(argv)
+        print()
+
+
+# ── the lessons ───────────────────────────────────────────────────────
+def l_fetch():
+    say(f"Let's start with my favourite: {cmd('auxo-fetch')}. It shows your system next to the Auxo logo: "
+        "the OS, kernel, desktop, CPU, GPU, memory, and your accent.", "wave")
+    try_it(["auxo-fetch"])
+    say(f"There's a small one too: {cmd('auxo-fetch --small')}. Put it in your shell's startup file and every "
+        f"new terminal greets you. Want the logo in your accent? It already is.", "happy")
+    try_it(["auxo-fetch", "--small"], "auxo-fetch --small")
+
+
+def l_tweak():
+    say(f"{cmd('auxo-tweak')} changes almost anything about Auxo, from the terminal. Every switch in Auxo Settings "
+        "is an auxo-tweak command underneath, so the two always agree.", "think")
+    say(f"Some good ones:\n"
+        f"  {cmd('auxo-tweak accent violet')}   a new accent colour\n"
+        f"  {cmd('auxo-tweak style mac')}       the Mac layout (or windows, auxo)\n"
+        f"  {cmd('auxo-tweak look')}            dark/light, fonts, corners…\n"
+        f"  {cmd('auxo-tweak kernel linux-lts')} the calm, steady kernel\n"
+        f"  {cmd('auxo-tweak doctor --fix')}    find and fix common problems\n"
+        f"Add --help to any of them to see what else it can do.", "happy")
+    try_it(["auxo-tweak", "--help"], "auxo-tweak --help")
+
+
+def l_mood():
+    say(f"Every accent comes with its own world: wallpaper, sky and colours. Try {cmd('auxo-tweak mood frost')}, "
+        f"{cmd('auxo-tweak mood toxic')} or {cmd('auxo-tweak mood bloodmoon')}.\n"
+        "Or press Super and type mood, and pick one with the arrow keys.", "happy")
+    say("The moods: bloodmoon, void, abyss, verdant, dusk, rosefall, tide, eclipse, toxic, ember, sakura, harvest, "
+        "frost. Your apps, the browser and even me (look at my lights!) change with them.", "wave")
+
+
+def l_update():
+    say(f"{cmd('auxo-update')} updates everything at once: the system, Auxo's own tools and Flatpaks. "
+        "It takes a snapshot first (if you use btrfs), so a bad update is one reboot away from undone.", "think")
+    say("Then it tells you about new config files, leftover packages, and whether to reboot. "
+        "Once a week is a good habit.", "happy")
+
+
+def l_apps():
+    say(f"Apps: open {cmd('auxo-store')} for a shop window, or in the terminal:\n"
+        f"  {cmd('auxo-tweak apps creative')}   GIMP, Krita, Blender, OBS…\n"
+        f"  {cmd('auxo-tweak apps dev')}        compilers, VS Code, Neovim…\n"
+        f"  {cmd('auxo-tweak apps')}            every bundle\n"
+        f"  {cmd('sudo xbps-install NAME')}     any single package ({cmd('xbps-query -Rs WORD')} searches)", "happy")
+
+
+def l_keys():
+    say("The keys worth knowing (Super is the Windows key):\n"
+        f"  {cmd('Super')}            the command center: apps, files, maths, commands\n"
+        f"  {cmd('Super + Enter')}    a terminal\n"
+        f"  {cmd('Super + E')}        Auxo Files\n"
+        f"  {cmd('Super + C')}        the control center (Wi-Fi, sound, night light)\n"
+        f"  {cmd('Super + Q')}        close a window\n"
+        f"  {cmd('Super + /')}        every shortcut, in plain words\n"
+        f"  {cmd('Print')}            a screenshot", "think")
+
+
+def l_vpn():
+    say(f"{cmd('auxo-tweak vpn')} sets up a VPN in NetworkManager:\n"
+        f"  {cmd('auxo-tweak vpn mullvad 1234…')}  Mullvad with your account number\n"
+        f"  {cmd('auxo-tweak vpn proton')}         Proton VPN (it opens the download page)\n"
+        f"  {cmd('auxo-tweak vpn import FILE')}    any WireGuard or OpenVPN file\n"
+        f"  {cmd('auxo-tweak vpn on')} / {cmd('off')}       connect and disconnect\n"
+        "It's in the control center too.", "think")
+    try_it(["auxo-tweak", "vpn", "status"], "auxo-tweak vpn status")
+
+
+def l_snapshots():
+    say("Snapshots are an undo button for your whole system (on btrfs). Auxo takes one before every update.\n"
+        f"  {cmd('auxo-rollback --list')}        what you have\n"
+        f"  {cmd('auxo-rollback')}               go back to one\n"
+        f"  {cmd('auxo-tweak snapshots now')}    take one yourself\n"
+        "Or pick an older snapshot in the boot menu if a system won't start.", "think")
+
+
+def l_files():
+    say(f"{cmd('auxo-files')} is Auxo's own file manager: Super + E. Ctrl + H shows hidden files, Ctrl + F searches, "
+        "and the Trash keeps things until you empty it.\n"
+        f"{cmd('auxo-browser')} is Auxo Browser: Firefox with uBlock Origin, no telemetry, and your accent colour.", "happy")
+
+
+def l_help():
+    say(f"When something's wrong: {cmd('auxo-tweak doctor')} checks the usual suspects, and "
+        f"{cmd('auxo-tweak doctor --fix')} fixes them. Auxo Settings → Health does the same with buttons.\n"
+        "Still stuck? The Auxo Discord and auxolinux.com/docs are full of friendly people.", "oops")
+
+
+LESSONS = [
+    ("fetch", "auxo-fetch: your system at a glance", l_fetch),
+    ("tweak", "auxo-tweak: change anything", l_tweak),
+    ("mood", "moods: a new world for the desktop", l_mood),
+    ("update", "auxo-update: everything up to date", l_update),
+    ("apps", "installing apps", l_apps),
+    ("keys", "the keyboard shortcuts", l_keys),
+    ("vpn", "VPNs: Mullvad, Proton, WireGuard", l_vpn),
+    ("snapshots", "snapshots: undo for your system", l_snapshots),
+    ("files", "Auxo Files and Auxo Browser", l_files),
+    ("help", "when something goes wrong", l_help),
+]
+TIPS = [
+    "type auxo-fetch to see your system next to the Auxo logo",
+    "auxo-tweak mood frost turns the whole desktop icy blue (try toxic, sakura, ember…)",
+    "press Super and type: apps, files, settings, maths (= 2^10) or a command (> htop)",
+    "Super + / shows every keyboard shortcut",
+    "auxo-update updates the system and Flatpaks in one go, after a snapshot",
+    "auxo-tweak doctor --fix finds and fixes common problems",
+    "auxo-tweak style mac gives you a menu bar and a dock",
+    "Auxo Browser (auxo-browser) is Firefox with uBlock Origin and your accent colour",
+    "snapshots: auxo-rollback takes your system back to before the last update",
+    "auxo-tweak vpn mullvad ACCOUNT sets up Mullvad in one line",
+    "type axo for lessons on all of this",
+]
+
+
+def menu():
+    say("Hi, I'm Axo! Pick something and I'll show you how it works. Any time later: axo NAME, like axo fetch.", "wave")
+    for i, (key, title, _fn) in enumerate(LESSONS, 1):
+        print(f"   {c(f'{i:>2}', bold=True)}  {title}  {dim('axo ' + key)}")
+    print(f"    {c('q', bold=True)}  bye")
+    print()
+    while True:
+        a = ask("Which one? (1-%d, or q)" % len(LESSONS))
+        if a in ("q", "quit", "exit", ""):
+            say("See you! Type axo whenever you want another lesson.", "happy")
+            return
+        fn = None
+        if a.isdigit() and 1 <= int(a) <= len(LESSONS):
+            fn = LESSONS[int(a) - 1][2]
+        else:
+            fn = next((f for k, _t, f in LESSONS if k == a), None)
+        if fn:
+            fn()
+        else:
+            print(dim("    a number from the list, or q"))
+
+
+def main():
+    args = sys.argv[1:]
+    if not args:
+        if not sys.stdin.isatty():
+            for key, title, _fn in LESSONS:
+                print(f"axo {key:<10} {title}")
+            return
+        return menu()
+    a = args[0]
+    if a in ("-h", "--help", "help-me"):
+        print(__doc__.strip())
+    elif a == "tip":
+        say("Tip: " + random.choice(TIPS), "happy")
+    elif a == "list":
+        for key, title, _fn in LESSONS:
+            print(f"  axo {key:<10} {title}")
+    else:
+        fn = next((f for k, _t, f in LESSONS if k == a), None)
+        if not fn:
+            sys.exit(f"axo: no lesson called {a!r} (axo list)")
+        fn()
+
+
+if __name__ == "__main__":
+    main()

@@ -11,6 +11,7 @@ Row {
     property int iconSize: 30
     property int cell: 44
     property bool magnify: false        // the Mac dock: icons grow under the mouse
+    property bool mac: false            // the Mac dock: no tiles, a dot under open apps, a name label on hover
     property bool vertical: false
     property var barWindow: null
     property real mouseX: -1000
@@ -46,7 +47,7 @@ Row {
             readonly property bool open: wins.length > 0
             readonly property bool focused: wins.some(w => w && w.activated)
             readonly property real dist: strip.magnify ? Math.abs(strip.mouseX - (x + width / 2)) : 999
-            readonly property real grow: strip.magnify && dist < 120 ? 1 + 0.45 * (1 - dist / 120) : 1
+            readonly property real grow: strip.magnify && dist < 140 ? 1 + 0.55 * Math.pow(1 - dist / 140, 1.6) : 1
             width: strip.cell * grow
             height: strip.cell * grow
             anchors.bottom: parent ? parent.bottom : undefined
@@ -54,6 +55,7 @@ Row {
             Behavior on height { NumberAnimation { duration: 90 } }
 
             Rectangle {
+                visible: !strip.mac
                 anchors.fill: parent
                 radius: Theme.radius
                 color: am.containsMouse ? Theme.bg3 : cellItem.focused ? Theme.alpha(Theme.accent, 0.14) : "transparent"
@@ -61,15 +63,32 @@ Row {
             }
             Image {
                 anchors.centerIn: parent
-                width: strip.iconSize * cellItem.grow; height: width
+                width: (strip.mac ? strip.iconSize - 2 : strip.iconSize) * cellItem.grow; height: width
+                anchors.verticalCenterOffset: 0
                 source: modelData.app ? Quickshell.iconPath(modelData.app.icon, "application-x-executable")
                                       : Quickshell.iconPath((modelData.toplevel && modelData.toplevel.appId) || "", "application-x-executable")
                 asynchronous: true
                 scale: am.pressed ? 0.88 : 1
                 Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
             }
+            // Mac: a small dot under an open app, and its name over the icon under the mouse
             Rectangle {
-                visible: cellItem.open
+                visible: strip.mac && cellItem.open
+                anchors { top: parent.bottom; topMargin: 2; horizontalCenter: parent.horizontalCenter }
+                width: 4; height: 4; radius: 2
+                color: Theme.alpha(Theme.fg, 0.85)
+            }
+            Rectangle {
+                visible: strip.mac && am.containsMouse
+                anchors { bottom: parent.top; bottomMargin: 10; horizontalCenter: parent.horizontalCenter }
+                width: tipText.implicitWidth + 18; height: 24; radius: 7
+                color: Theme.alpha(Theme.bg2, 0.92); border.width: 1; border.color: Theme.alpha(Theme.fg, 0.12)
+                Text { id: tipText; anchors.centerIn: parent; color: Theme.fg
+                       text: cellItem.modelData.app ? cellItem.modelData.app.name : ((cellItem.modelData.toplevel && cellItem.modelData.toplevel.title) || "")
+                       font { family: "Inter"; pixelSize: 12; weight: Font.Medium } }
+            }
+            Rectangle {
+                visible: !strip.mac && cellItem.open
                 anchors { bottom: parent.bottom; bottomMargin: 1; horizontalCenter: parent.horizontalCenter }
 height: 3; radius: 1
                 width: cellItem.focused ? 18 : 6

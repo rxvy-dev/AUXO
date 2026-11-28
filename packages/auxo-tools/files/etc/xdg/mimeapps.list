@@ -1,3 +1,7 @@
 # AUXO 5 system defaults (your own choices in ~/.config/mimeapps.list win)
 [Default Applications]
 inode/directory=auxo-files.desktop;thunar.desktop;org.gnome.Nautilus.desktop;
+text/html=auxo-browser.desktop;firefox.desktop;
+x-scheme-handler/http=auxo-browser.desktop;firefox.desktop;
+x-scheme-handler/https=auxo-browser.desktop;firefox.desktop;
+application/xhtml+xml=auxo-browser.desktop;firefox.desktop;

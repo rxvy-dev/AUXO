@@ -367,5 +367,57 @@ if os.path.isdir("/usr/share/icons/Papirus"):
           col == "red" and files.get("64x64/places/folder.svg", "").endswith("folder-red.svg")
           and "Inherits=Papirus-Dark" in files["index.theme"])
 
+print("▲ Auxo Browser")
+import auxo_browser as AB  # noqa: E402
+pol = json.load(open(f"{PKG}/etc/firefox/policies/policies.json"))["policies"]
+check("policies: no telemetry, uBlock Origin forced in, HTTPS-only", pol["DisableTelemetry"]
+      and pol["ExtensionSettings"][AB.UBLOCK]["installation_mode"] == "force_installed" and pol["HttpsOnlyMode"] == "enabled")
+check("the shipped policies are the library's", pol == AB.policies()["policies"])
+for acc in ("blood", "frost"):
+    pp = auxo_palette.build(acc, {"colors": "accent"})
+    css = AB.user_chrome(pp)
+    check(f"userChrome follows the accent ({acc})", pp["accent"] in css and css.lstrip().startswith("/*")
+          and css.index("@import") < css.index(":root"))
+bh = tempfile.mkdtemp()
+AB.write_profile(bh, pal)
+check("profile: user.js + chrome css + your own css kept", all(os.path.exists(f"{bh}/{AB.PROFILE}/{f}") for f in
+      ("user.js", "chrome/userChrome.css", "chrome/userContent.css", "chrome/userChrome-user.css")))
+open(f"{bh}/{AB.PROFILE}/chrome/userChrome-user.css", "w").write("/* mine */")
+AB.write_profile(bh, auxo_palette.build("toxic", {"colors": "accent"}))
+check("re-theming never touches your css", open(f"{bh}/{AB.PROFILE}/chrome/userChrome-user.css").read() == "/* mine */")
+check("the accent switch re-themes it (auxo_apptheme)", "auxo_browser" in open(f"{PKG}/lib/auxo_apptheme.py").read())
+de = open(f"{PKG}/applications/auxo-browser.desktop").read()
+check("menu entry 'Auxo Browser', its own icon and window class, default for the web",
+      "Name=Auxo Browser" in de and "Icon=auxo-browser" in de and "StartupWMClass=auxo-browser" in de
+      and os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-browser.svg")
+      and "x-scheme-handler/https=auxo-browser.desktop" in open(f"{PKG}/etc/xdg/mimeapps.list").read())
+check("Firefox comes with every desktop; pinned as Auxo Browser", "\"firefox\"" in open(f"{PKG}/lib/auxo_desktops.py").read()
+      and "auxo-browser.desktop" in open(f"{PKG}/lib/auxo_pins.py").read())
+
+print("▲ axo: lessons in the terminal")
+r = subprocess.run([sys.executable, f"{PKG}/bin/axo", "list"], capture_output=True, text=True)
+check("axo list: fetch, tweak, mood, vpn…", r.returncode == 0 and all(f"axo {k}" in r.stdout for k in ("fetch", "tweak", "mood", "vpn")))
+r = subprocess.run([sys.executable, f"{PKG}/bin/axo", "fetch"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+check("axo fetch teaches auxo-fetch (works without a terminal too)", r.returncode == 0 and "auxo-fetch --small" in r.stdout)
+r = subprocess.run([sys.executable, f"{PKG}/bin/axo", "nope"], capture_output=True, text=True)
+check("unknown lesson: a helpful error", r.returncode != 0 and "axo list" in r.stderr)
+
+print("▲ the Mac layout looks like macOS")
+mb = open(f"{PKG}/share/auxo/shell/layouts/MacBar.qml").read()
+md = open(f"{PKG}/share/auxo/shell/layouts/MacDock.qml").read()
+check("menu bar: logo menu, bold app name, File Edit View Window Help, Inter",
+      all(f'"{m}"' in mb for m in ("File", "Edit", "View", "Window", "Help")) and "Font.Bold" in mb and '"Inter"' in mb
+      and "About This PC" in mb)
+check("menu bar: Control Center switch glyph + date and time", "toggleControl" in mb and "ddd d MMM" in mb)
+check("dock: frosted, Launchpad first, Trash after a divider, dots + labels", "Launchpad" in md and "Trash" in md
+      and "mac: true" in md and "strip.mac && cellItem.open" in open(f"{PKG}/share/auxo/shell/components/AppStrip.qml").read())
+
+print("▲ no old Waybar on top of the Auxo Shell")
+tw = open(f"{PKG}/bin/auxo-tweak").read()
+rs = tw[tw.index("def refresh_session"):tw.index("DISPLAY_MANAGERS")]
+check("a style/mood change only restarts a Waybar that was running", "pgrep -x waybar >/dev/null || exit 0" in rs)
+th = open(f"{PKG}/lib/auxo_theme.py").read()
+check("look changes don't start Waybar either", 'run(["pgrep", "-x", "waybar"], check=False) != 0' in th)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

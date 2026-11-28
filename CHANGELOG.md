@@ -10,6 +10,39 @@ AUXO 5 is its own desktop: the **Auxo Shell**, a new design language for every A
 come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by default.
 
 ### Highlights
+- **Auxo GNU/Linux.** The distro's full name, in `/etc/os-release`, `auxo-fetch`, the boot menu,
+  the console and the installer.
+- **A new installer, in C, on the console.** The ISO no longer starts a desktop: it boots straight
+  into **auxo-tui**, a full-screen text installer written in C with ncurses. A big AUXO banner and
+  pixel Axo greet you (Install, Wi-Fi, a shell, reboot, power off); then numbered steps in a sidebar
+  walk you through language, keyboard (the console switches as you pick), time zone, disk (erase, or
+  a partition of your own), desktop and layout, accent (the whole installer recolours as you move
+  through them), graphics drivers, kernel and shell, apps, VPN, account and a last-chance review.
+  Type to search any list; press **/** in Apps to search every package in the Void repositories.
+  Axo explains each step and shares tips while it installs. It runs the same proven install engine.
+- **A minimal ISO.** No desktop on the USB stick, so the ISO is much smaller and boots in seconds.
+  The desktop you pick (Hyprland with the Auxo Shell, Sway, GNOME…) downloads during the install,
+  so the installed system is exactly as full as before. Offline? You get a working console system
+  and `sudo auxo-tweak desktop hyprland` later.
+- **Graphics drivers in the installer.** It shows the GPUs it found and picks the driver: NVIDIA's
+  own for GeForce/RTX cards (Hyprland needs it), Mesa for AMD and Intel. Or force NVIDIA, or open
+  source only.
+- **VPN setup in the installer.** Mullvad with just your account number (it makes a WireGuard key and
+  adds a few servers; the number stays out of every log), or Proton VPN / any WireGuard `.conf` or
+  OpenVPN `.ovpn` file from a USB stick. Optionally it connects at every startup.
+- **Blender** is an install option, next to Steam, Discord, Flatpak and the rest, plus a list of
+  apps (GIMP, Krita, OBS, LibreOffice, Godot…) and any other package by search.
+- **Auxo Browser**: Firefox with uBlock Origin, no telemetry, strict tracking protection and
+  HTTPS-only, wearing your accent. Its tabs, address bar and menus are recoloured from your palette
+  every time it starts and whenever the accent changes. Your own `userChrome-user.css` is kept.
+- **`axo`: lessons in the terminal.** Type `axo` and pixel Axo (lights in your accent) teaches
+  `auxo-fetch`, `auxo-tweak`, moods, updates, apps, the keys, VPNs, snapshots and more, with
+  "try it now?" for the harmless ones. `axo tip` gives a random tip.
+- **The Mac layout looks like a Mac.** A thin frosted menu bar with the logo menu, the app's name in
+  bold and File / Edit / View / Window / Help menus that work; the Control Center switch glyph and the
+  date and time on the right. The dock is a frosted shelf with big icons, no tiles, a dot under open
+  apps, the app's name over the one under the mouse, smoother magnification, Launchpad first and the
+  Trash after a divider.
 - **The Auxo Shell.** Auxo's own desktop shell, written in Quickshell (QML), replaces Waybar, wofi
   and mako on Hyprland:
   - **The island**: a black pill at the top of the screen. It shows the time and date, what's
@@ -103,6 +136,9 @@ come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by d
 - `auxo-tweak style` takes `island`/`bloodmoon` as names for the Auxo layout.
 
 ### Fixed
+- **The old colourful bar at the top of Hyprland.** Changing the style, the mood or the look restarted
+  Waybar even on desktops where the Auxo Shell replaced it, so the AUXO 4 bar showed up on top. Now
+  only a Waybar that was already running is restarted.
 - Foot terminal colours and fonts were ignored on foot 1.28 (it renamed `[colors]` to `[colors-dark]`).
 - **The welcome app never opened on Hyprland, Sway or i3.** They don't run XDG autostart, so the
   first-login welcome was skipped. `auxo-autostart` now starts Auxo's own autostart entries on them.
@@ -112,6 +148,8 @@ come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by d
   (found by shellcheck).
 
 ### Removed
+- **The live desktop on the ISO** (and the graphical installer there): the ISO boots to the text
+  installer. `auxo-installer --gui` still works from a desktop.
 - **KDE Plasma.** It's no longer on the ISO or offered by the installer and Settings. Existing
   Plasma installs keep working, but Auxo no longer themes them.
 - The `polkit-kde-agent` dependency of the Hyprland rice (polkit-gnome does the job).
@@ -140,15 +178,15 @@ Some of you asked how you'd know if something bad got into AUXO. Now you can che
 3. Write it to a USB stick (4 GB or more) with [Ventoy](https://www.ventoy.net),
    [balenaEtcher](https://etcher.balena.io), Rufus (DD mode) or
    `sudo dd if=auxo-linux-….iso of=/dev/sdX bs=4M status=progress oflag=sync`.
-4. Boot from the stick (Secure Boot off). You land on the Auxo Shell. Press **Super** to search
-   everything; try a mood or another layout in Auxo Settings first if you like.
-5. Click **Install Auxo** in Welcome (or press Super and type *install*). For the text installer, run
-   `sudo auxo-installer` in a terminal.
-6. Pick your disk, desktop and layout, accent, kernel, shell, account and extras. Nothing is changed
-   until you press Install.
+4. Boot from the stick (Secure Boot off). The Auxo installer starts by itself on the console.
+   No cable? Pick **Connect to Wi-Fi** first: the desktop downloads during the install.
+5. Choose **Install Auxo GNU/Linux** and follow the numbered steps (arrow keys, Enter, Esc to go
+   back; type to search). Nothing is changed until you confirm at the end.
+6. Reboot, take out the stick, and log in to your new desktop. Open a terminal and type `axo`.
 
-Virtual machines: turn on 3D acceleration (VirtualBox: VMSVGA + *Enable 3D Acceleration*;
-virt-manager: Virtio + *OpenGL*) for Hyprland. Without it, you get the Sway fallback.
+NVIDIA cards (RTX 20 series and newer included) get NVIDIA's driver during the install, so Hyprland
+works on the first boot. Virtual machines: turn on 3D acceleration (VirtualBox: VMSVGA + *Enable 3D
+Acceleration*; virt-manager: Virtio + *OpenGL*) for Hyprland. Without it, you get the Sway fallback.
 
 **From 4.x:** stable installs never get the beta: `auxo-update` only follows the repository a
 system was installed from. To test 5.0, use the ISO (a spare disk, a VM or dual boot). Beta installs

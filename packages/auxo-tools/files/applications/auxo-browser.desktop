@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Auxo Browser
+GenericName=Web Browser
+Comment=Firefox with uBlock Origin, no telemetry, and your Auxo accent
+Exec=auxo-browser %u
+Icon=auxo-browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;application/pdf;
+StartupWMClass=auxo-browser
+Keywords=web;internet;firefox;
+Actions=private;
+
+[Desktop Action private]
+Name=New Private Window
+Exec=auxo-browser --private-window

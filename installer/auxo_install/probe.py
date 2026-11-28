@@ -75,8 +75,7 @@ def gpus(lspci_out=None):
 
 
 def timezones(root="/usr/share/zoneinfo"):
-    from .tui import list_timezones
-    return list_timezones(root)
+    return disklib.list_timezones(root)
 
 
 def records(env, disks, gpu_list, zones):

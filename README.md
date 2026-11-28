@@ -2,7 +2,7 @@
   <img src="branding/logo/auxo-logo-icon-512.png" width="110" alt="Auxo Linux logo">
 </p>
 
-<h1 align="center">Auxo Linux</h1>
+<h1 align="center">Auxo GNU/Linux</h1>
 
 <p align="center">
   <b>Void Linux, set up the way you want it.</b><br>
@@ -74,9 +74,10 @@ auxo-rollback --list                  # list snapshots
 | | |
 |---|---|
 | **Live session** | Boots straight into the Auxo Shell on Hyprland. Without 3D graphics (some VMs), `auxo-session` falls back to Sway with software rendering (still running the Auxo Shell) instead of a black screen. |
-| **Installer** | Graphical, with your disks drawn as bars, desktop and Hyprland-style previews, live accent colours and a summary page; or retro, keyboard-driven text (`sudo auxo-installer`). Both use one install engine. Erase a disk (UEFI or BIOS) or use existing partitions to dual boot. btrfs (with subvolumes), ext4 or xfs. Hyprland (every style) and Sway install offline; other desktops download what they need. |
+| **Installer** | **auxo-tui**, written in C with ncurses: the minimal ISO boots straight into it on the console. Numbered steps, pixel Axo, live accent preview, a package search, GPU drivers (NVIDIA too), VPN setup (Mullvad, Proton, any WireGuard/OpenVPN file) and Blender. Erase a disk (UEFI or BIOS) or use existing partitions to dual boot. btrfs (with subvolumes), ext4 or xfs. The desktop downloads during the install; offline you get a console system. The graphical installer is still there (`auxo-installer --gui`). |
 | **The Auxo Shell** | Auxo's own desktop shell (Quickshell/QML): the **island** at the top (clock, now playing, status, OSDs, notifications), the **command center** on Super (apps, files, settings, maths, commands, web), a control center, power menu, wallpaper picker and screenshot tool. Three layouts: **Auxo** (island), **Windows** (taskbar) and **Mac** (menu bar + dock), same keys. Colours come from your wallpaper; **moods** (`auxo-tweak mood`) recolour everything in one click, and the stars on Auxo's pixel wallpapers twinkle. Hyprland 0.49 is built by Auxo from source (`packages/hyprland`), since Void doesn't package it. |
 | **Every app, your colours** | GTK, Qt, folder icons and terminals follow your accent; 13 accents, each with its own pixel-art world (Bloodmoon, Frost, Sakura, Eclipse…) and living-sky weather. **Auxo Files** is the file manager; Welcome's first-run setup gets you from install to your own desktop in four steps. |
+| **Auxo Browser + Axo** | **Auxo Browser** is Firefox with uBlock Origin, no telemetry and your accent on its tabs and address bar. Type **`axo`** in a terminal and Axo, the helper bot, teaches you `auxo-fetch`, `auxo-tweak`, moods, VPNs and the rest. |
 | **Pinned apps & widgets** | Pin and unpin apps on the taskbar, dock or bar (right-click in Start / Launchpad or on a pin, or `auxo-pins`). Desktop widgets: clock, weather, now playing, system stats and calendar (`auxo-widgets`). |
 | **VPN** | Mullvad (with your account number) and Proton VPN (free plan too) in a few clicks, or any WireGuard/OpenVPN file, through NetworkManager. Auxo Settings → VPN or `auxo-tweak vpn`. |
 | **Boot** | An Auxo boot animation that can't hang the boot, and 7 GRUB themes (`auxo-tweak grub-theme`). |

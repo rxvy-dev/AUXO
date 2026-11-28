@@ -689,24 +689,7 @@ class TUI:
         return self.page_done(notes, error)
 
 
-def list_timezones(root="/usr/share/zoneinfo"):
-    zones = []
-    regions = ("Africa", "America", "Antarctica", "Arctic", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific")
-    for r in regions:
-        base = os.path.join(root, r)
-        for dirpath, _dirs, files in os.walk(base):
-            for f in files:
-                zones.append(os.path.relpath(os.path.join(dirpath, f), root))
-    return sorted(zones) or ["America/New_York", "America/Vancouver", "Europe/London", "Europe/Berlin", "Asia/Tokyo"]
-
-
-def online(host="repo-default.voidlinux.org"):
-    import socket
-    try:
-        socket.create_connection((host, 443), timeout=4).close()
-        return True
-    except OSError:
-        return False
+from .disks import list_timezones, online  # noqa: E402,F401  (kept here for older callers)
 
 
 def main(cfg, env, dry_run=False, disks=None, timezones=None):

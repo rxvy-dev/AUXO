@@ -723,6 +723,9 @@ def _kde(look, accent, wall):
 
 def _restart_bar(launcher):
     """Waybar reads its position only at start: restart it inside the session."""
+    # only a Waybar that was running (the Auxo Shell desktops have none: never start one there)
+    if run(["pgrep", "-x", "waybar"], check=False) != 0:
+        return
     run(["pkill", "-x", "waybar"], check=False)
     if have("waybar"):
         if run(launcher + ["waybar"], check=False) != 0:

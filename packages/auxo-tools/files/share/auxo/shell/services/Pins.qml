@@ -16,7 +16,7 @@ Singleton {
         printErrors: false
         onFileChanged: reload()
         onLoaded: root.ids = text().split("\n").map(l => root.norm(l.trim())).filter(l => l && !l.startsWith("#"))
-        onLoadFailed: root.ids = ["auxo-files", "firefox", "kitty", "auxo-store", "auxo-settings"]
+        onLoadFailed: root.ids = ["auxo-files", "auxo-browser", "kitty", "auxo-store", "auxo-settings"]
     }
     function has(id) { return ids.indexOf(norm(id)) >= 0 }
     function pin(id) { Quickshell.execDetached(["auxo-pins", "add", norm(id) + ".desktop"]) }

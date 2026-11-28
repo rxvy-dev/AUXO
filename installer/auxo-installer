@@ -34,7 +34,7 @@ def emit(tag, value):
 
 
 def make_env(args):
-    from auxo_install.tui import online
+    from auxo_install.disks import online
     # the minimal ISO carries no desktop: every desktop downloads during the install
     local = ("hyprland", "sway", "none") if os.path.exists("/usr/bin/Hyprland") else ("none",)
     if os.environ.get("AUXO_LOCAL_DESKTOPS") is not None:   # tests

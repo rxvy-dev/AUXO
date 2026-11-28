@@ -265,6 +265,12 @@ def write(home, p, look, write_file, R=lambda x: x, desktop=None):
         write_file(f"{home}/.config/{which}/colors/auxo.conf", qt_colors(p))
         write_file(f"{home}/.config/{which}/{which}.conf", qt_conf(home, p, look, which))
         touched += [f".config/{which}/colors/auxo.conf", f".config/{which}/{which}.conf"]
+    try:   # Auxo Browser's colours (only once you've opened it)
+        import auxo_browser
+        if auxo_browser.refresh_theme(home, p, write_file):
+            touched.append(auxo_browser.PROFILE + "/chrome/userChrome.css")
+    except (ImportError, OSError):
+        pass
     for name, text in terminal_colors(p).items():
         write_file(f"{home}/.config/auxo/{name}", text)
         touched.append(f".config/auxo/{name}")
