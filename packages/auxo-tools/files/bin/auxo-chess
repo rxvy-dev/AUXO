@@ -424,6 +424,9 @@ class Game(QWidget):
             QPushButton:hover {{ border-color: {a}; }}
             QPushButton:disabled {{ color: {mut}; }}
             QComboBox, QCheckBox {{ padding: 4px; }}
+            QCheckBox::indicator {{ width: 16px; height: 16px; border: 2px solid {line}; background: {bg2}; }}
+            QCheckBox::indicator:hover {{ border-color: {a}; }}
+            QCheckBox::indicator:checked {{ background: {a}; border-color: {a}; }}
         """)
         root = QHBoxLayout(self)
         root.setContentsMargins(14, 14, 14, 14)
