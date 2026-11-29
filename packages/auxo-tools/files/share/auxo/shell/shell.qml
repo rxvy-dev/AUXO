@@ -18,7 +18,7 @@ import qs.services
 // Control it: auxo-shell launcher | control | power | wallpapers | screenshot  (or qs ipc call shell …)
 ShellRoot {
     Variants {
-        model: Config.sky && Theme.scene && Theme.animations ? Quickshell.screens : []
+        model: Config.sky && Theme.scene && Theme.animations && Config.layout !== "retro" ? Quickshell.screens : []
         Sky {}
     }
     Variants {
