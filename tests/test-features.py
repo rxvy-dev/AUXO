@@ -194,8 +194,8 @@ with tempfile.TemporaryDirectory() as td:
     check("GRUB pixel logo: auxo-fetch's logo as a real PNG (no Pillow)",
           head[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", head[16:24]) == (w, h) == (180, 110))
 bm = T.grub_theme_bloodmoon(T.grub_palette("blood", "auxo"), {"title": "Auxo Pixel Bold 48"}, (180, 110))
-check("Bloodmoon GRUB: logo, pixel title, codename, square selection, Unifont fallback",
-      'file = "logo.png"' in bm and "Auxo Pixel Bold 48" in bm and "BLOODMOON" in bm and "select_*.png" in bm
+check("Bloodmoon GRUB: logo, pixel title, release codename, square selection, Unifont fallback",
+      'file = "logo.png"' in bm and "Auxo Pixel Bold 48" in bm and "ECLIPSE" in bm and "select_*.png" in bm
       and "Unifont Regular 16" in bm and "auxo-bloodmoon.png" == T.GRUB_STYLES["auxo"][1])
 txt = T.grub_theme_txt(T.grub_palette("violet", "neon"), True, "background.jpg")
 check("GRUB theme: logo, jpg background, neon colours", 'file = "logo.png"' in txt and '"background.jpg"' in txt
