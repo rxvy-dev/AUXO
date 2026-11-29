@@ -19,7 +19,13 @@ margins { right: 10; top: win.top ? 6 : 0; bottom: win.top ? 0 : 6 }
     WlrLayershell.namespace: "auxo-quick"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: Shell.control ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-    HyprlandFocusGrab { windows: [win]; active: Shell.control; onCleared: Shell.control = false }
+    HyprlandFocusGrab {
+        id: grab
+        property bool rearm: false
+        windows: [win]
+        active: Shell.control && !rearm
+        onCleared: if (!Shell.grabCleared()) { rearm = true; Qt.callLater(() => grab.rearm = false) }
+    }
     Panel {
         id: panel
         anchors.fill: parent

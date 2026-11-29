@@ -57,7 +57,8 @@ ShellRoot {
         function launcher(): void { Shell.toggleLauncher("") }
         function search(text: string): void { Shell.closeAll(); Shell.launcherText = text; Shell.launcher = true }
         function control(): void { Shell.toggleControl() }
-        function sound(): void { Shell.toggleControl("sound") }
+        function sound(): void { Shell.openSound() }
+        function soundApp(): void { Shell.soundApp() }
         function output(name: string): string { const l = Audio.setOutputNamed(name); if (l) Shell.osd("volume"); return l }
         function power(): void { Shell.togglePower() }
         function wallpapers(): void { Shell.toggleWallpapers() }

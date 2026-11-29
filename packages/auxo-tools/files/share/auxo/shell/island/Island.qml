@@ -188,8 +188,10 @@ opacity: win.mode === "control" ? 1 : 0
 
     // a click outside the island closes the control center (on Hyprland)
     HyprlandFocusGrab {
+        id: grab
+        property bool rearm: false
         windows: [win]
-        active: Shell.control
-        onCleared: Shell.control = false
+        active: Shell.control && !rearm
+        onCleared: if (!Shell.grabCleared()) { rearm = true; Qt.callLater(() => grab.rearm = false) }
     }
 }

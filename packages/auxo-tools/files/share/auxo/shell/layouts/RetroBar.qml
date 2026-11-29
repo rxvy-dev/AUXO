@@ -125,7 +125,8 @@ PanelWindow {
                    MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: Shell.toggleControl() } }
             Icon {
                 name: Audio.icon; size: 15; color: bar.ink; anchors.verticalCenter: parent.verticalCenter
-                MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: Shell.toggleControl("sound")
+                MouseArea { anchors.fill: parent; anchors.margins: -4; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: e => e.button === Qt.RightButton ? Shell.soundApp() : Shell.openSound()
                             onWheel: e => Audio.setVolume(Audio.volume + (e.angleDelta.y > 0 ? 0.05 : -0.05)) }
             }
             Text { visible: Sys.hasBattery; text: Sys.batteryPct + "%"; font.family: bar.font; font.pixelSize: 13

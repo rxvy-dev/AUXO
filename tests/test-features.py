@@ -626,6 +626,15 @@ check("Aether: packaged with the build buddy patch (on by default, a switch to t
       "aether/axo.py" in patch and '"axo": True' in patch and "Axo watches my builds" in patch
       and "aether" in open(f"{HERE}/packages/build-xbps.sh").read())
 
+print("▲ 5.5.3: the speaker always opens something")
+sh_qml = open(f"{PKG}/share/auxo/shell/Shell.qml").read()
+check("an early Hyprland grab clear doesn't close the control center", "function grabCleared()" in sh_qml
+      and "Shell.grabCleared()" in open(f"{PKG}/share/auxo/shell/island/Island.qml").read()
+      and "Shell.grabCleared()" in open(f"{PKG}/share/auxo/shell/layouts/ControlPopup.qml").read())
+check("speaker: sound page, or the Sound app if it didn't stay open; right-click: the Sound app",
+      "function openSound()" in sh_qml and "auxo-sound" in sh_qml
+      and "Shell.soundApp() : Shell.openSound()" in open(f"{PKG}/share/auxo/shell/island/StatusIcons.qml").read())
+
 print("▲ 5.5: the retro style")
 import auxo_desktops as AD  # noqa: E402
 check("retro is a Hyprland style with its own shell layout", ("retro", "hyprland-retro") in

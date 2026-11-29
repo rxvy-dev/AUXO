@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.5.3
+
+### Fixed
+- **Clicking the speaker icon opens the sound controls again on Hyprland.** Right after the
+  control center opened, Hyprland could report its click-outside-to-close grab as already gone,
+  so the panel closed in the same instant and the click looked like it did nothing. Those early
+  reports are ignored now (the grab is set up again), for the island and for the Windows/Mac
+  popup.
+- If the sound page still doesn't stay open for any reason, the **Sound app window opens
+  instead**, so the speaker always gets you somewhere. **Right-click the speaker** for the Sound
+  app window any time (`auxo-shell soundApp` does the same).
+
 ## 5.5.2
 
 ### Chess: seven levels

@@ -13,8 +13,9 @@ Row {
     Icon {
         name: Audio.icon; size: parent.size
         // click: pick speakers/headphones/mic; scroll: volume
-        MouseArea { anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor
-                    onClicked: Shell.toggleControl("sound")
+        MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: e => e.button === Qt.RightButton ? Shell.soundApp() : Shell.openSound()
                     onWheel: e => Audio.setVolume(Audio.volume + (e.angleDelta.y > 0 ? 0.05 : -0.05)) }
     }
     Row {
