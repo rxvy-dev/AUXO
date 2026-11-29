@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Chess with Axo
+GenericName=Chess
+Comment=Play chess against Axo: five levels, hints, take-backs, and he talks while you play
+Exec=auxo-chess
+Icon=auxo-chess
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=chess;board;game;axo;checkmate;

@@ -89,6 +89,11 @@ GLYPHS = {
                f'<path d="M30 48 Q64 58 98 48 M28 70 Q46 74 52 75" {stroke(5)}/>'
                '<path d="M36 100 L64 56 L92 100 Z" fill="#fff" stroke="#0003" stroke-width="3" stroke-linejoin="round"/>'
                '<path d="M56 69 L64 56 L72 69 L64 64 Z" fill="#0004"/>',
+    # a knight on a checkered base (Chess with Axo)
+    "chess": '<g fill="#fff">'
+             '<path d="M44 96 V86 Q44 78 52 74 L60 66 Q50 62 44 56 L40 46 Q46 30 62 26 L66 18 L72 28 Q90 38 88 66 L86 96 Z"/>'
+             '</g><circle cx="60" cy="40" r="4" fill="#0006"/>'
+             '<rect x="32" y="96" width="64" height="12" rx="4" fill="#fff"/>',
 }
 # app → (glyph, top colour, bottom colour, .desktop name)
 APPS = {
@@ -111,6 +116,7 @@ APPS = {
     "auxo-pins": ("pins", "#f87171", "#b91c1c"),
     "auxo-files": ("files", "#ff5a3c", "#9f1239"),
     "auxo-browser": ("browser", "#ff5a3c", "#7f1d1d"),
+    "auxo-chess": ("chess", "#a3a3a3", "#262626"),
 }
 
 

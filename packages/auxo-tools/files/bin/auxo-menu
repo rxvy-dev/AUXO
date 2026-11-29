@@ -133,6 +133,7 @@ def tree():
         "Learn": [
             ("Keyboard shortcuts", "auxo-keys"),
             ("Lessons from Axo (terminal)", ":term axo"),
+            ("Play chess with Axo", "auxo-chess"),
             ("What's on this PC (auxo-fetch)", ":term auxo-fetch"),
             ("Auxo docs", "xdg-open https://auxolinux.com/docs"),
             ("The Void Linux handbook", "xdg-open https://docs.voidlinux.org"),

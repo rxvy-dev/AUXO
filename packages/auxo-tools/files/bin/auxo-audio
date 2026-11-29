@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""auxo-audio — pick where sound goes (and where it comes from), every way your PC can.
+
+  auxo-audio                     the outputs you can pick (✓ the one in use)
+  auxo-audio inputs              the microphones
+  auxo-audio use WORDS|ID        switch to the first output whose name has WORDS
+                                 (auxo-audio use headphones, auxo-audio use hdmi 2)
+  auxo-audio use-input WORDS|ID  the same for microphones
+  auxo-audio list --json [--input]   for the Auxo Shell's sound page
+
+Headphones on the jack, each HDMI/DisplayPort on the graphics card, USB and Bluetooth: they're
+all listed, even when the sound card is set to a profile that hides them. Picking one switches
+the card's profile and port, makes it the default, and moves what's playing over.
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+from auxo_audio import Audio  # noqa: E402
+
+
+def find(choices, words):
+    if any(c["id"] == words for c in choices):
+        return next(c for c in choices if c["id"] == words)
+    q = words.lower().split()
+    return next((c for c in choices if all(w in c["label"].lower() for w in q)), None)
+
+
+def main():
+    a = sys.argv[1:]
+    au = Audio()
+    if a[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    if a[:1] == ["list"]:
+        kind = "source" if "--input" in a else "sink"
+        print(json.dumps(au.choices(kind)))
+        return 0
+    if a[:1] in (["use"], ["use-input"]):
+        kind = "source" if a[0] == "use-input" else "sink"
+        c = find(au.choices(kind), " ".join(a[1:]))
+        if not c:
+            sys.exit(f"auxo-audio: no {'microphone' if kind == 'source' else 'output'} called {' '.join(a[1:])!r} "
+                     f"(see: auxo-audio{' inputs' if kind == 'source' else ''})")
+        dev = au.use(c["id"], kind)
+        print(f"{'🎤' if kind == 'source' else '🔊'} {c['label']}" + ("" if dev else "  (it didn't show up; is it plugged in?)"))
+        return 0 if dev else 1
+    kind = "source" if a[:1] == ["inputs"] else "sink"
+    cs = au.choices(kind)
+    if not cs:
+        print("No sound devices found. Is PipeWire running? (auxo-tweak doctor)")
+        return 1
+    for c in cs:
+        print(("✓ " if c["current"] else "  ") + c["label"] + ("" if c["active"] else "   (switches the card's profile)"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

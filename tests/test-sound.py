@@ -51,7 +51,8 @@ defaults = {"sink": "alsa_output.pci.analog-stereo", "source": "alsa_input.usb-b
 
 def run(argv, timeout=4):
     if argv[:3] == ["pactl", "--format=json", "list"]:
-        return 0, json.dumps({"sinks": SINKS, "sources": SOURCES, "sink-inputs": APPS}[argv[3]])
+        return 0, json.dumps({"sinks": SINKS, "sources": SOURCES, "sink-inputs": APPS, "cards": [],
+                              "source-outputs": []}[argv[3]])
     if argv[1].startswith("get-default-"):
         return 0, defaults[argv[1].split("-")[-1]] + "\n"
     calls.append(argv[1:])
@@ -111,5 +112,81 @@ for style in ("mac", "windows"):
     w.refresh()
     check(f"{style}: no rebuild when nothing changed", len(w.findChildren(QSlider)) == before)
     w.close()
+
+# ── every port on every card: a desktop with onboard sound (speakers + a headphone jack on one
+#    sink) and an NVIDIA card whose HDMI is switched off (so it has no sink at all)
+CARDS = [
+    {"name": "alsa_card.pci-0000_0c_00.4", "properties": {"device.description": "Starship/Matisse HD Audio Controller",
+                                                         "object.id": "50", "api.alsa.card": "2"},
+     "active_profile": "output:analog-stereo+input:analog-stereo",
+     "profiles": {"output:analog-stereo+input:analog-stereo": {"sinks": 1, "sources": 1, "priority": 6565, "available": True},
+                  "output:analog-stereo": {"sinks": 1, "sources": 0, "priority": 6500, "available": True},
+                  "off": {"sinks": 0, "sources": 0, "priority": 0, "available": True}},
+     "ports": {"analog-output-lineout": {"description": "Line Out", "type": "Line", "availability": "available",
+                                         "profiles": ["output:analog-stereo+input:analog-stereo", "output:analog-stereo"]},
+               "analog-output-headphones": {"description": "Headphones", "type": "Headphones", "availability": "available",
+                                            "profiles": ["output:analog-stereo+input:analog-stereo", "output:analog-stereo"]},
+               "analog-input-mic": {"description": "Microphone", "type": "Mic", "availability": "not available",
+                                    "profiles": ["output:analog-stereo+input:analog-stereo"]}}},
+    {"name": "alsa_card.pci-0000_01_00.1", "properties": {"device.description": "AD102 High Definition Audio Controller",
+                                                         "object.id": "51", "api.alsa.card": "1"},
+     "active_profile": "off",
+     "profiles": {"output:hdmi-stereo": {"sinks": 1, "sources": 0, "priority": 5900, "available": True},
+                  "output:hdmi-stereo-extra1": {"sinks": 1, "sources": 0, "priority": 5700, "available": True},
+                  "off": {"sinks": 0, "sources": 0, "priority": 0, "available": True}},
+     "ports": {"hdmi-output-0": {"description": "HDMI / DisplayPort", "type": "HDMI", "availability": "available",
+                                 "profiles": ["output:hdmi-stereo"]},
+               "hdmi-output-1": {"description": "HDMI / DisplayPort 2", "type": "HDMI", "availability": "not available",
+                                 "profiles": ["output:hdmi-stereo-extra1"]}}}]
+SINKS2 = [{"name": "alsa_output.pci-0000_0c_00.4.analog-stereo", "description": "Starship/Matisse HD Audio Controller Analog Stereo",
+           "volume": vol(60), "mute": False, "properties": {"device.id": "50"},
+           "ports": [{"name": "analog-output-lineout"}, {"name": "analog-output-headphones"}],
+           "active_port": "analog-output-lineout"},
+          {"name": "bluez_output.AA_BB.1", "description": "WH-1000XM4", "volume": vol(40), "mute": False,
+           "properties": {}, "ports": [], "active_port": None}]
+state = {"default": "alsa_output.pci-0000_0c_00.4.analog-stereo", "calls": []}
+
+
+def run2(argv, timeout=4):
+    if argv[:3] == ["pactl", "--format=json", "list"]:
+        return 0, json.dumps({"cards": CARDS, "sinks": SINKS2, "sources": [], "sink-inputs": APPS,
+                              "source-outputs": []}[argv[3]])
+    if argv[1] == "get-default-sink":
+        return 0, state["default"] + "\n"
+    state["calls"].append(argv[1:])
+    if argv[1] == "set-card-profile":              # the HDMI card comes on: its sink appears
+        CARDS[1]["active_profile"] = argv[3]
+        SINKS2.append({"name": "alsa_output.pci-0000_01_00.1.hdmi-stereo", "description": "AD102 HDMI",
+                       "volume": vol(100), "mute": False, "properties": {"device.id": "51"},
+                       "ports": [{"name": "hdmi-output-0"}], "active_port": "hdmi-output-0"})
+    if argv[1] == "set-sink-port":
+        next(x for x in SINKS2 if x["name"] == argv[2])["active_port"] = argv[3]
+    if argv[1] == "set-default-sink":
+        state["default"] = argv[2]
+    return 0, ""
+
+
+a2 = Audio(runner=run2)
+ch = a2.choices("sink")
+labels = [c["label"] for c in ch]
+check("choices: line out, headphones, HDMI (switched off) and Bluetooth", labels == [
+    "Line Out · Built-in audio", "Headphones · Built-in audio", "HDMI / DisplayPort · Graphics card", "WH-1000XM4"])
+check("choices: unplugged HDMI 2 and the mic jack are left out", not any("DisplayPort 2" in x for x in labels))
+check("choices: only the port in use is current", [c["current"] for c in ch] == [True, False, False, False])
+hp = next(c for c in ch if c["label"].startswith("Headphones"))
+a2.use(hp["id"], wait=lambda s: None)
+check("headphones on the same card: the port switches, no profile change",
+      ["set-sink-port", "alsa_output.pci-0000_0c_00.4.analog-stereo", "analog-output-headphones"] in state["calls"]
+      and not any(c[0] == "set-card-profile" for c in state["calls"]))
+check("…and now headphones are current", [c["current"] for c in a2.choices("sink")][:2] == [False, True])
+hd = next(c for c in a2.choices("sink") if c["label"].startswith("HDMI"))
+dev = a2.use(hd["id"], wait=lambda s: None)
+check("HDMI on the graphics card: profile on, default set, what's playing moves over",
+      ["set-card-profile", "alsa_card.pci-0000_01_00.1", "output:hdmi-stereo"] in state["calls"]
+      and dev == "alsa_output.pci-0000_01_00.1.hdmi-stereo" and state["default"] == dev
+      and ["move-sink-input", "42", dev] in state["calls"])
+bt = next(c for c in a2.choices("sink") if c["label"] == "WH-1000XM4")
+a2.use(bt["id"], wait=lambda s: None)
+check("Bluetooth (no card ports): straight to the default", state["default"] == "bluez_output.AA_BB.1")
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

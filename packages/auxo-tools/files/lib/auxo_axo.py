@@ -81,6 +81,7 @@ TIPS = [
     "Your birthday goes in Settings → System. I'll remember.",
     "auxo-menu record records a part of your screen into Videos.",
     "Aether is a code editor made by the same person as Auxo. I watch your builds there.",
+    "Bored? Play chess against me: auxo-chess. I talk a lot when I'm losing.",
 ]
 
 
@@ -228,6 +229,8 @@ KNOWS = [
      "Auxo. I watch your builds there and help with errors.", "sudo auxo-tweak aether on"),
     ("clipboard copy paste history", "Super + V shows the clipboard history.", "auxo-clipboard"),
     ("emoji", "Super + . opens the emoji picker.", ""),
+    ("chess game games play board bored", "Play chess against me! Five levels, from Easy to Grandmaster.",
+     "auxo-chess"),
     ("menu everything", "Super + Alt + Space opens the Auxo menu.", "auxo-menu"),
 ]
 STOP = {"how", "do", "i", "to", "the", "a", "an", "my", "can", "what", "is", "in", "on", "of", "it", "change",

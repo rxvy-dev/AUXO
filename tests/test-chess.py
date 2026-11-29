@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Chess with Axo: the rules (perft against known counts), Axo's play, what he says, and the app
+offscreen (a move, his answer, take-back, hint, settings, carrying on a game).
+  python3 tests/test-chess.py [--shots DIR]"""
+import importlib.machinery
+import importlib.util
+import os
+import random
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PKG = os.path.join(HERE, "packages/auxo-tools/files")
+sys.path.insert(0, os.path.join(PKG, "lib"))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["AUXO_LIB"] = os.path.join(PKG, "lib")
+os.environ["HOME"] = tempfile.mkdtemp()
+import auxo_chess as C  # noqa: E402
+
+SHOTS = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+passed = failed = 0
+
+
+def check(name, ok):
+    global passed, failed
+    print(("  \033[32m✓\033[0m " if ok else "  \033[31m✗\033[0m ") + name)
+    passed, failed = passed + bool(ok), failed + (not ok)
+
+
+def perft(p, d):
+    if d == 0:
+        return 1
+    return sum(perft(p.play(m), d - 1) for m in p.legal())
+
+
+print("▲ the rules")
+for name, fen, d, want in [
+        ("the start", C.START, 3, 8902),
+        ("castling, pins, promotions (kiwipete)", "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", 2, 2039),
+        ("en passant and discovered checks", "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 4, 43238),
+        ("promotion into check", "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", 3, 9467),
+        ("a tricky middle game", "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8", 2, 1486)]:
+    check(f"perft: {name} ({want})", perft(C.Position.from_fen(fen), d) == want)
+p = C.Position.start()
+check("FEN round trip", p.fen() == C.START and C.Position.from_fen(p.fen()).fen() == C.START)
+check("moves from e2e4 and SAN", p.parse("e2e4") == (12, 28, None) and p.san(p.parse("Nf3")) == "Nf3")
+k = C.Position.from_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+check("castling in SAN", k.san(k.parse("e1g1")) == "O-O" and k.san(k.parse("e1c1")) == "O-O-O")
+pr = C.Position.from_fen("8/P6k/8/8/8/8/8/K7 w - - 0 1")
+check("promotion: four choices, e8=Q style SAN", len([m for m in pr.legal() if m[0] == 48]) == 4
+      and pr.san((48, 56, "Q")) == "a8=Q")
+two = C.Position.from_fen("2k5/8/8/8/8/8/8/R4RK1 w - - 0 1")
+check("SAN tells two rooks apart", two.san(two.parse("a1d1")) == "Rad1" and two.san(two.parse("f1d1")) == "Rfd1")
+mate = C.Position.from_fen("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1")
+after = mate.play(mate.parse("Ra8"))
+check("checkmate: Ra8#", mate.san(mate.parse("Ra8")) == "Ra8#" and after.status() == "checkmate")
+check("stalemate", C.Position.from_fen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").status() == "stalemate")
+check("draw: only kings (and a bishop)", C.Position.from_fen("7k/8/8/8/8/8/8/K1B5 w - - 0 1").status() == "material")
+check("draw: fifty moves", C.Position.from_fen("7k/8/8/8/8/8/8/KR6 w - - 100 80").status() == "fifty")
+ep = C.Position.from_fen("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3")
+check("en passant: exf6 takes the pawn beside", ep.play(ep.parse("e5f6")).b[C.sq("f5")] == "."
+      and ep.san(ep.parse("e5f6")) == "exf6")
+
+print("▲ Axo's play")
+for lv in ("easy", "medium", "hard", "expert"):
+    t = time.time()
+    m = C.best_move(C.Position.start(), lv)
+    check(f"{lv}: a legal first move, in time ({time.time() - t:.1f}s)", m in C.Position.start().legal()
+          and time.time() - t < C.LEVELS[lv][1] + 1.5)
+check("medium and up find mate in one", all(mate.san(C.best_move(mate, lv, rng=random.Random(3))) == "Ra8#"
+                                            for lv in ("medium", "hard")))
+hang = C.Position.from_fen("rnb1kbnr/pppp1ppp/8/4p3/3qP3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1")
+check("hard takes a free queen", hang.san(C.best_move(hang, "hard")) == "Nxd4")
+check("the hint is a legal move", C.hint(C.Position.start()) in C.Position.start().legal())
+
+print("▲ what Axo says")
+rng = random.Random(1)
+t, mood = C.react(mate, mate.parse("Ra8"), True, rng=rng)
+check("he mates you: he says so, and celebrates", mood == "celebrate" and "Checkmate" in t)
+t, mood = C.react(mate, mate.parse("Ra8"), False, rng=rng)
+check("you mate him: he says you win", mood == "oops" and any(w in t.lower() for w in ("win", "got me", "next time")))
+t, mood = C.react(hang, hang.parse("Nxd4"), False, rng=rng)
+check("you take his queen", mood == "oops" and ("queen" in t.lower() or "QUEEN" in t))
+cap = C.Position.from_fen("4k3/8/8/3p4/4N3/8/8/4K3 b - - 0 1")
+t, mood = C.react(cap, cap.parse("dxe4"), True, rng=rng)
+check("he takes your knight", "knight" in t.lower() or "Yoink" in t)
+chk = C.Position.from_fen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+t, mood = C.react(chk, chk.parse("Ra8"), True, rng=rng)
+check("he gives check", "Check" in t and mood == "excited")
+t, mood = C.react(C.Position.start(), C.Position.start().parse("e4"), True, rng=random.Random(4))
+check("an ordinary move: he names it", "e4" in t or "Pawn to e4" in t or t.endswith("e4."))
+
+print("▲ the app")
+loader = importlib.machinery.SourceFileLoader("auxo_chess_app", f"{PKG}/bin/auxo-chess")
+spec = importlib.util.spec_from_loader("auxo_chess_app", loader)
+M = importlib.util.module_from_spec(spec)
+sys.modules["auxo_chess_app"] = M
+loader.exec_module(M)
+from PyQt6.QtWidgets import QApplication  # noqa: E402
+app = QApplication([])
+M.U.setup(app, 11)
+
+
+def wait(cond, t=12):
+    end = time.time() + t
+    while time.time() < end and not cond():
+        app.processEvents()
+        time.sleep(0.02)
+    return cond()
+
+
+conf = M.load_conf()
+check("settings: legal moves, last move, coords, take-backs, hints, auto-queen, talk, themes, speed",
+      all(k in conf for k in ("legal", "last", "coords", "undo", "hints", "autoqueen", "talk", "desktop", "theme", "speed")))
+conf.update(speed="instant", level="medium")
+g = M.Game(conf, new=True)
+g.resize(1100, 740)
+g.show()
+check("Axo says hi", bool(g.bubble.text()))
+g.you_moved(g.pos.parse("e2e4"))
+check("you move, Axo answers", wait(lambda: len(g.moves) == 2 and g.pos.turn == "w"))
+check("the move list", g.list.count() == 1 and g.list.item(0).text().strip().startswith("1. e4"))
+check("he said something about his move", bool(g.bubble.text()))
+g.board.sel = C.sq("g1")
+if SHOTS:
+    os.makedirs(SHOTS, exist_ok=True)
+    g.grab().save(os.path.join(SHOTS, "chess.png"))
+g.undo()
+check("undo takes back your move and his", g.moves == [] and g.pos.turn == "w")
+g.hint()
+check("hint: Axo suggests a move", "?" in g.bubble.text() or "try" in g.bubble.text().lower() or "play" in g.bubble.text())
+g.you_moved(g.pos.parse("d2d4"))
+wait(lambda: len(g.moves) == 2)
+g.close()
+g2 = M.Game(M.load_conf())
+check("the game carries on next time", len(g2.moves) == 2 and g2.sans[0] == "d4")
+conf2 = dict(conf, side="black", theme="retro", legal=False)
+g3 = M.Game(conf2, new=True)
+check("you can play black (Axo goes first)", wait(lambda: len(g3.moves) == 1) and g3.you == "b")
+check("the board turns round for black", g3.board.flipped())
+for theme in M.THEMES:
+    g3.conf["theme"] = theme
+    g3.board.repaint()
+check("every board theme draws", True)
+d = M.Settings(conf2)
+check("the settings dialog has every switch", len(d.boxes) == 10 and d.level.count() == 5)
+desk = open(f"{PKG}/applications/auxo-chess.desktop").read()
+check("in the app menu (Games), with its own icon", "Exec=auxo-chess" in desk and "Game;" in desk
+      and os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-chess.svg"))
+
+print(f"\n{passed} passed, {failed} failed")
+sys.exit(1 if failed else 0)

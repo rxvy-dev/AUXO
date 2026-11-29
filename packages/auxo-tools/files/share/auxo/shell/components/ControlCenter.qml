@@ -20,6 +20,7 @@ Item {
               stdout: StdioCollector { onStreamFinished: cc.powerMode = text.trim() || "balanced" } }
     Component.onCompleted: { nlCheck.running = true; pmCheck.running = true; Net.scanNetworks(); cc.page = Shell.controlPage }
     Connections { target: Shell; function onControlChanged() { if (Shell.control) cc.page = Shell.controlPage } }
+    onPageChanged: if (page === "sound") Audio.refreshChoices()
 
     Column {
         id: main
@@ -127,19 +128,31 @@ spacing: 6
             PText { text: "Sound"; font.pixelSize: Theme.textL; font.bold: true; height: 36 }
         }
         PText { text: "Output"; color: Theme.muted; font.pixelSize: Theme.textS }
+        // every port of every card (auxo-audio); the plain PipeWire list if that isn't available
         Repeater {
-            model: Audio.outputs
-            DeviceRow { required property var modelData; node: modelData; icon: "volume-2"
+            model: Audio.outChoices
+            DeviceRow { required property var modelData; text: modelData.label; current: modelData.current
+                        icon: modelData.type === "Headphones" || /headphone|headset|buds|wh-|airpods/i.test(modelData.label) ? "headphone" : "volume-2"
+                        onPicked: Audio.useChoice(modelData, false) }
+        }
+        Repeater {
+            model: Audio.outChoices.length ? [] : Audio.outputs
+            DeviceRow { required property var modelData; text: Audio.label(modelData); icon: "volume-2"
                         current: Audio.sink === modelData; onPicked: Audio.setOutput(modelData) }
         }
-        PText { visible: Audio.outputs.length === 0; text: "No speakers or headphones found"; color: Theme.muted }
+        PText { visible: !Audio.outChoices.length && Audio.outputs.length === 0; text: "No speakers or headphones found"; color: Theme.muted }
         PText { text: "Input"; color: Theme.muted; font.pixelSize: Theme.textS; topPadding: 4 }
         Repeater {
-            model: Audio.inputs
-            DeviceRow { required property var modelData; node: modelData; icon: "mic"
+            model: Audio.inChoices
+            DeviceRow { required property var modelData; text: modelData.label; current: modelData.current; icon: "mic"
+                        onPicked: Audio.useChoice(modelData, true) }
+        }
+        Repeater {
+            model: Audio.inChoices.length ? [] : Audio.inputs
+            DeviceRow { required property var modelData; text: Audio.label(modelData); icon: "mic"
                         current: Audio.source === modelData; onPicked: Audio.setInput(modelData) }
         }
-        PText { visible: Audio.inputs.length === 0; text: "No microphone found"; color: Theme.muted }
+        PText { visible: !Audio.inChoices.length && Audio.inputs.length === 0; text: "No microphone found"; color: Theme.muted }
         PText { visible: Audio.streams.length > 0; text: "Apps"; color: Theme.muted; font.pixelSize: Theme.textS; topPadding: 4 }
         Repeater {
             model: Audio.streams
@@ -160,7 +173,7 @@ spacing: 6
 
     component DeviceRow: Rectangle {
         id: dr
-        property var node
+        property string text
         property string icon
         property bool current
         signal picked()
@@ -171,7 +184,7 @@ spacing: 6
             anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
             spacing: 10
             Icon { name: dr.icon; size: 16; color: dr.current ? Theme.accent : Theme.fg }
-            PText { text: Audio.label(dr.node); width: sound.width - 70; elide: Text.ElideRight }
+            PText { text: dr.text; width: sound.width - 70; elide: Text.ElideRight }
             Icon { name: "check"; size: 14; visible: dr.current; color: Theme.accent }
         }
         MouseArea { id: drm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: dr.picked() }

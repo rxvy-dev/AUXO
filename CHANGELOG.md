@@ -1,5 +1,28 @@
 # Changelog
 
+## 5.5.1
+
+### New: chess with Axo
+- **Chess with Axo** (`auxo-chess`, in the app menu under Games, the Auxo menu → Learn, or ask Axo
+  `?chess`). Pixel-art pieces, click or drag to move, and Axo answers in his speech bubble: he names
+  his moves, gloats when he takes something ("Yoink! One knight."), complains when you do ("Hey!
+  That was my rook!"), panics about his queen, calls check, and says so when he wins or loses.
+- Five levels: Easy, Medium, Hard, Expert, and Grandmaster (Stockfish when it's installed). All the
+  rules: castling, en passant, promotion (pick the piece, or auto-queen), checkmate, stalemate,
+  repetition, the 50-move rule and not enough material.
+- Settings: show where a piece can go, highlight the last move, show check, coordinates, board
+  colours (your accent, classic wood, Retro 98, Eclipse), take-backs, hints, flip the board, how fast
+  Axo moves, and whether he talks (here, or on the desktop too). A game you leave is still there next
+  time.
+
+### Fixed
+- **Choosing the sound device works with every port of every card.** Headphones on the jack, each
+  HDMI/DisplayPort on the graphics card, USB and Bluetooth are all listed, even when the sound card's
+  profile hides them, and picking one switches the card's profile and port, makes it the default and
+  moves what's already playing (it used to only switch between devices that were already active, and
+  playing apps sometimes stayed where they were). Same in the Auxo Shell, `auxo-sound`, and the new
+  `auxo-audio` (`auxo-audio use headphones`).
+
 ## 5.5.0 "Eclipse"
 
 Auxo 5.5, codename **Eclipse**. Axo moves out of the terminal and onto your desktop, he learns to

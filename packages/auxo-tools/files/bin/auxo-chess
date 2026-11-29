@@ -1,0 +1,739 @@
+#!/usr/bin/env python3
+"""auxo-chess — play chess against Axo.
+
+  auxo-chess                       a new game (or carry on the one you left)
+  auxo-chess --level easy|medium|hard|expert|grandmaster
+  auxo-chess --black               you play black (Axo starts)
+  auxo-chess --new                 start fresh, even if a game was going
+
+Axo talks while you play: about his moves, your captures, checks, and who wins. Settings (the gear)
+has the rest: show legal moves, highlight the last move, coordinates, board colours, take-backs,
+auto-queen, hints, how fast Axo moves, and whether he talks (here, or on the desktop too).
+"""
+import json
+import os
+import random
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_chess as C  # noqa: E402
+import auxo_ui as U  # noqa: E402
+
+from PyQt6.QtCore import QObject, QPoint, QRect, Qt, QThread, QTimer, pyqtSignal  # noqa: E402
+from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPixmap  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,  # noqa: E402
+                             QFormLayout, QHBoxLayout, QLabel, QListWidget, QMenu, QMessageBox, QPushButton,
+                             QSizePolicy, QVBoxLayout, QWidget)
+
+HOME = os.path.expanduser("~")
+CONF = os.path.join(HOME, ".config/auxo/chess.json")
+SAVE = os.path.join(HOME, ".local/state/auxo/chess-game.json")
+DEFAULTS = {
+    "level": "medium",          # easy, medium, hard, expert, grandmaster
+    "side": "white",            # white, black, random
+    "legal": True,              # dots where the picked piece can go
+    "last": True,               # highlight the last move
+    "check": True,              # the king in check glows red
+    "coords": True,             # a–h and 1–8 round the board
+    "undo": True,               # take-backs allowed
+    "hints": True,              # the Hint button
+    "autoqueen": False,         # promote to a queen without asking
+    "talk": True,               # Axo's speech bubble
+    "desktop": False,           # Axo on the desktop says it too (auxo-axo say)
+    "theme": "auxo",            # auxo (your accent), classic, retro, mono
+    "speed": "natural",         # instant, natural (a little pause, like he's thinking)
+    "flip": False,              # look at the board from black's side
+}
+THEMES = {"auxo": "Auxo (your accent)", "classic": "Classic wood", "retro": "Retro 98", "mono": "Eclipse (black & white)"}
+
+# the pieces: pixel art drawn for Auxo, 12×12 ('#' body; the outline is added)
+PIECES = {
+    "P": ["............", "............", ".....##.....", "....####....", "....####....", ".....##.....",
+          "....####....", "...######...", "....####....", "...######...", "..########..", "..########.."],
+    "R": ["............", "..##.##.##..", "..########..", "...######...", "...######...", "...######...",
+          "...######...", "...######...", "..########..", "..########..", ".##########.", ".##########."],
+    "N": ["............", "....##......", "...#####....", "..#######...", "..##.#####..", ".#########..",
+          ".####.####..", "......####..", ".....#####..", "....######..", "..########..", ".##########."],
+    "B": [".....##.....", "....####....", "...##.###...", "...#.####...", "...######...", "....####....",
+          ".....##.....", "....####....", "...######...", "..########..", ".##########.", ".##########."],
+    "Q": ["#...#..#...#", "##.##..##.##", "############", ".##########.", "..########..", "...######...",
+          "....####....", "...######...", "..########..", "..########..", ".##########.", ".##########."],
+    "K": [".....##.....", "....####....", ".....##.....", "..##.##.##..", ".##########.", ".##########.",
+          "..########..", "...######...", "....####....", "...######...", "..########..", ".##########."],
+}
+
+
+def load_conf():
+    c = dict(DEFAULTS)
+    try:
+        c.update(json.load(open(CONF)))
+    except (OSError, ValueError):
+        pass
+    return c
+
+
+def save_conf(c):
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    with open(CONF, "w") as f:
+        json.dump(c, f, indent=2)
+
+
+def piece_image(p, px):
+    """One piece as a QImage, px screen pixels per art pixel."""
+    art = PIECES[p.upper()]
+    w_side = p.isupper()
+    body = QColor("#f4efe6") if w_side else QColor("#1c1a20")
+    edge = QColor("#1c1a20") if w_side else QColor("#e9e4ee")
+    shine = QColor("#ffffff") if w_side else QColor("#4a4652")
+    n = 14
+    img = QImage(n * px, n * px, QImage.Format.Format_ARGB32)
+    img.fill(Qt.GlobalColor.transparent)
+    g = [["."] * n for _ in range(n)]
+    for y, row in enumerate(art):
+        for x, ch in enumerate(row):
+            g[y + 1][x + 1] = ch
+    qp = QPainter(img)
+    for y in range(n):
+        for x in range(n):
+            if g[y][x] == "#":
+                top_left = (y > 0 and g[y - 1][x] != "#") or (x > 0 and g[y][x - 1] != "#")
+                qp.fillRect(x * px, y * px, px, px, shine if top_left and (x + y) % 3 == 0 else body)
+            elif any(0 <= y + dy < n and 0 <= x + dx < n and g[y + dy][x + dx] == "#"
+                     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                qp.fillRect(x * px, y * px, px, px, edge)
+    qp.end()
+    return img
+
+
+class Board(QWidget):
+    moved = pyqtSignal(tuple)
+
+    def __init__(self, game):
+        super().__init__()
+        self.game = game
+        self.sel = None
+        self.drag = None            # (square, QPoint) while dragging
+        self.cache = {}
+        self.setMinimumSize(440, 440)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMouseTracking(True)
+
+    # geometry
+    def geom(self):
+        side = min(self.width(), self.height())
+        margin = 22 if self.game.conf["coords"] else 6
+        cell = (side - 2 * margin) // 8
+        x0 = (self.width() - cell * 8) // 2
+        y0 = (self.height() - cell * 8) // 2
+        return x0, y0, cell
+
+    def flipped(self):
+        return self.game.conf["flip"] != (self.game.you == "b")
+
+    def rect_of(self, s):
+        x0, y0, cell = self.geom()
+        f, r = s % 8, s // 8
+        if self.flipped():
+            f, r = 7 - f, 7 - r
+        return QRect(x0 + f * cell, y0 + (7 - r) * cell, cell, cell)
+
+    def square_at(self, pt):
+        x0, y0, cell = self.geom()
+        f, r = (pt.x() - x0) // cell, 7 - (pt.y() - y0) // cell
+        if not (0 <= f < 8 and 0 <= r < 8):
+            return None
+        if self.flipped():
+            f, r = 7 - f, 7 - r
+        return r * 8 + f
+
+    def colours(self):
+        c = self.game.c
+        t = self.game.conf["theme"]
+        if t == "classic":
+            return QColor("#f0d9b5"), QColor("#b58863"), QColor("#7a5a3a")
+        if t == "retro":
+            return QColor("#c0c0c0"), QColor("#008080"), QColor("#000080")
+        if t == "mono":
+            return QColor("#9ca3af"), QColor("#2a2a30"), QColor("#e5e7eb")
+        acc = QColor(c["accent"])
+        # light squares: warm grey with a touch of your accent; dark ones: your accent, deep
+        light = QColor(int(200 + acc.red() * .1), int(194 + acc.green() * .1), int(200 + acc.blue() * .1))
+        dark = QColor(int(acc.red() * .5 + 22), int(acc.green() * .5 + 20), int(acc.blue() * .5 + 26))
+        return light, dark, acc
+
+    def pix(self, p, cell):
+        px = max(2, cell // 14)
+        key = (p, px)
+        if key not in self.cache:
+            self.cache[key] = QPixmap.fromImage(piece_image(p, px))
+        return self.cache[key]
+
+    def paintEvent(self, _e):
+        g = self.game
+        pos = g.pos
+        qp = QPainter(self)
+        light, dark, acc = self.colours()
+        x0, y0, cell = self.geom()
+        for s in range(64):
+            r = self.rect_of(s)
+            qp.fillRect(r, light if (s % 8 + s // 8) % 2 else dark)
+        hi = QColor(acc)
+        hi.setAlpha(95)
+        if g.conf["last"] and g.moves:
+            for s in g.moves[-1][:2]:
+                qp.fillRect(self.rect_of(s), hi)
+        if g.conf["check"] and pos.in_check():
+            k = pos.king(pos.turn == "w")
+            red = QColor("#ef4444")
+            red.setAlpha(150)
+            qp.fillRect(self.rect_of(k).adjusted(2, 2, -2, -2), red)
+        if self.sel is not None:
+            sel = QColor(acc)
+            sel.setAlpha(170)
+            qp.fillRect(self.rect_of(self.sel), sel)
+        # pieces
+        for s, p in enumerate(pos.b):
+            if p == "." or (self.drag and self.drag[0] == s):
+                continue
+            pm = self.pix(p, cell)
+            r = self.rect_of(s)
+            qp.drawPixmap(r.x() + (cell - pm.width()) // 2, r.y() + (cell - pm.height()) // 2, pm)
+        # where the picked piece can go
+        if g.conf["legal"] and self.sel is not None:
+            for m in g.legal:
+                if m[0] == self.sel:
+                    r = self.rect_of(m[1])
+                    dot = QColor(acc)
+                    dot.setAlpha(200)
+                    qp.setPen(Qt.PenStyle.NoPen)
+                    qp.setBrush(dot)
+                    if pos.b[m[1]] != "." or (pos.b[m[0]] in "Pp" and m[1] == pos.ep):
+                        qp.setBrush(Qt.BrushStyle.NoBrush)
+                        pen = qp.pen()
+                        pen.setStyle(Qt.PenStyle.SolidLine)
+                        pen.setColor(dot)
+                        pen.setWidth(max(3, cell // 14))
+                        qp.setPen(pen)
+                        qp.drawRect(r.adjusted(3, 3, -3, -3))
+                    else:
+                        d = max(8, cell // 4)
+                        qp.drawRect(r.center().x() - d // 2, r.center().y() - d // 2, d, d)   # square dots: pixel style
+        # coordinates
+        if g.conf["coords"]:
+            qp.setPen(QColor(g.c["muted"]))
+            f = QFont(U.FONT)
+            f.setPixelSize(12)
+            qp.setFont(f)
+            for i in range(8):
+                fl = "abcdefgh"[7 - i if self.flipped() else i]
+                rk = str(8 - i if not self.flipped() else i + 1)
+                qp.drawText(QRect(x0 + i * cell, y0 + 8 * cell + 2, cell, 18), Qt.AlignmentFlag.AlignCenter, fl)
+                qp.drawText(QRect(x0 - 20, y0 + i * cell, 18, cell), Qt.AlignmentFlag.AlignCenter, rk)
+        # the dragged piece follows the mouse
+        if self.drag:
+            p = pos.b[self.drag[0]]
+            pm = self.pix(p, cell)
+            qp.drawPixmap(self.drag[1].x() - pm.width() // 2, self.drag[1].y() - pm.height() // 2, pm)
+        qp.end()
+
+    # picking and moving: click a piece then a square, or drag it
+    def mousePressEvent(self, e):
+        g = self.game
+        if not g.your_turn():
+            return
+        s = self.square_at(e.position().toPoint())
+        if s is None:
+            return
+        if self.sel is not None and any(m[0] == self.sel and m[1] == s for m in g.legal):
+            self.try_move(self.sel, s)
+            return
+        p = g.pos.b[s]
+        if p != "." and (p.isupper() == (g.pos.turn == "w")):
+            self.sel = s
+            self.drag = (s, e.position().toPoint())
+        else:
+            self.sel = None
+        self.update()
+
+    def mouseMoveEvent(self, e):
+        if self.drag:
+            self.drag = (self.drag[0], e.position().toPoint())
+            self.update()
+
+    def mouseReleaseEvent(self, e):
+        if not self.drag:
+            return
+        s0 = self.drag[0]
+        self.drag = None
+        s = self.square_at(e.position().toPoint())
+        if s is not None and s != s0 and any(m[0] == s0 and m[1] == s for m in self.game.legal):
+            self.try_move(s0, s)
+        self.update()
+
+    def try_move(self, s, t):
+        g = self.game
+        opts = [m for m in g.legal if m[0] == s and m[1] == t]
+        if not opts:
+            return
+        m = opts[0]
+        if len(opts) > 1:                                  # a promotion
+            if g.conf["autoqueen"]:
+                m = next(x for x in opts if x[2] == "Q")
+            else:
+                menu = QMenu(self)
+                acts = {menu.addAction(C.NAME[x[2]].capitalize()): x for x in sorted(opts, key=lambda x: "QRBN".index(x[2]))}
+                r = self.rect_of(t)
+                a = menu.exec(self.mapToGlobal(QPoint(r.x(), r.bottom())))
+                if not a:
+                    return
+                m = acts[a]
+        self.sel = None
+        self.moved.emit(m)
+
+
+class Thinker(QObject):
+    done = pyqtSignal(object)
+
+    def __init__(self, pos, level, history):
+        super().__init__()
+        self.pos, self.level, self.history = pos, level, history
+
+    def run(self):
+        self.done.emit(C.best_move(self.pos, self.level, self.history))
+
+
+class AxoFace(QLabel):
+    """Axo, animated: his mood's strip of frames, in your accent."""
+
+    def __init__(self, c, scale=5):
+        super().__init__()
+        self.scale, self.frame, self.mood, self.strips = scale, 0, "wave", {}
+        try:
+            import auxo_axo_art
+            d = os.path.join(HOME, ".cache/auxo/axo", (c["accent"] + c["accent2"]).replace("#", ""))
+            if not os.path.exists(os.path.join(d, "axo.json")):
+                auxo_axo_art.write_strips(d, c["accent"], c["accent2"])
+            self.dir = d
+            self.meta = json.load(open(os.path.join(d, "axo.json")))
+        except Exception:  # noqa: BLE001 — no Axo art: no face, the game still works
+            self.dir, self.meta = None, {"moods": {}, "w": 22, "h": 24}
+        self.setFixedSize(self.meta["w"] * scale, self.meta["h"] * scale)
+        self.t = QTimer(self)
+        self.t.timeout.connect(self.tick)
+        self.t.start(320)
+        self.set_mood("wave")
+
+    def set_mood(self, mood):
+        if mood not in self.meta["moods"]:
+            mood = "idle"
+        self.mood, self.frame = mood, 0
+        self.tick()
+
+    def tick(self):
+        if not self.dir:
+            return
+        if self.mood not in self.strips:
+            self.strips[self.mood] = QPixmap(os.path.join(self.dir, f"axo-{self.mood}.png"))
+        strip = self.strips[self.mood]
+        n = max(1, self.meta["moods"].get(self.mood, 1))
+        w, h = self.meta["w"], self.meta["h"]
+        img = strip.copy(self.frame * w, 0, w, h).scaled(w * self.scale, h * self.scale,
+                                                           Qt.AspectRatioMode.KeepAspectRatio,
+                                                           Qt.TransformationMode.FastTransformation)
+        self.setPixmap(img)
+        self.frame = (self.frame + 1) % n
+
+
+class Settings(QDialog):
+    def __init__(self, conf, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Chess settings")
+        self.conf = dict(conf)
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        self.level = QComboBox()
+        for k, name in C.LEVEL_NAMES.items():
+            if k == "grandmaster" and not C.stockfish():
+                name = "Grandmaster (install stockfish for the real thing)"
+            self.level.addItem(name, k)
+        self.level.setCurrentIndex(max(0, self.level.findData(conf["level"])))
+        form.addRow("Axo plays", self.level)
+        self.side = QComboBox()
+        for k, name in (("white", "White (you go first)"), ("black", "Black (Axo goes first)"), ("random", "Random")):
+            self.side.addItem(name, k)
+        self.side.setCurrentIndex(max(0, self.side.findData(conf["side"])))
+        form.addRow("You play", self.side)
+        self.theme = QComboBox()
+        for k, name in THEMES.items():
+            self.theme.addItem(name, k)
+        self.theme.setCurrentIndex(max(0, self.theme.findData(conf["theme"])))
+        form.addRow("Board", self.theme)
+        self.speed = QComboBox()
+        self.speed.addItem("Takes a moment, like he's thinking", "natural")
+        self.speed.addItem("Instantly", "instant")
+        self.speed.setCurrentIndex(max(0, self.speed.findData(conf["speed"])))
+        form.addRow("Axo moves", self.speed)
+        lay.addLayout(form)
+        self.boxes = {}
+        for key, text in (("legal", "Show where a piece can go"), ("last", "Highlight the last move"),
+                          ("check", "Show when a king is in check"), ("coords", "Show a–h and 1–8"),
+                          ("undo", "Allow take-backs (Undo)"), ("hints", "Show the Hint button"),
+                          ("autoqueen", "Promote to a queen without asking"), ("flip", "Flip the board"),
+                          ("talk", "Axo talks while we play"), ("desktop", "…and says it on the desktop too")):
+            b = QCheckBox(text)
+            b.setChecked(bool(conf.get(key)))
+            self.boxes[key] = b
+            lay.addWidget(b)
+        note = QLabel("Difficulty and side start with the next game.")
+        note.setObjectName("muted")
+        lay.addWidget(note)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def result_conf(self):
+        c = dict(self.conf)
+        c["level"], c["side"] = self.level.currentData(), self.side.currentData()
+        c["theme"], c["speed"] = self.theme.currentData(), self.speed.currentData()
+        for k, b in self.boxes.items():
+            c[k] = b.isChecked()
+        return c
+
+
+class Game(QWidget):
+    def __init__(self, conf, new=False):
+        super().__init__()
+        self.conf = conf
+        self.c = U.colors()
+        self.rng = random.Random()
+        self.thread = None
+        self.setWindowTitle("Chess with Axo")
+        self.resize(1040, 720)
+        a, bg, bg2, line, fg, mut = (self.c["accent"], self.c["bg"], self.c.get("bg2", "#111114"),
+                                     self.c.get("line", "#2a282e"), self.c["fg"], self.c["muted"])
+        self.setStyleSheet(f"""
+            QWidget {{ background: {bg}; color: {fg}; font-family: "{U.FONT}"; font-size: 14px; }}
+            QLabel#bubble {{ background: {bg2}; border: 2px solid {a}; padding: 10px 12px; font-size: 15px; }}
+            QLabel#status {{ font-size: 16px; color: {a}; }}
+            QLabel#muted {{ color: {mut}; font-size: 12px; }}
+            QLabel#caps {{ font-size: 20px; }}
+            QListWidget {{ background: {bg2}; border: 1px solid {line}; font-family: "{U.MONO}"; font-size: 14px; }}
+            QPushButton {{ background: {bg2}; border: 1px solid {line}; padding: 8px 12px; }}
+            QPushButton:hover {{ border-color: {a}; }}
+            QPushButton:disabled {{ color: {mut}; }}
+            QComboBox, QCheckBox {{ padding: 4px; }}
+        """)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(14, 14, 14, 14)
+        root.setSpacing(16)
+        self.pos = C.Position.start()
+        self.legal = self.pos.legal()
+        self.moves, self.sans, self.history, self.positions = [], [], [], []
+        self.you = "w"
+        self.board = Board(self)
+        self.board.moved.connect(self.you_moved)
+        root.addWidget(self.board, 3)
+
+        side = QVBoxLayout()
+        side.setSpacing(10)
+        top = QHBoxLayout()
+        self.face = AxoFace(self.c)
+        top.addWidget(self.face, 0, Qt.AlignmentFlag.AlignTop)
+        self.bubble = QLabel("")
+        self.bubble.setObjectName("bubble")
+        self.bubble.setWordWrap(True)
+        self.bubble.setMinimumWidth(200)
+        self.bubble.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        top.addWidget(self.bubble, 1)
+        side.addLayout(top)
+        self.status = QLabel("")
+        self.status.setObjectName("status")
+        side.addWidget(self.status)
+        self.caps_axo = QLabel("")
+        self.caps_you = QLabel("")
+        t = QLabel("Axo has taken")
+        t.setObjectName("muted")
+        side.addWidget(t)
+        side.addWidget(self.caps_axo)
+        self.list = QListWidget()
+        side.addWidget(self.list, 1)
+        t = QLabel("You have taken")
+        t.setObjectName("muted")
+        side.addWidget(t)
+        side.addWidget(self.caps_you)
+        row = QHBoxLayout()
+        self.b_new = QPushButton("New game")
+        self.b_undo = QPushButton("Undo")
+        self.b_hint = QPushButton("Hint")
+        self.b_resign = QPushButton("Resign")
+        self.b_set = QPushButton("Settings")
+        for b in (self.b_new, self.b_undo, self.b_hint, self.b_resign, self.b_set):
+            row.addWidget(b)
+        side.addLayout(row)
+        self.b_new.clicked.connect(lambda: self.new_game())
+        self.b_undo.clicked.connect(self.undo)
+        self.b_hint.clicked.connect(self.hint)
+        self.b_resign.clicked.connect(self.resign)
+        self.b_set.clicked.connect(self.settings)
+        self.level_label = QLabel("")
+        self.level_label.setObjectName("muted")
+        side.addWidget(self.level_label)
+        wrap = QWidget()
+        wrap.setLayout(side)
+        wrap.setMinimumWidth(330)
+        root.addWidget(wrap, 2)
+        self.over = None
+        if new or not self.resume():
+            self.new_game(first=True)
+
+    # ── the game ───────────────────────────────────────────────────────────────────────────
+    def say(self, text, mood=None):
+        if mood:
+            self.face.set_mood(mood)
+        if not text:
+            return
+        if self.conf["talk"]:
+            self.bubble.setText(text)
+            self.bubble.show()
+        if self.conf["desktop"]:
+            try:
+                subprocess.Popen(["auxo-axo", "say", text, mood or "happy"], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+
+    def new_game(self, first=False):
+        if not first and self.moves and not self.over:
+            if QMessageBox.question(self, "New game", "Start a new game? This one ends here.") != \
+                    QMessageBox.StandardButton.Yes:
+                return
+        side = self.conf["side"]
+        if side == "random":
+            side = self.rng.choice(["white", "black"])
+        self.you = "w" if side == "white" else "b"
+        self.level = self.conf["level"]
+        self.pos = C.Position.start()
+        self.moves, self.sans, self.positions, self.over = [], [], [self.pos.key()], None
+        self.refresh()
+        self.say(C.axo_line("start_white" if self.you == "w" else "start_black", self.rng), "wave")
+        if self.you == "b":
+            self.axo_turn()
+
+    def your_turn(self):
+        return not self.over and self.pos.turn == self.you and not (self.thread and self.thread.isRunning())
+
+    def push(self, m):
+        before = self.pos
+        self.sans.append(before.san(m))
+        self.moves.append(m)
+        self.pos = before.play(m)
+        self.positions.append(self.pos.key())
+        return before
+
+    def you_moved(self, m):
+        if not self.your_turn():
+            return
+        before = self.push(m)
+        text, mood = C.react(before, m, False, self.positions[:-1], self.rng)
+        self.say(text, mood)
+        self.after_move()
+        if not self.over:
+            QTimer.singleShot(250, self.axo_turn)
+
+    def axo_turn(self):
+        if self.over or self.pos.turn == self.you:
+            return
+        self.face.set_mood("think")
+        self.status.setText("Axo is thinking…")
+        self.refresh_buttons()
+        self.thinker = Thinker(self.pos, self.level, list(self.positions))
+        self.thread = QThread()
+        self.thinker.moveToThread(self.thread)
+        self.thread.started.connect(self.thinker.run)
+        self.thinker.done.connect(self.axo_found)
+        self.thinker.done.connect(self.thread.quit)
+        self._t0 = __import__("time").time()
+        self.thread.start()
+
+    def axo_found(self, m):
+        if m is None or self.over:
+            return
+        import time
+        delay = 0 if self.conf["speed"] == "instant" else max(0, 0.7 + self.rng.random() * 0.6 - (time.time() - self._t0))
+        QTimer.singleShot(int(delay * 1000), lambda: self.axo_plays(m))
+
+    def axo_plays(self, m):
+        if self.over or self.pos.turn == self.you or m not in self.pos.legal():
+            return
+        before = self.push(m)
+        text, mood = C.react(before, m, True, self.positions[:-1], self.rng)
+        self.say(text, mood)
+        self.after_move()
+
+    def after_move(self):
+        st = self.pos.status(self.positions[:-1])
+        if st != "play":
+            if st == "checkmate":
+                self.over = "axo" if self.pos.turn == self.you else "you"
+            else:
+                self.over = "draw"
+            self.status_text = {"axo": "Checkmate: Axo wins", "you": "Checkmate: you win!",
+                                "draw": {"stalemate": "Stalemate: a draw", "fifty": "Draw: 50 moves without a capture",
+                                         "repetition": "Draw: the same position three times",
+                                         "material": "Draw: nobody can checkmate"}.get(st, "Draw")}[self.over]
+        self.save()
+        self.refresh()
+
+    def undo(self):
+        if not self.conf["undo"] or not self.moves or (self.thread and self.thread.isRunning()):
+            return
+        # take back to your last turn (your move and Axo's answer)
+        steps = 1 if self.pos.turn == self.you and self.over else (2 if self.pos.turn == self.you else 1)
+        steps = min(steps, len(self.moves))
+        moves = self.moves[:-steps]
+        self.replay(moves)
+        if self.pos.turn != self.you and moves:              # Axo started and it's his turn again
+            self.replay(moves[:-1])
+        self.over = None
+        self.say(C.axo_line("undo", self.rng), "happy")
+        self.save()
+        self.refresh()
+        if self.pos.turn != self.you:
+            self.axo_turn()
+
+    def replay(self, moves):
+        self.pos = C.Position.start()
+        self.moves, self.sans, self.positions = [], [], [self.pos.key()]
+        for m in moves:
+            self.push(m)
+
+    def hint(self):
+        if not self.your_turn():
+            return
+        m = C.hint(self.pos, self.positions)
+        if m:
+            self.board.sel = m[0]
+            self.board.update()
+            self.say(C.axo_line("hint", self.rng, san=self.pos.san(m)), "think")
+
+    def resign(self):
+        if self.over or not self.moves:
+            return
+        if QMessageBox.question(self, "Resign", "Give this game to Axo?") != QMessageBox.StandardButton.Yes:
+            return
+        self.over = "axo"
+        self.status_text = "You resigned: Axo wins"
+        self.say(C.axo_line("resign", self.rng), "happy")
+        self.save()
+        self.refresh()
+
+    def settings(self):
+        d = Settings(self.conf, self)
+        if d.exec():
+            self.conf = d.result_conf()
+            save_conf(self.conf)
+            self.refresh()
+
+    # ── saving the game you're in ──────────────────────────────────────────────────────────
+    def save(self):
+        try:
+            os.makedirs(os.path.dirname(SAVE), exist_ok=True)
+            with open(SAVE, "w") as f:
+                json.dump({"you": self.you, "level": self.level, "over": self.over,
+                           "moves": [C.sq_name(s) + C.sq_name(t) + (p or "").lower() for s, t, p in self.moves]}, f)
+        except OSError:
+            pass
+
+    def resume(self):
+        try:
+            d = json.load(open(SAVE))
+        except (OSError, ValueError):
+            return False
+        if d.get("over") or not d.get("moves"):
+            return False
+        self.you, self.level = d.get("you", "w"), d.get("level", self.conf["level"])
+        self.pos = C.Position.start()
+        self.moves, self.sans, self.positions, self.over = [], [], [self.pos.key()], None
+        for u in d["moves"]:
+            m = self.pos.parse(u)
+            if not m:
+                return False
+            self.push(m)
+        self.refresh()
+        self.say("Welcome back! Let's finish this game.", "wave")
+        if self.pos.turn != self.you:
+            self.axo_turn()
+        return True
+
+    # ── showing it ─────────────────────────────────────────────────────────────────────────
+    def taken_strip(self, white_side):
+        """The pieces of `white_side` that are off the board, in a row."""
+        start = C.Position.start().b
+        left = [p for p in self.pos.b if p != "." and p.isupper() == white_side]
+        gone = []
+        for t in "QRBNP":
+            k = t if white_side else t.lower()
+            gone += [k] * max(0, start.count(k) - left.count(k))
+        px = 2
+        size = 14 * px
+        img = QPixmap(max(1, len(gone)) * (size - 6) + 6, size)
+        img.fill(Qt.GlobalColor.transparent)
+        qp = QPainter(img)
+        for i, p in enumerate(gone):
+            qp.drawImage(i * (size - 6), 0, piece_image(p, px))
+        qp.end()
+        return img
+
+    def refresh_buttons(self):
+        busy = bool(self.thread and self.thread.isRunning())
+        self.b_undo.setVisible(self.conf["undo"])
+        self.b_undo.setEnabled(bool(self.moves) and not busy)
+        self.b_hint.setVisible(self.conf["hints"])
+        self.b_hint.setEnabled(self.your_turn())
+        self.b_resign.setEnabled(bool(self.moves) and not self.over and not busy)
+
+    def refresh(self):
+        self.legal = self.pos.legal()
+        self.board.sel = None
+        self.list.clear()
+        for i in range(0, len(self.sans), 2):
+            pair = self.sans[i:i + 2]
+            self.list.addItem(f"{i // 2 + 1:>3}. {pair[0]:<8}{pair[1] if len(pair) > 1 else ''}")
+        self.list.scrollToBottom()
+        # what each side has taken, as little pieces
+        you_white = self.you == "w"
+        self.caps_you.setPixmap(self.taken_strip(not you_white))
+        self.caps_axo.setPixmap(self.taken_strip(you_white))
+        if self.over:
+            self.status.setText(self.status_text)
+        elif self.pos.turn == self.you:
+            self.status.setText("Your move" + (" — check!" if self.pos.in_check() else ""))
+        self.level_label.setText(f"Axo: {C.LEVEL_NAMES.get(self.level, self.level)} · you play "
+                                 f"{'white' if self.you == 'w' else 'black'}")
+        self.refresh_buttons()
+        self.board.update()
+
+
+def main():
+    a = sys.argv[1:]
+    if "-h" in a or "--help" in a:
+        print(__doc__.strip())
+        return 0
+    conf = load_conf()
+    if "--level" in a:
+        conf["level"] = a[a.index("--level") + 1]
+    if "--black" in a:
+        conf["side"] = "black"
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("Chess with Axo")
+    app.setDesktopFileName("auxo-chess")
+    U.setup(app, 11)
+    g = Game(conf, new="--new" in a or "--level" in a or "--black" in a)
+    g.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
