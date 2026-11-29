@@ -1,0 +1,7 @@
+[Sound Theme]
+Name=Auxo Retro
+Comment=Auxo's retro layout sounds (made for Auxo)
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

@@ -177,7 +177,7 @@ terminal-box: "term_*.png"
     left = 0
     width = 100%
     align = "center"
-    text = "// 5.0  BLOODMOON"
+    text = "// 5.5  ECLIPSE"
     color = "{c['accent']}"
     font = "{small}"
 }}

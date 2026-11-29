@@ -14,7 +14,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-/work}
 OUT=${OUT:-$HERE/../../out/hyprland}
 ORDER="libspng glaze hyprutils07 hyprland-protocols hyprlang hyprcursor hyprgraphics aquamarine
-       hyprland-qt-support hyprland-qtutils hyprland hyprlock hypridle hyprpaper xdg-desktop-portal-hyprland"
+       hyprland-qt-support hyprland-qtutils hyprland hyprlock hypridle hyprpaper xdg-desktop-portal-hyprland
+       hyprbars"
 
 id builder >/dev/null 2>&1 || useradd -G xbuilder -M builder
 mkdir -p "$WORK" "$OUT"
@@ -31,7 +32,7 @@ sudo -Eu builder common/travis/prepare.sh
 common/travis/fetch-xtools.sh
 
 # helpers Hyprland runs without (its pop-up dialogs): a failure here doesn't stop the build
-OPTIONAL=" hyprland-qt-support hyprland-qtutils "
+OPTIONAL=" hyprland-qt-support hyprland-qtutils hyprbars "   # hyprbars: the retro style's title bars
 for p in $ORDER; do
   echo "::group::Building $p"
   if ! sudo -Eu builder ./xbps-src -j"$(nproc)" -s -H "$WORK/hostdir" pkg "$p"; then

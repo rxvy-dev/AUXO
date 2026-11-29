@@ -18,6 +18,7 @@ CATALOG = [
          "steam"),
         ("com.spotify.Client", "flathub", "Spotify", "Music and podcasts", "spotify"),
         ("obs", "void", "OBS Studio", "Record and stream your screen", "com.obsproject.Studio"),
+        ("aether on", "auxo", "Aether", "A fast IDE by Auxo's maker. Axo helps with your build errors", "aether"),
         ("vscode", "void", "Code - OSS", "VS Code, built from the open-source code", "code-oss"),
     ]),
     ("Games", [
@@ -121,6 +122,8 @@ class Store:
             return app["id"] in self.void_installed()
         if app["source"] == "flathub":
             return app["id"] in self.flat_installed()
+        if app["source"] == "auxo" and app["id"].startswith("aether"):
+            return "aether" in self.void_installed()
         if app["source"] == "auxo" and app["id"].startswith("gaming"):
             return "steam" in self.void_installed() or "com.valvesoftware.Steam" in self.flat_installed()
         return False

@@ -1,5 +1,50 @@
 # Changelog
 
+## 5.5.0 "Eclipse"
+
+Auxo 5.5, codename **Eclipse**. Axo moves out of the terminal and onto your desktop, he learns to
+help you code, and there's a new style straight out of 1998.
+
+### Highlights
+- **Axo lives on your desktop.** The pixel helper floats in a corner of the screen, walks along the
+  tops of your windows, or sits in the bar next to the clock: you pick in **Settings → Axo** (or
+  `auxo-axo mode corner|walk|bar|off`). He's drawn in your accent and animated:
+  - sleepy, with Zzz, late at night, and a big yawn in the morning
+  - excited while updates and installs run, with confetti when they finish
+  - he hides while you play a game (or anything goes full screen)
+  - he watches while you code, and dances when music plays
+  - he says hello, and now and then a tip, in a pixel speech bubble (talk and tips can be turned off)
+  Click him to ask something; right-click to say hi. Other programs can make him talk:
+  `auxo-axo say "Backup done" celebrate`.
+- **Ask Axo.** Press Super and type **?** and a question, like `?how do I change my wallpaper`. His
+  answers show as you type, with the command or setting that does it (Enter runs it, or copies it
+  when it needs filling in). He knows Auxo offline. Turn on Auxo AI (`sudo auxo-tweak ai on`, a small
+  local model through Ollama, downloaded only then) and `auxo-axo ai on`, and he answers anything else
+  too, still on your own PC.
+- **Axo watches your builds in Aether.** [Aether](https://github.com/rxvy-dev/aether), rxvy's IDE, is
+  in the App Store and the `dev` bundle (`sudo auxo-tweak aether on`). When a build fails, Axo points
+  at the line and says what it probably means: the missing `#include <string.h>` for `strlen`,
+  `-lm` for `sqrt`, a missing `;`, `std::cout`, a Python module that isn't installed, a Rust
+  moved value, unused Go imports and more. While you type he mentions new warnings once (an unused
+  variable…), and when the build passes again he celebrates. With Auxo AI on, he asks the model about
+  errors he doesn't know. On by default: Aether's Preferences → Editor → "Axo watches my builds", or
+  `auxo-axo aether off`. Nothing leaves your PC.
+- **The retro style.** `auxo-tweak style retro` (or 98, or classic), or pick it in the installer and
+  Settings:
+  - a grey 3D taskbar with a **Start** button, quick launch, a button for every window, and the tray
+    with the clock
+  - a Start menu with the side banner, Programs (every app), Find, Ask Axo, Run and Shut Down
+  - **blue title bars with _ □ ×** on every window (hyprbars, which Auxo now builds with Hyprland)
+  - **Auxo-Retro**, a new 16-colour pixel icon set, drawn for Auxo
+  - startup, click, notification and error **sounds**, synthesised for Auxo (no one else's), also as
+    a freedesktop sound theme; `"sounds": false` in `~/.config/auxo/shell.json` turns them off
+  - a teal wallpaper with the Auxo peak
+- **The ISO is `eclipse-auxo-5.5.iso`.**
+
+### Also
+- Toast notifications no longer cover the taskbar in the Windows style.
+- `auxo-update` also updates Aether when it's installed.
+
 ## 5.0.0 "Bloodmoon"
 
 AUXO 5.0, codename **Bloodmoon**. AUXO 4 was a set of rices on top of other people's bars and menus.

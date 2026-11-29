@@ -10,7 +10,7 @@ PanelWindow {
     id: win
     readonly property bool top: Config.layout === "mac"
     anchors { right: true; top: win.top; bottom: !win.top }
-margins { right: 12; top: 10; bottom: 10 }
+margins { right: 12; top: 10; bottom: 10 + (Config.layout === "windows" ? 50 : Config.layout === "retro" ? 34 : 0) }
     implicitWidth: 400
     implicitHeight: Math.max(1, col.implicitHeight)
     exclusionMode: ExclusionMode.Ignore
@@ -21,7 +21,7 @@ margins { right: 12; top: 10; bottom: 10 }
     property var shown: []
     Connections {
         target: Notifs
-        function onArrived(n) { if (!Shell.control) win.shown = [n].concat(win.shown).slice(0, 4) }
+        function onArrived(n) { if (!Shell.control) { win.shown = [n].concat(win.shown).slice(0, 4); Sound.play("ding") } }
     }
     Column {
         id: col

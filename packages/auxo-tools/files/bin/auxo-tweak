@@ -252,10 +252,11 @@ SESSION_RICES = {"gnome", "xfce", "cinnamon", "chrono"}
 # Rice styles layered on a base rice: the base is applied first, then the style's files on top
 # every Hyprland style is layered on the Auxo Hyprland rice
 RICE_LAYERS = {r: "hyprland" for _s, r, _n, _d in auxo_desktops.HYPR_STYLES if r != "hyprland"}
-RICE_PRESET = {"hyprland-mac": "mac", "hyprland-win": "win"}       # the look preset that goes with a style
+RICE_PRESET = {"hyprland-mac": "mac", "hyprland-win": "win", "hyprland-retro": "classic"}       # the look preset that goes with a style
 # each style starts on its own wallpaper, dark (change both freely afterwards)
 RICE_LOOK = {"hyprland-mac": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-lagoon-night.jpg"},
              "hyprland-win": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png"},
+             "hyprland-retro": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-retro.png"},
              "hyprland": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png"}}
 
 
@@ -295,6 +296,8 @@ def apply_rice(name, user):
         for f in files:
             if f.endswith(".sh"):
                 os.chmod(os.path.join(base, f), 0o755)
+    if name == "hyprland-retro":
+        retro_bars(user, home)
     if name in auxo_desktops.SHELL_LAYOUT:    # the Auxo Shell's layout for this style (it reloads by itself)
         write_file(f"{home}/.config/auxo/shell.json",
                    json.dumps({"layout": auxo_desktops.SHELL_LAYOUT[name]}) + "\n", owner=user)
@@ -311,6 +314,48 @@ def apply_rice(name, user):
         log(f"{user}: Auxo {name} rice applied — your desktop was refreshed (old files kept as *.auxo-bak)")
     else:
         log(f"{user}: Auxo {name} rice applied (old files kept as *.auxo-bak)")
+
+
+HYPRBARS = "/usr/lib/hyprland-plugins/hyprbars.so"
+
+
+def retro_bars(user, home):
+    """The retro style's blue title bars: hyprbars (Auxo builds it with Hyprland). Installed on the
+    way if it can be; without it the file is empty and windows just have grey frames."""
+    if not os.path.exists(R(HYPRBARS)) and os.geteuid() == 0 and not DRY and online():
+        try:
+            local_repo("hyprland", auxo_desktops.HYPRLAND_REPO, auxo_desktops.HYPRLAND_PACKAGES_URL)
+            xbps_install("hyprbars")
+        except AuxoError as e:
+            warn(f"no title bars this time ({e}); the retro style works without them")
+    if os.path.exists(R(HYPRBARS)):
+        text = f"""# written by auxo-tweak style retro: blue title bars with _ □ × (hyprbars)
+plugin = {HYPRBARS}
+plugin {{
+    hyprbars {{
+        bar_height = 22
+        bar_color = rgb(808080)
+        col.text = rgb(c0c0c0)
+        bar_text_font = Pixelify Sans
+        bar_text_size = 11
+        bar_text_align = left
+        bar_padding = 6
+        bar_button_padding = 3
+        bar_precedence_over_border = true
+        bar_part_of_window = true
+        hyprbars-button = rgb(c0c0c0), 16, ×, hyprctl dispatch killactive, rgb(000000)
+        hyprbars-button = rgb(c0c0c0), 16, □, hyprctl dispatch fullscreen 1, rgb(000000)
+        hyprbars-button = rgb(c0c0c0), 16, _, hyprctl dispatch movetoworkspacesilent special:minimized, rgb(000000)
+    }}
+}}
+# the window you're in gets the blue bar
+windowrulev2 = plugin:hyprbars:bar_color rgb(000080), focus:1
+windowrulev2 = plugin:hyprbars:title_color rgb(ffffff), focus:1
+windowrulev2 = plugin:hyprbars:nobar, class:^(auxo-.*-popup)$
+"""
+    else:
+        text = "# written by auxo-tweak style retro: hyprbars isn't installed, so no title bars (sudo xbps-install hyprbars)\n"
+    write_file(f"{home}/.config/hypr/retro-bars.conf", text, owner=user)
 
 
 def refresh_session(name, user):
@@ -436,9 +481,11 @@ def cmd_desktop(args):
 
 # short names people type for the Hyprland styles
 STYLE_ALIASES = {"island": "auxo", "bloodmoon": "auxo", "default": "auxo", "macos": "mac", "osx": "mac", "apple": "mac", "glass": "mac", "liquid-glass": "mac",
-                 "win": "windows", "win11": "windows", "windows11": "windows", "default": "auxo", "normal": "auxo"}
+                 "win": "windows", "win11": "windows", "windows11": "windows", "default": "auxo", "normal": "auxo",
+                 "98": "retro", "win98": "retro", "windows98": "retro", "classic": "retro", "1998": "retro"}
 RICE_ALIASES = {"mac": "hyprland-mac", "hyprland-macos": "hyprland-mac", "hypr-mac": "hyprland-mac",
-                "windows": "hyprland-win", "hyprland-windows": "hyprland-win", "hypr-win": "hyprland-win"}
+                "windows": "hyprland-win", "hyprland-windows": "hyprland-win", "hypr-win": "hyprland-win",
+                "retro": "hyprland-retro", "hypr-retro": "hyprland-retro"}
 
 
 def rice_name(value):
@@ -687,6 +734,8 @@ def cmd_apps(args):
         raise AuxoError("no internet connection — connect first (nmtui) and try again")
     if NONFREE_APPS & set(pkgs):
         repo_enable("nonfree")
+    if "aether" in pkgs:          # Aether is in Auxo's own repository, not Void's
+        local_repo("auxo", auxo_desktops.AUXO_REPO, auxo_desktops.AUXO_PACKAGES_URL, refresh=True)
     if pkgs:
         xbps_install(*pkgs)
     if flat:
@@ -1603,6 +1652,22 @@ GAMING_PKGS = ["gamemode", "MangoHud", "gamescope"]
 STEAM_PKGS = ["steam", "libgcc-32bit", "libstdc++-32bit", "libdrm-32bit", "libglvnd-32bit", "mesa-dri-32bit"]
 
 
+def cmd_aether(args):
+    """Aether, rxvy's IDE (Auxo builds it into its own repository, with Axo's build buddy)."""
+    if args.state == "status":
+        print(f"Aether: {'installed' if installed('aether') else 'not installed'}")
+        return
+    require_root()
+    if args.state == "off":
+        if installed("aether") or DRY:
+            xbps_remove("aether")
+        log("Aether removed")
+        return
+    local_repo("auxo", auxo_desktops.AUXO_REPO, auxo_desktops.AUXO_PACKAGES_URL, refresh=True)
+    xbps_install("aether")
+    log("Aether installed: open it from the app menu, or type aether. Axo will watch your builds.")
+
+
 def cmd_gaming(args):
     conf = read_conf()
     if args.state == "status":
@@ -1786,6 +1851,8 @@ def main():
     s.set_defaults(fn=cmd_mirrors)
     s = sub.add_parser("zram"); s.add_argument("state", choices=["on", "off"]); s.set_defaults(fn=cmd_zram)
     s = sub.add_parser("repo"); s.add_argument("name", choices=["nonfree", "multilib"]); s.set_defaults(fn=cmd_repo)
+    s = sub.add_parser("aether"); s.add_argument("state", choices=["on", "off", "status"])
+    s.set_defaults(fn=cmd_aether)
     s = sub.add_parser("gaming"); s.add_argument("state", choices=["on", "off", "status"]); s.add_argument("--user")
     s.add_argument("--no-steam", action="store_true"); s.add_argument("--purge", action="store_true")
     s.set_defaults(fn=cmd_gaming)

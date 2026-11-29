@@ -277,6 +277,8 @@ def picom_conf(look):
 
 def _icon_theme(home, look):
     import auxo_apptheme
+    if auxo_apptheme.retro_icons(home, R):      # the retro style has its own 16-colour icons
+        return auxo_apptheme.RETRO_ICONS
     if look.get("apps", "on") == "on" and look["mode"] == "dark":
         return auxo_apptheme.icon_theme_name(home, R)
     return None
@@ -547,6 +549,8 @@ PRESETS = {
         "ui_font": "Fira Code"}),
     "mac": ("Mac-style", "Liquid Glass: generous gaps, round corners, thin borders, lots of blur", {
         "gaps": "10", "rounding": "16", "border": "1", "blur": "on", "transparency": "on", "animations": "on"}),
+    "classic": ("Classic", "1998: square, solid, no blur or animations (the retro style)", {
+        "gaps": "4", "rounding": "0", "border": "3", "blur": "off", "transparency": "off", "animations": "off"}),
     "win": ("Windows-style", "Small gaps, 8px corners, thin borders, a little blur", {
         "gaps": "6", "rounding": "8", "border": "1", "blur": "on", "transparency": "on", "animations": "on"}),
     "neon": ("Neon", "Cyberpunk: sharp corners, glowing borders, monospaced", {

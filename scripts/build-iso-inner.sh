@@ -5,7 +5,7 @@ set -euo pipefail
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$SRC/out
 
-# codename-auxo-version.iso, e.g. bloodmoon-auxo-5.0.iso (5.0.1 keeps its patch number)
+# codename-auxo-version.iso, e.g. eclipse-auxo-5.5.iso (5.5.1 keeps its patch number)
 CODENAME=$(sed -n 's/^VERSION_CODENAME=//p' "$SRC/packages/auxo-tools/files/bin/auxo-branding")
 VER=$(sed 's/\.0$//' "$SRC/VERSION")
 ISO=${CODENAME:-auxo}-auxo-${VER}.iso

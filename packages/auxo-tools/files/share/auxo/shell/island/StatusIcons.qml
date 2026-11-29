@@ -7,6 +7,7 @@ import qs.services
 Row {
     spacing: 10
     property int size: 17
+    AxoMini { anchors.verticalCenter: parent.verticalCenter }
     Icon { name: Net.icon; size: parent.size; color: Net.kind === "none" ? Theme.muted : Theme.fg }
     Icon { name: Bt.on ? "radio" : ""; size: parent.size; visible: Bt.on }
     Icon {

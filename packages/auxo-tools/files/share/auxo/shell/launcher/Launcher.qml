@@ -24,6 +24,7 @@ color: "transparent"
     property var results: []
     property int current: 0
     property var files: []
+    property var axoAnswers: []
 
     readonly property var settingsPages: [
         { t: "Look & colours", k: "theme accent colour color wallpaper dark font", page: "look" },
@@ -33,7 +34,8 @@ color: "transparent"
         { t: "Taskbar & widgets", k: "pin dock taskbar widgets", page: "taskbar" },
         { t: "VPN", k: "vpn mullvad proton wireguard", page: "vpn" },
         { t: "System", k: "services snapshots updates boot grub kernel", page: "system" },
-        { t: "Health", k: "doctor problems fix", page: "health" }]
+        { t: "Health", k: "doctor problems fix", page: "health" },
+        { t: "Axo", k: "axo helper robot buddy corner walk bar talk tips aether", page: "axo" }]
     readonly property var actions: [
         { t: "Lock", k: "lock screen", icon: "lock", run: () => Quickshell.execDetached(["loginctl", "lock-session"]) },
         { t: "Shut down", k: "power off shutdown", icon: "power", run: () => Quickshell.execDetached(["loginctl", "poweroff"]) },
@@ -59,7 +61,7 @@ color: "transparent"
         { n: "harvest", t: "Harvest", k: "gold a huge golden harvest moon" },
         { n: "frost", t: "Frost", k: "ice a pale ice moon over frozen ridges" }]
 
-    onQueryChanged: { current = 0; files = []; fileTimer.restart(); results = build() }
+    onQueryChanged: { current = 0; files = []; fileTimer.restart(); if (query.trim().startsWith("?")) axoTimer.restart(); results = build() }
     Connections {
         target: Shell
         function onLauncherChanged() {
@@ -75,6 +77,20 @@ color: "transparent"
     function build() {
         const q = query.trim(), ql = q.toLowerCase(), out = []
         if (!q) return out
+        if (q.startsWith("?")) {
+            // Ask Axo: his answers (offline) as you type; Enter on the first asks him out loud
+            const ask = q.slice(1).trim()
+            if (!ask) {
+                out.push({ icon: "message", t: "Ask Axo anything", s: "like: ?how do I change my wallpaper", run: () => {} })
+                return out
+            }
+            for (const a of axoAnswers)
+                out.push({ icon: "message", t: a.answer, s: a.command || "Axo", run: () => win.runAxo(a.command) })
+            out.push({ icon: "android", t: "Ask Axo: " + ask, s: axoAnswers.length ? "he'll say it on the desktop"
+                                                                  : "he'll think about it (Auxo AI knows more)",
+                       run: () => Axo.ask(ask) })
+            return out
+        }
         if (q.startsWith(">")) {
             const cmd = q.slice(1).trim()
             out.push({ icon: "terminal", t: "Run: " + cmd, s: "in a terminal", run: () => Quickshell.execDetached(["kitty", "--hold", "sh", "-c", cmd]) })
@@ -97,9 +113,27 @@ color: "transparent"
                    run: () => Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(q)]) })
         return out
     }
+    // Axo's commands: placeholders are copied for you to fill in; terminal things open a terminal
+    function runAxo(cmd) {
+        if (!cmd) return
+        if (/[A-Z]{2,}|MM-DD/.test(cmd)) { Quickshell.clipboardText = cmd; Quickshell.execDetached(["notify-send", "-a", "Axo", "Copied", cmd]); return }
+        if (/^(sudo |nmtui|auxo-update|auxo-fetch|passwd|auxo-rollback|auxo-tweak|flatpak|auxo-axo|kitty)/.test(cmd))
+            Quickshell.execDetached(["kitty", "--hold", "sh", "-c", cmd])
+        else
+            Quickshell.execDetached(["sh", "-c", cmd])
+    }
+    Timer { id: axoTimer; interval: 180; onTriggered: { axoProc.running = false; axoProc.running = true } }
+    Process {
+        id: axoProc
+        command: ["auxo-axo", "ask", "--json", "--offline", win.query.trim().slice(1).trim() || "-"]
+        stdout: StdioCollector {
+            onStreamFinished: { try { win.axoAnswers = JSON.parse(text).answers || [] } catch (e) { win.axoAnswers = [] }
+                                win.results = win.build() }
+        }
+    }
     Timer {
         id: fileTimer; interval: 260
-        onTriggered: if (win.query.trim().length >= 3 && !win.query.startsWith(">")) { finder.running = false; finder.running = true }
+        onTriggered: if (win.query.trim().length >= 3 && !win.query.startsWith(">") && !win.query.trim().startsWith("?")) { finder.running = false; finder.running = true }
     }
     Process {
         id: finder

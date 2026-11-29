@@ -539,5 +539,114 @@ check("…listed, and removed again", r.stdout.strip() == "Notes"
       and not os.path.exists(f"{wh}/.local/share/applications/auxo-webapp-notes.desktop"))
 check("screen recording comes with every Wayland desktop", "wf-recorder" in open(f"{PKG}/lib/auxo_desktops.py").read())
 
+print("▲ 5.5: Axo on the desktop")
+import datetime  # noqa: E402
+import auxo_axo as AX  # noqa: E402
+import auxo_axo_art as AA  # noqa: E402
+import auxo_axo_code as AC  # noqa: E402
+st = AA.strips()
+check("every mood has frames, all 22×24", set(st) >= {"idle", "walk", "sleepy", "yawn", "excited", "celebrate", "hide",
+      "watch", "dance", "think", "oops"} and all(len(f) == 24 and all(len(r) == 22 for r in f) for fr in st.values() for f in fr))
+sd = tempfile.mkdtemp()
+meta = AA.write_strips(sd, "#34d399", "#a3e635")
+check("sprite strips in the accent, one PNG per mood", meta["moods"]["idle"] == 6 and
+      open(f"{sd}/axo-dance.png", "rb").read(8) == b"\x89PNG\r\n\x1a\n")
+cfg = dict(AX.DEFAULTS)
+
+
+def day(h, m=0):
+    return datetime.datetime(2026, 12, 3, h, m)
+
+
+mem = {}
+mood, says = AX.decide(day(2), {}, cfg, mem)
+check("night: a wave hello, then sleepy", mood == "wave" and says and AX.decide(day(2, 5), {}, cfg, mem)[0] == "sleepy")
+mem = {}
+AX.decide(day(8), {}, cfg, mem)
+check("morning: a yawn", mem.get("event", ("",))[0] == "yawn")
+mem = {"greeted": "2026-12-03"}
+m1, s1 = AX.decide(day(14), {"updating": True}, cfg, mem)
+m2, s2 = AX.decide(day(14, 1), {}, cfg, mem)
+check("updates: excited, then celebrates", m1 == "excited" and "Updating" in s1[0]["text"] and m2 == "celebrate"
+      and s2[0]["mood"] == "celebrate")
+check("games and full screen: hides", AX.decide(day(15), {"game": True}, cfg, {"greeted": "2026-12-03"})[0] == "hide"
+      and AX.decide(day(15), {"fullscreen": True}, cfg, {"greeted": "2026-12-03"})[0] == "hide")
+check("music: dances; coding: watches", AX.decide(day(15), {"music": True}, cfg, {"greeted": "2026-12-03"})[0] == "dance"
+      and AX.decide(day(15), {"code": True}, cfg, {"greeted": "2026-12-03"})[0] == "watch")
+check("talk off: no bubbles", AX.decide(day(2), {}, dict(cfg, talk=False), {})[1] == [])
+check("Aether, VS Code and nvim in a terminal count as coding", AX.is_code({"class": "io.github.aether.Editor"})
+      and AX.is_code({"class": "code-oss"}) and AX.is_code({"class": "kitty", "title": "nvim main.c"})
+      and not AX.is_code({"class": "kitty", "title": "~"}))
+check("Steam games and gamescope count as games", AX.is_game({"class": "steam_app_1091500"})
+      and AX.is_game({"class": "gamescope"}) and not AX.is_game({"class": "firefox"}))
+check("Ask Axo (offline): wallpaper, sound, update", "wallpapers" in AX.answer("how do I change my wallpaper")[0][2]
+      and "sound" in AX.answer("my headphones dont work")[0][2] and AX.answer("how to update")[0][2] == "auxo-update"
+      and AX.answer("what is the meaning of life") == [])
+check("a missing #include", "stdio.h" in AC.explain("implicit declaration of function ‘printf’"))
+check("a missing ; and an unused variable", "; is missing" in AC.explain("error: expected ‘;’ before ‘return’")
+      and "never used" in AC.explain("warning: unused variable ‘x’ [-Wunused-variable]"))
+check("maths needs -lm", "-lm" in AC.explain("undefined reference to `sqrt'"))
+check("C++: std::cout", "iostream" in AC.explain("‘cout’ was not declared in this scope", "cpp"))
+check("Python, Rust, JS and Go errors", "isn't installed" in AC.explain("ModuleNotFoundError: No module named 'numpy'")
+      and "moved" in AC.explain("error[E0382]: borrow of moved value: `v`")
+      and "doesn't exist" in AC.explain("ReferenceError: foo is not defined")
+      and "unused imports" in AC.explain('"os" imported and not used'))
+tip = AC.build_tip({"ok": False, "problems": [{"path": "/p/main.c", "line": 4, "sev": "error",
+                    "msg": "implicit declaration of function ‘strlen’"}]})
+check("a failed build: where, and what to do", tip[0] == "oops" and tip[1].startswith("main.c:4:") and "string.h" in tip[1])
+check("the build after a fix: celebrates", AC.build_tip({"ok": True, "problems": []}, last_ok=False)[0] == "celebrate")
+seen = set()
+ev = {"problems": [{"path": "/p/a.c", "line": 2, "sev": "warning", "msg": "unused variable ‘n’"}]}
+check("live problems: each tip once", AC.lint_tip(ev, seen) and AC.lint_tip(ev, seen) is None)
+rt, hm = tempfile.mkdtemp(), tempfile.mkdtemp()
+env = dict(os.environ, HOME=hm, XDG_RUNTIME_DIR=rt, AUXO_LIB=f"{PKG}/lib")
+r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-axo", "ask", "--json", "--offline", "bluetooth headphones"],
+                   env=env, capture_output=True, text=True)
+check("auxo-axo ask --json (the command center's ?)", json.loads(r.stdout)["answers"][0]["command"])
+subprocess.run([sys.executable, f"{PKG}/bin/auxo-axo", "mode", "walk"], env=env, capture_output=True)
+check("auxo-axo mode walk is remembered", AX.load_config(hm)["mode"] == "walk")
+os.makedirs(f"{rt}/aether")
+open(f"{rt}/aether/events.jsonl", "w").close()
+p = subprocess.Popen([sys.executable, f"{PKG}/bin/auxo-axo", "run"], env=env)
+import time  # noqa: E402
+time.sleep(1.5)
+with open(f"{rt}/aether/events.jsonl", "a") as f:
+    f.write(json.dumps({"ev": "task", "ok": False, "label": "Build", "problems": [
+        {"path": "/x/m.c", "line": 3, "col": 1, "sev": "error", "msg": "implicit declaration of function ‘malloc’"}]}) + "\n")
+time.sleep(2)
+state = json.load(open(f"{rt}/auxo/axo.json"))
+p.terminate()
+check("auxo-axo run: Aether's failed build → Axo says which header", state["mood"] == "oops"
+      and "stdlib.h" in (state.get("say") or {}).get("text", "") and os.path.exists(f"{state['sprites']}/axo-oops.png"))
+qml = open(f"{PKG}/share/auxo/shell/shell.qml").read()
+check("the shell has Axo; the command center answers ?questions", "AxoBuddy {}" in qml and
+      'startsWith("?")' in open(f"{PKG}/share/auxo/shell/launcher/Launcher.qml").read())
+patch = open(f"{HERE}/packages/aether/axo-buddy.patch").read()
+check("Aether: packaged with the build buddy patch (on by default, a switch to turn it off)",
+      "aether/axo.py" in patch and '"axo": True' in patch and "Axo watches my builds" in patch
+      and "aether" in open(f"{HERE}/packages/build-xbps.sh").read())
+
+print("▲ 5.5: the retro style")
+import auxo_desktops as AD  # noqa: E402
+check("retro is a Hyprland style with its own shell layout", ("retro", "hyprland-retro") in
+      [(a, b) for a, b, *_ in AD.HYPR_STYLES] and AD.SHELL_LAYOUT["hyprland-retro"] == "retro")
+sty = open(f"{PKG}/share/auxo/rices/hyprland-retro/hypr/style.conf").read()
+check("square grey frames, no blur, the title bars file, the startup sound", "rounding = 0" in sty and
+      "source = ~/.config/hypr/retro-bars.conf" in sty and "startup.wav" in sty)
+check("hyprbars is built with Hyprland (from the tag's exact commit)", "_commit=" in
+      open(f"{HERE}/packages/hyprland/srcpkgs/hyprbars/template").read()
+      and "hyprbars" in open(f"{HERE}/packages/hyprland/build.sh").read())
+icons = f"{PKG}/share/icons/Auxo-Retro"
+check("16-colour pixel icons at 16, 32 and 64", all(os.path.exists(f"{icons}/{s}x{s}/apps/utilities-terminal.png")
+      for s in (16, 32, 64)) and "Inherits=Auxo" in open(f"{icons}/index.theme").read())
+snd = f"{PKG}/share/sounds/auxo-retro/stereo"
+check("our own sounds, also under the freedesktop names", all(os.path.exists(f"{snd}/{n}.wav") for n in
+      ("startup", "click", "ding", "error", "shutdown", "desktop-login", "message-new-instant", "dialog-error")))
+qml = open(f"{PKG}/share/auxo/shell/shell.qml").read()
+check("the retro taskbar and Start menu in the shell", "RetroBar {}" in qml and "RetroStart {}" in qml)
+tw = load_script("auxo_tweak_retro", f"{PKG}/bin/auxo-tweak")
+check("auxo-tweak style 98 / win98 / classic → retro", all(tw.rice_name(n) == "hyprland-retro"
+      for n in ("retro", "98", "win98", "classic")))
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

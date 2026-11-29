@@ -1,0 +1,104 @@
+diff --git a/aether/axo.py b/aether/axo.py
+new file mode 100644
+index 0000000..21135e3
+--- /dev/null
++++ b/aether/axo.py
+@@ -0,0 +1,41 @@
++"""Axo, the helper on Auxo GNU/Linux, watches your builds: when one fails he points at the error
++and says what it probably means.
++
++Aether only writes a line per build (and per batch of live problems) to
++$XDG_RUNTIME_DIR/aether/events.jsonl, and only on Auxo (where /usr/bin/auxo-axo exists).
++Nothing leaves your PC. Turn it off in Preferences → Editor → "Axo watches my builds".
++"""
++import json
++import os
++import time
++
++MAX = 256 * 1024          # the file starts over when it gets this big
++
++
++def _path():
++    rt = os.environ.get("XDG_RUNTIME_DIR")
++    if not rt or os.environ.get("AETHER_NO_AXO") or not os.path.exists("/usr/bin/auxo-axo"):
++        return None
++    d = os.path.join(rt, "aether")
++    os.makedirs(d, mode=0o700, exist_ok=True)
++    return os.path.join(d, "events.jsonl")
++
++
++def emit(settings, kind, **data):
++    """Tell Axo something happened. Never raises: Aether doesn't care if nobody's listening."""
++    try:
++        if settings is not None and not settings["axo"]:
++            return
++        p = _path()
++        if not p:
++            return
++        mode = "w" if os.path.exists(p) and os.path.getsize(p) > MAX else "a"
++        with open(p, mode) as f:
++            f.write(json.dumps({"ev": kind, "t": time.time(), **data}) + "\n")
++    except (OSError, TypeError, ValueError):
++        pass
++
++
++def problems(probs, limit=12):
++    """(path, line, col, sev, msg) tuples → JSON-friendly dicts."""
++    return [{"path": p[0], "line": p[1], "col": p[2], "sev": p[3], "msg": p[4]} for p in list(probs)[:limit]]
+diff --git a/aether/prefs.py b/aether/prefs.py
+index 1e7067e..bd46355 100644
+--- a/aether/prefs.py
++++ b/aether/prefs.py
+@@ -307,6 +307,8 @@ class PreferencesWindow(Gtk.Window):
+         self.switch(g, "Auto-close brackets and quotes", None, "auto_pairs")
+         self.switch(g, "Starter template in new files", "Insert a ready-to-run main when you create an empty file.", "starter_on_new_file")
+         self.switch(g, "Live diagnostics", "Underline problems while you type.", "lint")
++        if os.path.exists("/usr/bin/auxo-axo"):
++            self.switch(g, "Axo watches my builds", "On Auxo: Axo points at errors and says what they mean.", "axo")
+         self.switch(g, "Git change marks", "Tint lines that were added, changed or removed.", "git_marks")
+         self.switch(g, "Trim whitespace and add final newline on save", None, "format_on_save")
+         self.switch(g, "Run the formatter on save", "clang-format, black/ruff, gofmt, rustfmt, prettier, shfmt…", "format_on_save_tool", after=lambda: None)
+diff --git a/aether/settings.py b/aether/settings.py
+index 1ea33a1..8b7d3ed 100644
+--- a/aether/settings.py
++++ b/aether/settings.py
+@@ -44,6 +44,7 @@ DEFAULTS = {
+     "auto_pairs": True,
+     "emmet": True,                   # Tab expands Emmet abbreviations in HTML (ul>li*3, !, .card>h2+p)
+     "lint": True,
++    "axo": True,                     # on Auxo GNU/Linux: Axo watches builds and explains errors (aether/axo.py)
+     "starter_on_new_file": True,     # insert `main` skeleton into new empty files
+     "right_margin": 100,
+     "terminal": True,
+diff --git a/aether/tasks.py b/aether/tasks.py
+index 2d4321b..93781a2 100644
+--- a/aether/tasks.py
++++ b/aether/tasks.py
+@@ -145,6 +145,11 @@ class BuildPanel(Gtk.Box):
+             if first is not None:
+                 ok_, it = self.view.get_buffer().get_iter_at_line(max(0, first - 2))
+                 GLib.idle_add(lambda: (self.view.scroll_to_iter(it, 0, True, 0, 0), False)[1])
++        b = self.view.get_buffer()
++        tail = b.get_text(*b.get_bounds(), False).splitlines()[-40:]
++        from . import axo
++        axo.emit(getattr(self.win, "settings", None), "task", label=label, ok=ok, secs=round(dt, 2),
++                 problems=axo.problems(self.problems), tail=tail, cwd=self.cwd)
+         self.win.on_task_finished(label, ok, self.problems)
+         cb, self._done_cb = self._done_cb, None
+         if cb:
+diff --git a/aether/window.py b/aether/window.py
+index 0f1c19a..adbf39d 100644
+--- a/aether/window.py
++++ b/aether/window.py
+@@ -1035,6 +1035,11 @@ class AetherWindow(WebMixin, EmbeddedMixin, IdeMixin, ExtrasMixin, Gtk.Applicati
+ 
+     # ================= problems =================
+     def _on_tab_diags(self, tab):
++        if tab.path and tab.diags:
++            from . import axo
++            axo.emit(self.settings, "diagnostics", path=tab.path, lang=tab.tkey,
++                     problems=[{"path": tab.path, "line": d["line"], "col": d["col"], "sev": d["sev"], "msg": d["msg"]}
++                               for d in tab.diags[:12]])
+         if tab is self.cur():
+             self._refresh_problems()
+             self._on_tab_state(tab)

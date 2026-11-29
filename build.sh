@@ -8,7 +8,7 @@
 #   ./build.sh --clean       delete previous output first
 #
 # Needs: sudo, curl or wget, tar, xz, and about 15 GB free.
-# Output: out/CODENAME-auxo-VERSION.iso (bloodmoon-auxo-5.0.iso)  (+ .sha256)
+# Output: out/CODENAME-auxo-VERSION.iso (eclipse-auxo-5.5.iso)  (+ .sha256)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$HERE/out

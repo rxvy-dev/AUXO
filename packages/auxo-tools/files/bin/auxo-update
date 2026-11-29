@@ -48,7 +48,7 @@ if [[ -x $FETCH ]]; then
   step "Auxo tools"
   if $SUDO "$FETCH" "https://github.com/$RELEASES/releases/latest/download/auxo-packages-x86_64.tar" /var/lib/auxo/auxo-repo; then
     mine=(auxo-tools)
-    for p in auxo-installer cybervis; do xbps-query "$p" >/dev/null 2>&1 && mine+=("$p"); done
+    for p in auxo-installer cybervis aether; do xbps-query "$p" >/dev/null 2>&1 && mine+=("$p"); done
     $SUDO xbps-install -u "${yes[@]}" -R /var/lib/auxo/auxo-repo "${mine[@]}" || note "couldn't update Auxo's tools"
   else
     note "couldn't download Auxo's tools (offline?)"

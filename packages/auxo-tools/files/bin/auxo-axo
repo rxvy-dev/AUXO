@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+"""auxo-axo — Axo, on your desktop.
+
+  auxo-axo run                 Axo himself (the Auxo Shell starts him; one at a time)
+  auxo-axo ask QUESTION        ask Axo something (he knows Auxo; with Auxo AI on, everything else too)
+  auxo-axo say TEXT [MOOD]     make Axo say something (for scripts: auxo-axo say "Backup done" celebrate)
+  auxo-axo mode corner|walk|bar|off
+                               where he lives: a corner of the screen, walking on your windows,
+                               in the bar, or nowhere
+  auxo-axo corner bottom-right|bottom-left|top-right|top-left
+  auxo-axo talk on|off         speech bubbles (tips, hellos, what's going on)
+  auxo-axo tips on|off         a tip now and then
+  auxo-axo aether on|off       watch your builds in Aether and help with errors (on by default)
+  auxo-axo ai on|off           use Auxo AI (a local model, `sudo auxo-tweak ai on`) for questions and
+                               errors he doesn't know
+  auxo-axo status              how he's set up
+
+He gets sleepy at night, yawns in the morning, gets excited during updates and installs, hides when
+you play a game, watches while you code, and dances when music plays.
+"""
+import datetime
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_axo as A  # noqa: E402
+
+HOME = os.path.expanduser("~")
+RT = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/auxo-{os.getuid()}", "auxo")
+STATE = os.path.join(RT, "axo.json")
+QUEUE = os.path.join(RT, "axo-say.jsonl")
+AETHER = os.path.join(os.path.dirname(RT), "aether", "events.jsonl")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "auxo", "axo")
+MOODS = ("idle", "walk", "wave", "sleepy", "yawn", "excited", "celebrate", "hide", "watch", "dance", "think",
+         "oops", "happy")
+
+
+def sh(*argv, timeout=3):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def queue_say(text, mood="happy", secs=None):
+    os.makedirs(RT, exist_ok=True)
+    with open(QUEUE, "a") as f:
+        f.write(json.dumps({"text": text, "mood": mood if mood in MOODS else "happy",
+                            "secs": secs or max(5, min(20, len(text) / 14))}) + "\n")
+
+
+# ── what Axo can see ───────────────────────────────────────────────────────────────────────────
+def _sway_tree(cmd):
+    try:
+        tree = json.loads(sh(cmd, "-t", "get_tree"))
+    except ValueError:
+        return None, []
+    focused, wins = None, []
+
+    def walk(n, visible=True):
+        nonlocal focused
+        kids = n.get("nodes", []) + n.get("floating_nodes", [])
+        if n.get("type") in ("con", "floating_con") and not kids and (n.get("pid") is not None or n.get("window")):
+            cls = n.get("app_id") or (n.get("window_properties") or {}).get("class", "")
+            r = n.get("rect", {})
+            w = {"id": str(n.get("id", "")), "class": cls or "", "title": n.get("name") or "", "fullscreen": bool(n.get("fullscreen_mode")),
+                 "x": r.get("x", 0), "y": r.get("y", 0), "w": r.get("width", 0), "h": r.get("height", 0)}
+            if n.get("visible", visible):
+                wins.append(w)
+            if n.get("focused"):
+                focused = w
+        for k in kids:
+            walk(k, visible)
+    walk(tree)
+    return focused, wins
+
+
+def windows():
+    """(the focused window, the windows you can see) — {class, title, fullscreen, x, y, w, h}."""
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
+        try:
+            a = json.loads(sh("hyprctl", "activewindow", "-j") or "{}")
+            mons = json.loads(sh("hyprctl", "monitors", "-j") or "[]")
+            cl = json.loads(sh("hyprctl", "clients", "-j") or "[]")
+        except ValueError:
+            return None, []
+        shown = {m.get("activeWorkspace", {}).get("id") for m in mons}
+        wins = [{"id": c.get("address", ""), "class": c.get("class", ""), "title": c.get("title", ""),
+                 "fullscreen": bool(c.get("fullscreen")),
+                 "x": c["at"][0], "y": c["at"][1], "w": c["size"][0], "h": c["size"][1]}
+                for c in cl if c.get("mapped", True) and not c.get("hidden")
+                and c.get("workspace", {}).get("id") in shown]
+        foc = None
+        if a.get("class") is not None:
+            foc = {"class": a.get("class", ""), "title": a.get("title", ""), "fullscreen": bool(a.get("fullscreen"))}
+        return foc, wins
+    if os.environ.get("SWAYSOCK") and shutil.which("swaymsg"):
+        return _sway_tree("swaymsg")
+    if os.environ.get("I3SOCK") or shutil.which("i3-msg") and os.environ.get("DISPLAY"):
+        return _sway_tree("i3-msg")
+    return None, []
+
+
+def processes():
+    names = set()
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                names.add(open(f"/proc/{p}/comm").read().strip())
+            except OSError:
+                pass
+    return names
+
+
+def music():
+    if not shutil.which("playerctl"):
+        return False, ""
+    st = sh("playerctl", "-a", "status")
+    if "Playing" not in st:
+        return False, ""
+    track = sh("playerctl", "metadata", "--format", "{{title}}{{ ' · ' + artist if artist }}").strip()
+    return True, track[:60]
+
+
+def look_around():
+    foc, wins = windows()
+    procs = processes()
+    playing, track = music()
+    return {
+        "updating": bool(procs & A.UPDATERS),
+        "game": A.is_game(foc),
+        "fullscreen": bool(foc and foc.get("fullscreen")),
+        "gamemode": os.path.exists(os.path.join(os.path.dirname(RT), "auxo-gamemode")),
+        "code": A.is_code(foc),
+        "music": playing, "track": track,
+        "windows": [w for w in wins if w.get("w", 0) > 120 and not w.get("fullscreen")],
+    }
+
+
+# ── sprites in your accent ─────────────────────────────────────────────────────────────────────
+def accent():
+    try:
+        p = json.load(open(os.path.join(HOME, ".config/auxo/palette.json")))
+        return p.get("accent") or "#e11d2e", p.get("accent2") or "#ff5a3c"
+    except (OSError, ValueError):
+        return "#e11d2e", "#ff5a3c"
+
+
+def sprites():
+    a, b = accent()
+    d = os.path.join(CACHE, (a + b).replace("#", ""))
+    if not os.path.exists(os.path.join(d, "axo.json")):
+        import auxo_axo_art
+        auxo_axo_art.write_strips(d, a, b)
+    return d, json.load(open(os.path.join(d, "axo.json")))
+
+
+# ── Aether ─────────────────────────────────────────────────────────────────────────────────────
+class Aether:
+    """Follows Aether's events file (only what's new since Axo started)."""
+    def __init__(self):
+        self.pos = os.path.getsize(AETHER) if os.path.exists(AETHER) else 0
+        self.last_ok = None
+        self.seen = set()
+        self.lint_at = 0
+
+    def new(self):
+        try:
+            size = os.path.getsize(AETHER)
+        except OSError:
+            return []
+        if size < self.pos:            # Aether started the file over
+            self.pos = 0
+        if size == self.pos:
+            return []
+        with open(AETHER) as f:
+            f.seek(self.pos)
+            data = f.read()
+            self.pos = f.tell()
+        out = []
+        for line in data.splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                pass
+        return out
+
+
+def ai_on(cfg):
+    if not cfg.get("ai"):
+        return False
+    try:
+        urllib.request.urlopen(f"{ollama_url()}/api/version", timeout=1).read()
+        return True
+    except OSError:
+        return False
+
+
+def ollama_url():
+    h = os.environ.get("OLLAMA_HOST", "127.0.0.1:11434")
+    return h if h.startswith("http") else f"http://{h}"
+
+
+def ai_model():
+    try:
+        for line in open("/etc/auxo/auxo.conf"):
+            if line.startswith("AI_MODEL="):
+                return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return "llama3.2:3b"
+
+
+def ai_ask(prompt, timeout=90):
+    body = json.dumps({"model": ai_model(), "prompt": prompt, "stream": False,
+                       "options": {"num_predict": 80, "temperature": 0.2}}).encode()
+    req = urllib.request.Request(f"{ollama_url()}/api/generate", data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read()).get("response", "").strip()
+
+
+def ai_build_tip(ev):
+    import auxo_axo_code as C
+    probs = ev.get("problems") or []
+    lines = None
+    if probs and probs[0].get("path") and os.path.exists(probs[0]["path"]):
+        try:
+            src = open(probs[0]["path"], errors="replace").read().splitlines()
+            n = int(probs[0].get("line") or 1)
+            lines = [f"{i + 1}: {src[i]}" for i in range(max(0, n - 4), min(len(src), n + 2))]
+        except (OSError, ValueError):
+            pass
+    try:
+        text = ai_ask(C.ai_prompt(ev, lines))
+        if text:
+            queue_say(re.sub(r"\s+", " ", text)[:220], "think", 14)
+    except (OSError, ValueError):
+        pass
+
+
+# ── the loop ───────────────────────────────────────────────────────────────────────────────────
+def run():
+    os.makedirs(RT, exist_ok=True)
+    lock = open(os.path.join(RT, "axo.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0                                # Axo is already here
+    import auxo_axo_code as C
+    mem_file = os.path.join(HOME, ".local/state/auxo/axo.json")
+    try:                                         # what he remembers across logins (hellos, tips)
+        mem = {k: v for k, v in json.load(open(mem_file)).items() if k in ("greeted", "yawned", "late", "tip")}
+    except (OSError, ValueError):
+        mem = {}
+    kept = dict(mem)
+    speech, last, aether = None, None, Aether()
+    sprite_dir, meta = sprites()
+    sprite_check = time.time()
+    say_id = 0
+    while True:
+        now = datetime.datetime.now()
+        if os.environ.get("AUXO_AXO_HOUR"):          # for testing and screenshots: pretend it's this hour
+            now = now.replace(hour=int(os.environ["AUXO_AXO_HOUR"]))
+        cfg = A.load_config(HOME)
+        seen = look_around() if cfg["mode"] != "off" else {}
+        mood, says = A.decide(now, seen, cfg, mem) if cfg["mode"] != "off" else ("idle", [])
+
+        # Aether: how the build went
+        for ev in aether.new():
+            if not cfg.get("aether", True) or cfg["mode"] == "off":
+                continue
+            if ev.get("ev") == "task":
+                tip = C.build_tip(ev, aether.last_ok)
+                aether.last_ok = bool(ev.get("ok"))
+                if tip:
+                    says.append({"text": tip[1], "mood": tip[0], "secs": max(7, min(20, len(tip[1]) / 12))})
+                    known = ev.get("ok") or any(C.explain(p.get("msg", ""), C.lang_of(p.get("path")))
+                                                for p in (ev.get("problems") or [])[:1])
+                    if not ev.get("ok") and not known and ai_on(cfg):
+                        threading.Thread(target=ai_build_tip, args=(ev,), daemon=True).start()
+            elif ev.get("ev") == "diagnostics" and time.time() - aether.lint_at > 90:
+                tip = C.lint_tip(ev, aether.seen)
+                if tip:
+                    aether.lint_at = time.time()
+                    says.append({"text": tip, "mood": "think", "secs": 10})
+
+        # things other programs asked him to say
+        if os.path.exists(QUEUE):
+            try:
+                os.replace(QUEUE, QUEUE + ".reading")
+                for line in open(QUEUE + ".reading"):
+                    try:
+                        says.append(json.loads(line))
+                    except ValueError:
+                        pass
+            except OSError:
+                pass
+
+        keep = {k: mem.get(k) for k in ("greeted", "yawned", "late", "tip") if k in mem}
+        if keep != kept:
+            try:
+                os.makedirs(os.path.dirname(mem_file), exist_ok=True)
+                with open(mem_file, "w") as f:
+                    json.dump(keep, f)
+                kept = keep
+            except OSError:
+                pass
+
+        t = time.time()
+        for s in says:                          # the newest wins; he doesn't talk over himself much
+            say_id += 1
+            speech = {"id": say_id, "text": s["text"], "mood": s.get("mood", "happy"),
+                      "until": t + float(s.get("secs", 7))}
+        if speech and t > speech["until"]:
+            speech = None
+        show = mood
+        if speech and mood not in ("excited",) and speech["mood"] in MOODS:
+            show = speech["mood"]
+        if time.time() - sprite_check > 20:
+            sprite_check = time.time()
+            sprite_dir, meta = sprites()
+        state = {"mood": show, "mode": cfg["mode"], "corner": cfg.get("corner", "bottom-right"),
+                 "say": speech, "sprites": sprite_dir, "frames": meta["moods"], "w": meta["w"], "h": meta["h"],
+                 "windows": seen.get("windows", []) if cfg["mode"] == "walk" else []}
+        if state != last:
+            tmp = STATE + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(state, f)
+            os.replace(tmp, STATE)
+            last = state
+        time.sleep(1)
+
+
+def ask(question, as_json=False, offline=False):
+    cfg = A.load_config(HOME)
+    found = A.answer(question)
+    good = [f for f in found if f[0] >= 0.5]
+    if as_json:
+        out = [{"answer": a, "command": c} for _s, a, c in good]
+        print(json.dumps({"answers": out, "ai": bool(cfg.get("ai"))}))
+        return 0
+    if good:
+        _s, a, c = good[0]
+        print(a + (f"\n  {c}" if c else ""))
+        queue_say(a + (f"  {c}" if c else ""), "happy", 12)
+        return 0
+    if not offline and ai_on(cfg):
+        queue_say("Let me think…", "think", 30)
+        r = subprocess.run(["auxo-ai", "--plain", question], capture_output=True, text=True)
+        text = r.stdout.strip()
+        if text:
+            print(text)
+            short = re.sub(r"```\w*\n?", "", text)
+            queue_say(re.sub(r"\s+", " ", short)[:260], "happy", 20)
+            return 0
+    msg = "I don't know that one yet." + ("" if cfg.get("ai") else " Turn on Auxo AI and I'll know a lot more: "
+                                          "sudo auxo-tweak ai on, then auxo-axo ai on")
+    print(msg)
+    queue_say(msg, "think", 8)
+    return 1
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    cmd, rest = a[0], a[1:]
+    cfg = A.load_config(HOME)
+    if cmd == "run":
+        return run()
+    if cmd == "ask":
+        flags = {x for x in rest if x.startswith("--")}
+        q = " ".join(x for x in rest if not x.startswith("--"))
+        if not q:
+            sys.exit("auxo-axo ask QUESTION")
+        return ask(q, "--json" in flags, "--offline" in flags)
+    if cmd == "say":
+        if not rest:
+            sys.exit("auxo-axo say TEXT [MOOD]")
+        mood = rest[-1] if len(rest) > 1 and rest[-1] in MOODS else "happy"
+        queue_say(" ".join(rest[:-1] if mood == rest[-1] and len(rest) > 1 else rest), mood)
+        return 0
+    if cmd == "status":
+        for k in A.DEFAULTS:
+            print(f"{k:<7} {cfg[k] if not isinstance(cfg[k], bool) else ('on' if cfg[k] else 'off')}")
+        return 0
+    if cmd == "mode" and rest[:1] and rest[0] in A.MODES:
+        cfg["mode"] = rest[0]
+    elif cmd == "corner" and rest[:1] and rest[0] in A.CORNERS:
+        cfg["corner"] = rest[0]
+    elif cmd in ("talk", "tips", "aether", "ai") and rest[:1] and rest[0] in ("on", "off"):
+        cfg[cmd] = rest[0] == "on"
+        if cmd == "ai" and cfg["ai"] and not ai_on(cfg):
+            print("Auxo AI isn't running yet. Turn it on once with: sudo auxo-tweak ai on")
+    else:
+        sys.exit(f"auxo-axo: unknown command {' '.join(a)!r} (auxo-axo --help)")
+    A.save_config(HOME, cfg)
+    print(f"Axo: {cmd} {rest[0]}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

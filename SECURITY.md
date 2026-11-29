@@ -22,7 +22,7 @@ shouldn't have to take anyone's word for it, so AUXO is set up so you can check 
 
 ## Check your download
 
-Every release lists the ISO's SHA-256 checksum next to it (`bloodmoon-auxo-5.0.iso.sha256`):
+Every release lists the ISO's SHA-256 checksum next to it (`eclipse-auxo-5.5.iso.sha256`):
 
 ```bash
 sha256sum -c *-auxo-*.iso.sha256        # must say: OK

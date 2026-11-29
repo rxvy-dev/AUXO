@@ -76,7 +76,8 @@ DEFAULT_EXTRAS = ["snapshots", "zram", "drivers", "gaming", "discord"]
 # (kept in step with auxo_desktops.HYPR_STYLES; tests/test-installer.py checks)
 STYLES = {"auxo": ("Auxo", "The island at the top and the command center (Super): AUXO 5's own look", "hyprland"),
           "windows": ("Windows", "A taskbar with Start in the middle, quick settings bottom right", "hyprland-win"),
-          "mac": ("Mac", "A menu bar at the top and a dock that grows under the mouse", "hyprland-mac")}
+          "mac": ("Mac", "A menu bar at the top and a dock that grows under the mouse", "hyprland-mac"),
+          "retro": ("Retro", "A grey taskbar, a Start button and blue title bars, like 1998", "hyprland-retro")}
 
 
 @dataclass

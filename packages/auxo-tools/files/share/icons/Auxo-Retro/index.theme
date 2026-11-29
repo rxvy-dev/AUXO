@@ -1,0 +1,20 @@
+[Icon Theme]
+Name=Auxo-Retro
+Comment=Auxo's 16-colour pixel icons (the retro layout)
+Inherits=Auxo,Papirus-Dark,Papirus,hicolor
+Directories=16x16/apps,32x32/apps,64x64/apps
+
+[16x16/apps]
+Size=16
+Context=Applications
+Type=Fixed
+
+[32x32/apps]
+Size=32
+Context=Applications
+Type=Fixed
+
+[64x64/apps]
+Size=64
+Context=Applications
+Type=Fixed

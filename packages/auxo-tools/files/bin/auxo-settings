@@ -1833,6 +1833,68 @@ class Settings(QMainWindow):
         self._ai_state()
         return w
 
+    def page_axo(self):
+        """Axo on the desktop (auxo-axo): where he lives and what he does. Yours, so no password."""
+        import auxo_axo
+        w, lay = self.page()
+        self.heading(lay, "Axo", "Axo lives on your desktop. He gets sleepy at night, yawns in the morning, gets "
+                                 "excited during updates, hides while you play, watches while you code and dances "
+                                 "to your music. Click him to ask something.")
+        cfg = auxo_axo.load_config(os.path.expanduser("~"))
+        art = QLabel()
+        pix = QPixmap(os.path.join(os.environ.get("AUXO_SHARE", "/usr/share/auxo"), "axo", "axo-wave.png"))
+        if not pix.isNull():
+            art.setPixmap(pix.scaledToHeight(110, Qt.TransformationMode.SmoothTransformation))
+        lay.addWidget(art)
+
+        def axo(*args, label="Axo"):
+            self.run_prog("auxo-axo", list(args), label=label, shown="auxo-axo")
+
+        self.section(lay, "Where he lives", keys="axo helper robot corner walk windows bar off hide")
+        row = QHBoxLayout()
+        where = QComboBox()
+        for key, text in (("corner", "In a corner of the screen"), ("walk", "Walking on top of your windows"),
+                          ("bar", "In the bar, next to the clock"), ("off", "Nowhere (Axo off)")):
+            where.addItem(text, key)
+        where.setCurrentIndex(max(0, where.findData(cfg["mode"])))
+        where.currentIndexChanged.connect(lambda _i: axo("mode", where.currentData(), label="Axo moved"))
+        corner = QComboBox()
+        for key in auxo_axo.CORNERS:
+            corner.addItem(key.replace("-", " ").capitalize(), key)
+        corner.setCurrentIndex(max(0, corner.findData(cfg.get("corner", "bottom-right"))))
+        corner.currentIndexChanged.connect(lambda _i: axo("corner", corner.currentData(), label="Axo moved"))
+        corner.setEnabled(cfg["mode"] == "corner")
+        where.currentIndexChanged.connect(lambda _i: corner.setEnabled(where.currentData() == "corner"))
+        row.addWidget(where, 1)
+        row.addWidget(QLabel("Which corner"))
+        row.addWidget(corner)
+        lay.addLayout(row)
+
+        self.section(lay, "What he does", keys="axo talk tips speech bubbles aether builds errors code ai")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(24)
+        switches = [("talk", "Talks", "speech bubbles: hellos, what's going on, answers"),
+                    ("tips", "Tips now and then", "a little tip every 45 minutes or so (never while you play or code)"),
+                    ("aether", "Watches my builds in Aether", "points at the error and says what it probably means"),
+                    ("ai", "Uses Auxo AI", "for questions and errors he doesn't know (turn Auxo AI on in Ask Auxo)")]
+        for i, (key, title, desc) in enumerate(switches):
+            box = QCheckBox(title)
+            box.setChecked(bool(cfg.get(key)))
+            box.toggled.connect(lambda v, key=key, title=title: axo(key, "on" if v else "off", label=title))
+            sub = QLabel(desc)
+            sub.setObjectName("reach")
+            grid.addWidget(box, i, 0)
+            grid.addWidget(sub, i, 1)
+        lay.addLayout(grid)
+        hello = QPushButton("Say hi to Axo")
+        hello.clicked.connect(lambda: axo("say", "Hi! I'm right here.", "wave", label="Axo says hi"))
+        r = QHBoxLayout()
+        r.addWidget(hello)
+        r.addStretch(1)
+        lay.addLayout(r)
+        lay.addStretch(1)
+        return w
+
     def _ai_state(self):
         on = conf().get("AI") == "on"
         self.ai_setup.setVisible(not on)
@@ -1957,7 +2019,8 @@ PAGES = [("Look", "brush", "page_look"),
          ("VPN", "shield", "page_vpn"),
          ("System", "cpu", "page_system"),
          ("Health", "heart", "page_health"),
-         ("Ask Auxo", "message", "page_ai")]
+         ("Ask Auxo", "message", "page_ai"),
+         ("Axo", "alien", "page_axo")]
 
 
 def main():
@@ -1968,7 +2031,7 @@ def main():
     win = Settings()
     U.watch(win, win.restyle)
     page = {"look": 0, "windows": 1, "desktop": 2, "desktops": 2, "displays": 3, "taskbar": 4, "widgets": 4, "pins": 4, "vpn": 5,
-            "system": 6, "health": 7, "ai": 8}.get(
+            "system": 6, "health": 7, "ai": 8, "axo": 9}.get(
         (sys.argv[1:2] or [""])[0].lstrip("-"), 0)
     win.nav.setCurrentRow(page)
     win.show()

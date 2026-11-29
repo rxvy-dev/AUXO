@@ -10,10 +10,11 @@ import qs.layouts
 import qs.overlays
 import qs.services
 
-// AUXO 5.0 "Bloodmoon": the Auxo Shell.
+// Auxo 5.5 "Eclipse": the Auxo Shell (Axo lives here now).
 //   layout "auxo":    the island at the top + the command center (Super)
 //   layout "windows": a taskbar with Start in the middle
 //   layout "mac":     a menu bar and a dock
+//   layout "retro":   a grey 3D taskbar and a Start menu (1998)
 // Control it: auxo-shell launcher | control | power | wallpapers | screenshot  (or qs ipc call shell …)
 ShellRoot {
     Variants {
@@ -36,7 +37,13 @@ ShellRoot {
         model: Config.layout === "mac" ? Quickshell.screens : []
         MacDock {}
     }
+    Variants {
+        model: Config.layout === "retro" ? Quickshell.screens : []
+        RetroBar {}
+    }
+    LazyLoader { active: Config.layout === "retro"; RetroStart {} }
     Occasion {}
+    AxoBuddy {}
     LazyLoader { active: Config.layout !== "auxo"; ControlPopup { top: Config.layout === "mac" } }
     LazyLoader { active: Config.layout !== "auxo"; Toasts { } }
 
@@ -59,6 +66,8 @@ ShellRoot {
         function osd(kind: string): void { Shell.osd(kind) }
         function dnd(): bool { Notifs.dnd = !Notifs.dnd; return Notifs.dnd }
         function layout(): string { return Config.layout }
+        function start(): void { Shell.toggleStart() }
+        function ask(): void { Shell.closeAll(); Shell.launcherText = "?"; Shell.launcher = true }
         function debug(): string { return "apps=" + Apps.all.length + " recent=" + Apps.recent.length + " ids=" + Apps.all.slice(0, 6).map(a => a.id).join(",") }
     }
 }

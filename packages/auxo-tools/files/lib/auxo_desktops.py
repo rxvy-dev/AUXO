@@ -159,9 +159,10 @@ HYPR_STYLES = [
     ("auxo", "hyprland", "Auxo", "The island at the top and the command center (Super): AUXO 5's own look"),
     ("windows", "hyprland-win", "Windows", "A taskbar with Start in the middle, quick settings bottom right"),
     ("mac", "hyprland-mac", "Mac", "A menu bar at the top and a dock that grows under the mouse"),
+    ("retro", "hyprland-retro", "Retro", "A grey taskbar, a Start button and blue title bars, like 1998"),
 ]
 # the Auxo Shell layout each style uses (~/.config/auxo/shell.json)
-SHELL_LAYOUT = {"hyprland": "auxo", "hyprland-win": "windows", "hyprland-mac": "mac"}
+SHELL_LAYOUT = {"hyprland": "auxo", "hyprland-win": "windows", "hyprland-mac": "mac", "hyprland-retro": "retro"}
 STYLE_RICE = {s: r for s, r, _n, _d in HYPR_STYLES}
 
 

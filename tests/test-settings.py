@@ -104,7 +104,7 @@ def log():
     return open(calls).read() if os.path.exists(calls) else ""
 
 
-check("opens with nine pages", win.nav.count() == 9 and win.pages.count() == 9)
+check("opens with ten pages (Axo too)", win.nav.count() == 10 and win.pages.count() == 10)
 check("reads the accent from auxo.conf", S.accent_hex() == S.ACCENTS["emerald"])
 names = [b.toolTip() for b in win.swatches.buttons()]
 check("one swatch per accent, current one ticked", names == list(S.ACCENTS) and
@@ -245,6 +245,14 @@ check("Video asks for a file first", "Choose a video first" in win.status.text()
 win.live_video_file = "/home/x/Videos/rain.mp4"
 win.live_apply.click(); wait_proc()
 check("Video runs auxo-wallpaper video FILE", "video /home/x/Videos/rain.mp4" in log())
+
+# Axo (auxo-axo): where he lives and what he does
+from PyQt6.QtWidgets import QComboBox  # noqa: E402
+axo_page = win.pages.widget(9)
+where = [c for c in axo_page.findChildren(QComboBox) if c.findData("walk") >= 0]
+check("Axo page: corner / walk / bar / off", len(where) == 1 and where[0].count() == 4)
+check("Axo page: talk, tips, Aether and AI switches", {"Talks", "Tips now and then", "Watches my builds in Aether",
+      "Uses Auxo AI"} <= {b.text() for b in axo_page.findChildren(QCheckBox)})
 
 desk = subprocess.run(["desktop-file-validate", f"{PKG}/applications/auxo-settings.desktop"], capture_output=True,
                       text=True) if shutil.which("desktop-file-validate") else None

@@ -35,6 +35,10 @@ install -m644 "$src"/share/fonts/auxo/*.txt "$d/usr/share/licenses/auxo-fonts/"
 install -d "$d/usr/share/icons/hicolor/scalable/apps"
 install -m644 "$src"/share/icons/hicolor/scalable/apps/*.svg "$d/usr/share/icons/hicolor/scalable/apps/"
 install -m644 "$src"/applications/*.desktop "$d/usr/share/applications/"
+# AUXO 5.5: the retro style's 16-colour icons and sounds (branding/gen-retro-icons.py, gen-retro-sounds.py)
+install -d "$d/usr/share/icons" "$d/usr/share/sounds"
+cp -a "$src/share/icons/Auxo-Retro" "$d/usr/share/icons/"
+cp -a "$src/share/sounds/auxo-retro" "$d/usr/share/sounds/"
 install -m644 "$src/etc/auxo/auxo.conf" "$d/etc/auxo/auxo.conf"
 # AUXO 5: Auxo Files opens folders (users can still pick another file manager)
 install -Dm644 "$src/etc/xdg/mimeapps.list" "$d/etc/xdg/mimeapps.list"
@@ -136,15 +140,29 @@ ${CC:-cc} -O3 -pipe -o "$c/usr/bin/cybervis" "$HERE/packages/cybervis/Cybervis.c
 strip "$c/usr/bin/cybervis" 2>/dev/null || :
 install -m644 "$HERE/packages/cybervis/cybervis.desktop" "$c/usr/share/applications/"
 
+# ── aether (rxvy's IDE, from GitHub; with Axo's build buddy, packages/aether) ──
+a=$WORK/aether
+AETHER_REF=$(cat "$HERE/packages/aether/AETHER_REF")
+AETHER_VERSION=""
+if [[ ${SKIP_AETHER:-0} != 1 ]] && git clone -q https://github.com/rxvy-dev/aether "$WORK/aether-src" 2>/dev/null \
+   && git -C "$WORK/aether-src" checkout -q "$AETHER_REF"; then
+  git -C "$WORK/aether-src" apply "$HERE/packages/aether/axo-buddy.patch"
+  AETHER_VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$WORK/aether-src/aether/__init__.py")
+  make -s -C "$WORK/aether-src" install PREFIX=/usr DESTDIR="$a" >/dev/null
+else
+  echo "build-xbps: Aether not built (no network, or SKIP_AETHER=1)" >&2
+fi
+
 if [[ ${STAGE_ONLY:-0} == 1 ]]; then
-  rm -rf "$OUT/auxo-tools" "$OUT/auxo-installer" "$OUT/cybervis"
+  rm -rf "$OUT/auxo-tools" "$OUT/auxo-installer" "$OUT/cybervis" "$OUT/aether"
   cp -a "$d" "$OUT/auxo-tools"; cp -a "$i" "$OUT/auxo-installer"; cp -a "$c" "$OUT/cybervis"
+  [[ -d $a ]] && cp -a "$a" "$OUT/aether"
   echo "staged into $OUT"
   exit 0
 fi
 
 cd "$OUT"
-rm -f auxo-tools-*.xbps auxo-installer-*.xbps cybervis-*.xbps
+rm -f auxo-tools-*.xbps auxo-installer-*.xbps cybervis-*.xbps aether-*.xbps
 xbps-create -A noarch -n "auxo-tools-${VERSION}_${REV}" \
   -s "Auxo Linux tools: auxo-tweak, auxo-update, auxo-fetch, themes and rices" \
   -D "python3>=0 newt>=0 pciutils>=0 sudo>=0 polkit>=0 xmirror>=0 util-linux>=0" \
@@ -157,6 +175,12 @@ xbps-create -A x86_64 -n "auxo-installer-${VERSION}_${REV}" \
 xbps-create -A x86_64 -n "cybervis-${CV_VERSION}_${REV}" \
   -s "Terminal spectral engine: matrix rain, plasma, fire, warp and more" \
   -H "https://github.com/rxvy-dev/cybervis" -l "custom" -m "rxvy <https://github.com/rxvy-dev>" "$c"
+if [[ -n $AETHER_VERSION ]]; then
+  xbps-create -A noarch -n "aether-${AETHER_VERSION}_${REV}" \
+    -s "Aether: a fast IDE for Linux (projects, gdb debugger, LSP, git, live web preview)" \
+    -D "python3>=0 python3-gobject>=0 python3-cairo>=0 gtk4>=0 gtksourceview5>=0 vte3-gtk4>=0" \
+    -H "https://github.com/rxvy-dev/aether" -l "MIT" -m "rxvy <https://github.com/rxvy-dev>" "$a"
+fi
 # -f: re-register even if the version is unchanged (otherwise the index keeps the old checksum)
 rm -f "$OUT"/*-repodata
 xbps-rindex -f -a "$OUT"/*.xbps

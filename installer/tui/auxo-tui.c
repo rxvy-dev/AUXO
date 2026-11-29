@@ -30,7 +30,7 @@
 
 #include "axo_pixel.h"
 
-#define VERSION "5.0 Bloodmoon"
+#define VERSION "5.5 Eclipse"
 #define MAXF 8
 #define MAXW 120 /* the layout never grows past this on huge framebuffer consoles */
 #define MAXH 42
