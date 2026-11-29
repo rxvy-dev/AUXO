@@ -1,0 +1,3 @@
+#!/bin/sh
+# Auxo: `firefox` opens Auxo Browser (the real binary is /usr/lib/firefox/firefox)
+exec auxo-browser "$@"

@@ -28,7 +28,9 @@ WORDS = {
     "split v": "Next window opens below", "togglegroup": "Tabs (group windows)", "layout tabbed": "Tabs (group windows)",
 }
 DIRS = {"l": "left", "r": "right", "u": "up", "d": "down", "left": "left", "right": "right", "up": "up", "down": "down"}
-APPS = [("auxo-gamemode", "Gaming mode on / off"), ("auxo-monitor", "System Monitor (task manager)"), ("auxo-overview", "Overview: all windows"), ("auxo-clipboard", "Clipboard history"), ("clipmenu", "Clipboard history"), ("hyprctl reload", "Reload config"), ("rofimoji", "Emoji picker"),
+APPS = [("auxo-menu mood", "Pick a mood"), ("auxo-menu record", "Record the screen (again: stop)"),
+        ("auxo-menu colour", "Pick a colour on screen"), ("auxo-menu", "The Auxo menu: everything in one place"),
+        ("auxo-gamemode", "Gaming mode on / off"), ("auxo-monitor", "System Monitor (task manager)"), ("auxo-overview", "Overview: all windows"), ("auxo-clipboard", "Clipboard history"), ("clipmenu", "Clipboard history"), ("hyprctl reload", "Reload config"), ("rofimoji", "Emoji picker"),
         ("auxo-shell launcher", "Command center: apps, search, actions"), ("auxo-shell control", "Control center"),
         ("auxo-shell power", "Power menu: lock, sleep, log out, restart, shut down"),
         ("auxo-shell screenshot", "Screenshot"), ("auxo-screenshot screen", "Screenshot of the screen"),

@@ -111,7 +111,7 @@ def build(accent, look=None, wallpaper=None):
     p.update({"accent": a, "accent2": b, "accentFg": "#08080a" if (0.299 * r + 0.587 * g + 0.114 * bl) > 110 else "#ffffff",
               "source": source, "accentName": accent, "wallpaper": wallpaper or "",
               # an Auxo pixel scene (Bloodmoon, the moods): the shell can bring its sky to life
-              "scene": bool(wallpaper) and os.path.basename(os.path.realpath(wallpaper)).startswith(("auxo-bloodmoon", "auxo-mood-")),
+              "scene": bool(wallpaper) and os.path.basename(os.path.realpath(wallpaper)).startswith(("auxo-bloodmoon", "auxo-mood-", "auxo-occasion-")),
               "font": look.get("ui_font", "Pixelify Sans"), "mono": look.get("mono_font", "Departure Mono"),
               "animations": look.get("animations", "on") == "on", "blur": look.get("blur", "on") == "on"})
     return p

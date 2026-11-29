@@ -9,7 +9,13 @@ Row {
     property int size: 17
     Icon { name: Net.icon; size: parent.size; color: Net.kind === "none" ? Theme.muted : Theme.fg }
     Icon { name: Bt.on ? "radio" : ""; size: parent.size; visible: Bt.on }
-    Icon { name: Audio.icon; size: parent.size }
+    Icon {
+        name: Audio.icon; size: parent.size
+        // click: pick speakers/headphones/mic; scroll: volume
+        MouseArea { anchors.fill: parent; anchors.margins: -5; cursorShape: Qt.PointingHandCursor
+                    onClicked: Shell.toggleControl("sound")
+                    onWheel: e => Audio.setVolume(Audio.volume + (e.angleDelta.y > 0 ? 0.05 : -0.05)) }
+    }
     Row {
         visible: Sys.hasBattery
         spacing: 3

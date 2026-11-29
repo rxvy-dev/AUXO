@@ -64,7 +64,13 @@ PanelWindow {
         rosefall: { n: 22, dx: [1, 0, 1], dy: 1, col: "accent", up: false },
         abyss: { n: 18, dx: [-1, 0, 1], dy: -1, col: "accent", up: true },
         toxic: { n: 16, dx: [-1, 0, 1, 0], dy: -1, col: "accent2", up: true },
-        verdant: { n: 14, dx: [-1, 0, 1, 0], dy: -1, col: "accent2", up: true }
+        verdant: { n: 14, dx: [-1, 0, 1, 0], dy: -1, col: "accent2", up: true },
+        // the occasions (auxo-occasion): confetti, snow, hearts, embers from the pumpkins
+        birthday: { n: 60, dx: [-1, 0, 1], dy: 1, col: "party", up: false },
+        newyear: { n: 40, dx: [-1, 0, 1], dy: 1, col: "party", up: false },
+        christmas: { n: 50, dx: [-1, 0, 0, 1], dy: 1, col: "#eef2ff", up: false },
+        valentine: { n: 24, dx: [-1, 0, 1], dy: -1, col: "#f43f80", up: true },
+        halloween: { n: 18, dx: [-1, 0, 1, 0], dy: -1, col: "#ff8a1f", up: true }
     })[Theme.sceneName] || null
     Repeater {
         id: flakes
@@ -74,7 +80,8 @@ PanelWindow {
             property int gy: Math.floor(Math.random() * 180)
             x: sky.ox + gx * sky.cell; y: sky.oy + gy * sky.cell
             width: sky.cell; height: sky.cell
-            color: !sky.weather ? "transparent" : sky.weather.col === "accent" ? Theme.accent
+            readonly property color party: ["#ffd148", "#4ade80", "#38bdf8", "#f472b6", "#a78bfa", "#ffffff"][index % 6]
+            color: !sky.weather ? "transparent" : sky.weather.col === "party" ? party : sky.weather.col === "accent" ? Theme.accent
                  : sky.weather.col === "accent2" ? Theme.accent2 : sky.weather.col
             opacity: 0.85
         }

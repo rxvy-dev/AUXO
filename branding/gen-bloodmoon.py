@@ -5,6 +5,8 @@ to 2560×1440 with hard pixel edges. Original artwork, made from code here.
   python3 branding/gen-bloodmoon.py [OUT.png]
   python3 branding/gen-bloodmoon.py --moods      also the mood wallpapers (auxo-tweak mood): the same
                                                  scene with the moon's colour turned (toxic, frost, …)
+  python3 branding/gen-bloodmoon.py --occasions  the celebration scenes (birthday, New Year, Halloween,
+                                                 Christmas, Valentine's): auxo-occasion puts them up on the day
 """
 import colorsys
 import math
@@ -50,6 +52,9 @@ def main():
                 continue
             turn, sat, seed = mood_params(accent)
             save(turned(render(seed, name), turn, sat), os.path.join(WALL, f"auxo-mood-{name}.png"))
+    if "--occasions" in sys.argv:
+        for key in OCCASIONS:
+            save(render_occasion(key), os.path.join(WALL, f"auxo-occasion-{key}.png"))
 
 
 def render(seed=0, mood="bloodmoon"):
@@ -270,6 +275,128 @@ def f_frost(px, rng, tops, moon):         # snow on the peaks, and falling
 FEATURES = {"void": f_void, "abyss": f_abyss, "verdant": f_verdant, "dusk": f_dusk, "rosefall": f_rosefall,
             "tide": f_tide, "eclipse": f_eclipse, "toxic": f_toxic, "ember": f_ember, "sakura": f_sakura,
             "harvest": f_harvest, "frost": f_frost}
+
+
+# ── occasions: the scene dressed up for a day (drawn after the colour turn, in their own colours) ─
+PARTY = [(255, 209, 72), (74, 222, 128), (56, 189, 248), (244, 114, 182), (167, 139, 250), (255, 255, 255)]
+
+
+def _burst(px, cx, cy, r, col, rng):
+    """A firework: rays of dots, brighter in the middle, a few sparks falling."""
+    for k in range(18):
+        a = k / 18 * 2 * math.pi
+        for t in range(2, r + 1, 2):
+            fade = col if t < r * 0.7 else tuple(v * 2 // 3 for v in col)
+            _dot(px, round(cx + math.cos(a) * t), round(cy + math.sin(a) * t * 0.9), fade)
+    _dot(px, cx, cy, (255, 255, 255))
+    for _ in range(6):
+        _dot(px, cx + rng.randint(-r, r), cy + r + rng.randint(1, 8), tuple(v // 2 for v in col))
+
+
+def _heart(px, cx, cy, size, col, dark):
+    for y in range(-size, size + 1):
+        for x in range(-size - 1, size + 2):
+            fx, fy = x / size, -y / size
+            if (fx * fx + fy * fy - 0.55) ** 3 - fx * fx * fy ** 3 * 0.9 <= 0:
+                _dot(px, cx + x, cy + y, col if (x + y) % 3 else dark)
+
+
+def _balloon(px, cx, cy, col, rng):
+    for y in range(-5, 6):
+        for x in range(-4, 5):
+            if (x / 4) ** 2 + (y / 5) ** 2 <= 1:
+                _dot(px, cx + x, cy + y, col if (x > -2 or y > -2) else (255, 255, 255))
+    _dot(px, cx, cy + 6, col)
+    x = cx
+    for y in range(cy + 7, cy + 22):              # the string, wobbling
+        x += rng.choice((-1, 0, 0, 1)) if y % 2 else 0
+        _dot(px, x, y, (180, 170, 175))
+
+
+def _bat(px, cx, cy, c):
+    for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (2, -1), (-2, -1), (3, -1), (-3, -1), (3, 0), (-3, 0),
+                   (4, -2), (-4, -2), (1, -1), (-1, -1)):
+        _dot(px, cx + dx, cy + dy, c)
+
+
+def o_birthday(px, rng, tops, moon):
+    for cx, cy, r, c in ((60, 40, 16, PARTY[0]), (130, 26, 12, PARTY[3]), (290, 110, 12, PARTY[2]), (170, 70, 10, PARTY[1])):
+        _burst(px, cx, cy, r, c, rng)
+    for i, x in enumerate((30, 44, 56, 268, 282)):  # balloons over the ridges
+        _balloon(px, x, 88 + (i % 3) * 6, PARTY[i % len(PARTY)], rng)
+    for _ in range(160):                          # confetti
+        _dot(px, rng.randrange(W), rng.randrange(H), rng.choice(PARTY))
+
+
+def o_newyear(px, rng, tops, moon):
+    for cx, cy, r, c in ((50, 36, 18, (255, 209, 72)), (110, 22, 12, (255, 255, 255)), (160, 52, 15, (255, 160, 60)),
+                         (290, 28, 13, (255, 209, 72)), (275, 105, 10, (255, 255, 255))):
+        _burst(px, cx, cy, r, c, rng)
+    for _ in range(40):                           # gold glitter
+        _dot(px, rng.randrange(W), rng.randrange(120), (255, 220, 120))
+
+
+def o_halloween(px, rng, tops, moon):
+    mx, my, mr = moon
+    for cx, cy in ((mx - 12, my - 6), (mx + 10, my + 8), (mx - 2, my + 16), (150, 40), (70, 30), (110, 60), (300, 20)):
+        _bat(px, cx, cy, (8, 5, 8))
+    for x in (40, 72, 150, 205, 262, 300):       # jack-o'-lanterns on the near ridge
+        y = tops[3][x] - 3
+        for dy in range(-2, 3):
+            for dx in range(-3, 4):
+                if (dx / 3.5) ** 2 + (dy / 2.6) ** 2 <= 1:
+                    _dot(px, x + dx, y + dy, (232, 110, 20))
+        for dx, dy in ((-1, -1), (1, -1), (0, 1), (-1, 1), (1, 1)):
+            _dot(px, x + dx, y + dy, (255, 220, 90))
+        _dot(px, x, y - 3, (60, 120, 40))
+
+
+def o_christmas(px, rng, tops, moon):
+    f_frost(px, rng, tops, moon)
+    lights = [(239, 68, 68), (250, 204, 21), (74, 222, 128), (96, 165, 250)]
+    for x in range(8, W, 22):                     # decorated trees on the nearest ridge
+        top, h = tops[3][x], rng.randrange(14, 22)
+        for i in range(h):
+            half = i // 3 + 1
+            for dx in range(-half, half + 1):
+                _dot(px, x + dx, top - h + i, (14, 40, 26))
+            if i > 2 and i % 3 == 0:
+                _dot(px, x + rng.randint(-half, half), top - h + i, rng.choice(lights))
+        _dot(px, x, top - h - 1, (255, 230, 120))  # a star on top
+        for dx, dy in ((-1, 0), (1, 0), (0, -1)):
+            _dot(px, x + dx, top - h - 1 + dy, (255, 200, 80))
+
+
+def o_valentine(px, rng, tops, moon):
+    for _ in range(14):
+        size = rng.choice((2, 2, 3, 3, 4, 6))
+        _heart(px, rng.randrange(10, W - 10), rng.randrange(10, 120), size, (244, 63, 128), (190, 24, 93))
+
+
+# key: (hue turn, saturation, seed, base mood, the dressing)
+OCCASIONS = {
+    "birthday": (0.13, 0.9, 3, "bloodmoon", o_birthday),        # a golden moon
+    "newyear": (0.62, 0.8, 4, "bloodmoon", o_newyear),          # deep blue night
+    "halloween": (0.07, 1.0, 5, "dusk", o_halloween),           # a huge orange moon
+    "christmas": (0.55, 0.5, 6, "bloodmoon", o_christmas),      # icy blue
+    "valentine": (0.92, 0.9, 7, "rosefall", o_valentine),       # pink
+}
+
+
+def render_occasion(key):
+    turn, sat, seed, base, dress = OCCASIONS[key]
+    im = turned(render(seed, base), turn, sat)
+    px = im.load()
+    rng = random.Random(seed * 13 + 5)
+    # the ridges again, for dressings that sit on them (render() keeps them to itself)
+    tops = []
+    for layer in range(4):
+        tops.append([next((y for y in range(H) if px[x, y] == im.getpixel((x, H - 1))), H - 1) for x in range(W)]
+                    if layer == 3 else [H - 1] * W)
+    tops[1] = tops[3]
+    mx, my = 226, 58
+    dress(px, rng, tops, (mx, my, 38 if base == "dusk" else 30))
+    return im
 
 
 def turned(im, turn, sat):

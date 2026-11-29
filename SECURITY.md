@@ -22,10 +22,10 @@ shouldn't have to take anyone's word for it, so AUXO is set up so you can check 
 
 ## Check your download
 
-Every release lists the ISO's SHA-256 checksum next to it (`auxo-linux-….iso.sha256`):
+Every release lists the ISO's SHA-256 checksum next to it (`bloodmoon-auxo-5.0.iso.sha256`):
 
 ```bash
-sha256sum -c auxo-linux-*.iso.sha256        # must say: OK
+sha256sum -c *-auxo-*.iso.sha256        # must say: OK
 ```
 
 Releases since 5.0 also carry a **build provenance attestation**: a signed statement, from GitHub,
@@ -33,7 +33,7 @@ that this exact file was built by this repository's workflow, from a named commi
 make one for a file they built themselves.
 
 ```bash
-gh attestation verify auxo-linux-*.iso -R rxvy-dev/AUXO        # stable
+gh attestation verify *-auxo-*.iso -R rxvy-dev/AUXO        # stable
 ```
 
 ## What AUXO does on your computer

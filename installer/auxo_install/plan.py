@@ -382,6 +382,8 @@ def build_plan(cfg, env):
     u = ["--user", cfg.username]
     acts = [tweak(T, "accent", cfg.accent, "--no-grub", "--no-initramfs", *u),
             tweak(T, "shell", cfg.shell, *u)]
+    if cfg.birthday:
+        acts.append(tweak(T, "birthday", cfg.birthday, *u))   # Axo celebrates it (auxo-occasion)
     if kernel != "linux":
         acts.append(tweak(T, "kernel", kernel, "--no-grub", "--no-initramfs"))
     acts.append(tweak(T, "desktop", desktop, "--replace", *u))

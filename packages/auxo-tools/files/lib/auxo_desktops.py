@@ -20,7 +20,7 @@ COMMON_WM = [
     "blueman", "brightnessctl", "playerctl", "power-profiles-daemon", "font-awesome6", "papirus-icon-theme",
     "breeze-gtk", "breeze-icons", "adwaita-icon-theme", "greetd", "tuigreet", "polkit-gnome",
 ]
-WAYLAND_WM = ["Waybar", "wofi", "mako", "grim", "slurp", "wl-clipboard", "swappy", "cliphist", "rofimoji",
+WAYLAND_WM = ["Waybar", "wofi", "mako", "grim", "slurp", "wl-clipboard", "wf-recorder", "swappy", "cliphist", "rofimoji",
               "gammastep", "swww", "mpvpaper",
               "qt6-wayland", "qt5-wayland", "xdg-desktop-portal-gtk"]
 # the Auxo Shell (AUXO 5): Quickshell (QML) + what its island, command center and tools call

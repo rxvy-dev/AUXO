@@ -102,6 +102,7 @@ class InstallConfig:
     hostname: str = "auxo"
     extras: list = field(default_factory=lambda: list(DEFAULT_EXTRAS))
     packages: list = field(default_factory=list)   # any other packages (the text installer's app picker)
+    birthday: str = ""             # MM-DD, optional: Axo celebrates it
     vpn: str = ""                  # "" | mullvad (account number) | file (a WireGuard .conf / OpenVPN .ovpn)
     vpn_account: str = ""          # Mullvad account number
     vpn_country: str = ""          # Mullvad: servers in this country (code or name; empty = a few good ones)
@@ -152,6 +153,8 @@ def validate(cfg, efi=True):
             errs.append("The root and EFI partitions must be different.")
     if cfg.style not in STYLES:
         errs.append(f"Unknown style {cfg.style}.")
+    if cfg.birthday and not re.match(r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$", cfg.birthday):
+        errs.append("Birthday: MM-DD, like 07-14 (or leave it empty).")
     if cfg.vpn not in VPNS:
         errs.append(f"Unknown VPN {cfg.vpn}.")
     elif cfg.vpn == "mullvad" and not MULLVAD_RE.match(cfg.vpn_account.replace(" ", "")):

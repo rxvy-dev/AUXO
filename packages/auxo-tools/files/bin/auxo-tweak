@@ -48,7 +48,7 @@ import sys
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 
 from auxo_accents import ACCENTS, ansi  # noqa: E402
-from auxo_core import (R, DRY, AuxoError, del_kv, get_kv, log, warn, run, have, installed, online,  # noqa: E402
+from auxo_core import (R, ROOT, DRY, AuxoError, del_kv, get_kv, log, warn, run, have, installed, online,  # noqa: E402
                        require_root, read_conf, write_conf, set_kv, write_file, chown, home_of, normal_users,
                        invoking_user, xbps_install, xbps_remove, repo_enable, regen_initramfs,
                        sv_enable, sv_disable, sv_enabled, audio_setup, audio_missing, SHARE, RESET, BOLD, DIM)
@@ -1048,6 +1048,62 @@ def cmd_grub_theme(args):
     log(f"boot menu → {args.name} ({styles[args.name][0]}). You'll see it at the next boot.")
 
 
+def _user_home(args):
+    """Your home (or --user's, as root; inside a target root for the installer)."""
+    if not getattr(args, "user", None) and os.geteuid() != 0:
+        return os.path.expanduser("~")
+    home = home_of(_look_user(args))
+    return R(home) if ROOT != "/" else home
+
+
+def cmd_birthday(args):
+    """auxo-tweak birthday MM-DD | off | show: Axo celebrates it (see auxo-occasion)."""
+    import auxo_occasion
+    home = _user_home(args)
+    me = auxo_occasion.load_me(home)
+    if args.value in (None, "show"):
+        b = me.get("birthday")
+        print(f"birthday: {b}" if b else "no birthday set (auxo-tweak birthday MM-DD)")
+        return
+    if args.value == "off":
+        me.pop("birthday", None)
+    else:
+        try:
+            me["birthday"] = auxo_occasion.valid_birthday(args.value)
+        except (ValueError, TypeError):
+            raise AuxoError(f"'{args.value}' isn't a date: use MM-DD, like 07-14") from None
+    if DRY:
+        log(f"would save {home}/{auxo_occasion.ME}: {me}")
+        return
+    auxo_occasion.save_me(home, me)
+    if os.geteuid() == 0:
+        import pwd
+        user = _look_user(args)
+        pw = pwd.getpwnam(user) if ROOT == "/" else None
+        if pw:
+            os.chown(os.path.join(home, auxo_occasion.ME), pw.pw_uid, pw.pw_gid)
+            os.chown(os.path.dirname(os.path.join(home, auxo_occasion.ME)), pw.pw_uid, pw.pw_gid)
+    log(f"birthday: {me['birthday']} (Axo will remember)" if "birthday" in me else "birthday: removed")
+
+
+def cmd_occasions(args):
+    """auxo-tweak occasions on|off|status: birthdays and holidays on the desktop."""
+    import auxo_occasion
+    home = _user_home(args)
+    me = auxo_occasion.load_me(home)
+    if args.state in (None, "status"):
+        print("occasions: " + ("off" if me.get("occasions") == "off" else "on")
+              + (f" · birthday {me['birthday']}" if me.get("birthday") else " · no birthday set"))
+        return
+    if args.state == "off":
+        me["occasions"] = "off"
+    else:
+        me.pop("occasions", None)
+    if not DRY:
+        auxo_occasion.save_me(home, me)
+    log(f"occasions {args.state}")
+
+
 def cmd_bootanim(args):
     """auxo-tweak bootanim on|text|off|status|preview
     on: the Plymouth splash (your accent's scene, the peak drawing itself); text: the console
@@ -1708,6 +1764,11 @@ def main():
     s = sub.add_parser("firewall"); s.add_argument("state", choices=["on", "off", "status"]); s.set_defaults(fn=cmd_firewall)
     s = sub.add_parser("grub-theme", help="the boot menu's look: " + ", ".join(auxo_theme.GRUB_STYLES))
     s.add_argument("name", nargs="?", choices=list(auxo_theme.GRUB_STYLES)); s.set_defaults(fn=cmd_grub_theme)
+    s = sub.add_parser("birthday", help="your birthday (MM-DD): Axo celebrates it · off · show")
+    s.add_argument("value", nargs="?"); s.add_argument("--user"); s.set_defaults(fn=cmd_birthday)
+    s = sub.add_parser("occasions", help="birthdays and holidays on the desktop: on, off or status")
+    s.add_argument("state", nargs="?", choices=["on", "off", "status"]); s.add_argument("--user")
+    s.set_defaults(fn=cmd_occasions)
     s = sub.add_parser("bootanim", help="the Auxo boot animation: on (the splash), text, off, status or preview")
     s.add_argument("state", nargs="?", choices=["on", "text", "off", "status", "preview"]); s.set_defaults(fn=cmd_bootanim)
     s = sub.add_parser("vpn", help="Mullvad, Proton VPN or any WireGuard/OpenVPN file, on and off")

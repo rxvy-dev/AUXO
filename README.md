@@ -112,7 +112,7 @@ Full command reference: **[auxolinux.com/docs](https://auxolinux.com/docs/)**
 
 ```
 auxo/
-├── build.sh                    # ./build.sh  →  out/auxo-linux-YYYY.MM.DD-x86_64.iso (any distro)
+├── build.sh                    # ./build.sh  →  out/CODENAME-auxo-VERSION.iso (bloodmoon-auxo-5.0.iso) (any distro)
 ├── VERSION
 ├── mklive/                     # the live ISO: package list, services, overlay files, post-setup
 ├── installer/                  # auxo-installer: config, disks, plan (pure), runner, curses TUI
@@ -135,7 +135,7 @@ On **any Linux distro** (Arch, Debian/MX/Ubuntu, Fedora, Void, …):
 
 ```bash
 ./build.sh                                # asks for sudo
-./scripts/test-vm.sh out/auxo-linux-*.iso
+./scripts/test-vm.sh out/*-auxo-*.iso
 ```
 
 No Docker needed: `build.sh` downloads Void's statically linked `xbps`, sets up a small Void

@@ -36,6 +36,7 @@ ShellRoot {
         model: Config.layout === "mac" ? Quickshell.screens : []
         MacDock {}
     }
+    Occasion {}
     LazyLoader { active: Config.layout !== "auxo"; ControlPopup { top: Config.layout === "mac" } }
     LazyLoader { active: Config.layout !== "auxo"; Toasts { } }
 
@@ -49,6 +50,8 @@ ShellRoot {
         function launcher(): void { Shell.toggleLauncher("") }
         function search(text: string): void { Shell.closeAll(); Shell.launcherText = text; Shell.launcher = true }
         function control(): void { Shell.toggleControl() }
+        function sound(): void { Shell.toggleControl("sound") }
+        function output(name: string): string { const l = Audio.setOutputNamed(name); if (l) Shell.osd("volume"); return l }
         function power(): void { Shell.togglePower() }
         function wallpapers(): void { Shell.toggleWallpapers() }
         function screenshot(): void { Shell.toggleScreenshot() }

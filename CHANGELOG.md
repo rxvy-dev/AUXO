@@ -35,8 +35,25 @@ come from your wallpaper, and pixel type everywhere. Dark, sharp, blood red by d
   accent. Plymouth runs from runit's first stage, never from the initramfs, and a watchdog closes it
   after 25 seconds whatever happens, so it can't hang a boot like splashes on Void used to.
   `sudo auxo-tweak bootanim text` keeps the console animation instead; `off` turns both off.
+- **Birthdays and holidays.** Tell Auxo your birthday (in the installer, in Settings, or
+  `auxo-tweak birthday 07-14`) and on the day Axo says happy birthday, confetti falls, the desktop
+  wears a party scene, and you get a gift: a wallpaper with your name on it in Pictures/Wallpapers.
+  New Year, Valentine's Day, Halloween and Christmas dress the desktop up too (fireworks, hearts,
+  pumpkins and bats, snow and lit trees), and Pi Day and April Fools' get a word from Axo. Your own
+  wallpaper comes back the next day. `auxo-tweak occasions off` turns it all off.
+- **The Auxo menu: Super + Alt + Space.** Everything in one keyboard menu, in every rice: Learn,
+  Capture, Toggle, Style, Setup, Install, Remove, Update, System, About. New with it: **screen
+  recording** (Super + Alt + R, into ~/Videos), a **colour picker** (Super + Alt + C, the hex code
+  goes to the clipboard), a mood picker (Super + Ctrl + Shift + Space), and **web apps**
+  (`auxo-webapp add YouTube https://youtube.com`: a site as an app, with its own icon and menu entry).
+- **Pick your speakers, headphones and microphone in the rices.** Click the volume icon (or the arrow
+  next to the volume slider) for the Sound page: every output and input, and the volume of each app
+  that's playing. `auxo-shell output headphones` switches from a key or a script.
 - **Auxo Browser**: Firefox with uBlock Origin, no telemetry, strict tracking protection and
-  HTTPS-only, wearing your accent. Its tabs, address bar and menus are recoloured from your palette
+  HTTPS-only, wearing your accent. Every Firefox on Auxo is Auxo Browser: the telemetry, studies,
+  experiments and crash-report switches are locked off for every profile, the windows say Auxo
+  Browser, the new-tab page says AUXO BROWSER, and plain Firefox is gone from the menus (`firefox`
+  opens Auxo Browser too). Its tabs, address bar and menus are recoloured from your palette
   every time it starts and whenever the accent changes. Your own `userChrome-user.css` is kept.
 - **`axo`: lessons in the terminal.** Type `axo` and pixel Axo (lights in your accent) teaches
   `auxo-fetch`, `auxo-tweak`, moods, updates, apps, the keys, VPNs, snapshots and more, with
@@ -167,18 +184,20 @@ Some of you asked how you'd know if something bad got into AUXO. Now you can che
   script, ruff on every Python file, bandit (a Python security scanner, failing on high-severity
   findings), and a guard against committed secrets or compiled binaries.
 - **Signed build provenance**: each ISO and package carries a GitHub attestation proving which commit
-  and workflow built it. Check yours with `gh attestation verify auxo-linux-*.iso -R rxvy-dev/AUXO`.
+  and workflow built it. Check yours with `gh attestation verify *-auxo-*.iso -R rxvy-dev/AUXO`.
 - Every Hyprland layout is checked by Hyprland itself (`Hyprland --verify-config`) on each change.
 - Over 600 automated tests. New in 5.0: `tests/test-features.py` (the shell, moods, the living sky,
   pins, widgets, VPN, boot animation, GRUB themes, live session, auxo-fetch, one logo everywhere).
 
 ### Install
+The ISO is now named after its codename and version: **bloodmoon-auxo-5.0.iso**.
+
 1. Download the ISO from the [releases page](https://github.com/rxvy-dev/AUXO/releases/latest).
-2. Check it: `sha256sum -c auxo-linux-*.iso.sha256` (and, if you have the GitHub CLI,
-   `gh attestation verify auxo-linux-*.iso -R rxvy-dev/AUXO`).
+2. Check it: `sha256sum -c *-auxo-*.iso.sha256` (and, if you have the GitHub CLI,
+   `gh attestation verify *-auxo-*.iso -R rxvy-dev/AUXO`).
 3. Write it to a USB stick (4 GB or more) with [Ventoy](https://www.ventoy.net),
    [balenaEtcher](https://etcher.balena.io), Rufus (DD mode) or
-   `sudo dd if=auxo-linux-….iso of=/dev/sdX bs=4M status=progress oflag=sync`.
+   `sudo dd if=bloodmoon-auxo-5.0.iso of=/dev/sdX bs=4M status=progress oflag=sync`.
 4. Boot from the stick (Secure Boot off). The Auxo installer starts by itself on the console.
    No cable? Pick **Connect to Wi-Fi** first: the desktop downloads during the install.
 5. Choose **Install Auxo GNU/Linux** and follow the numbered steps (arrow keys, Enter, Esc to go

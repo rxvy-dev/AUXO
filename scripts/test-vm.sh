@@ -2,8 +2,8 @@
 # shellcheck disable=SC2054  # commas are QEMU option syntax, not array separators
 # Boot an Auxo ISO (or an installed disk) in QEMU.
 #
-#   ./scripts/test-vm.sh out/auxo-linux-*.iso          UEFI, 40G virtual disk, try + install
-#   ./scripts/test-vm.sh --bios out/auxo-linux-*.iso   legacy BIOS boot
+#   ./scripts/test-vm.sh out/*-auxo-*.iso          UEFI, 40G virtual disk, try + install
+#   ./scripts/test-vm.sh --bios out/*-auxo-*.iso   legacy BIOS boot
 #   ./scripts/test-vm.sh --disk                        boot the installed disk (after installing)
 #
 # Needs: qemu-system-x86 + ovmf (Debian/Ubuntu/MX), qemu-desktop + edk2-ovmf (Arch), qemu + edk2-ovmf (Void)

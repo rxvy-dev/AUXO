@@ -4,8 +4,11 @@
 set -euo pipefail
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$SRC/out
-DATE=$(date +%Y.%m.%d)
-ISO=auxo-linux-$DATE-x86_64.iso
+
+# codename-auxo-version.iso, e.g. bloodmoon-auxo-5.0.iso (5.0.1 keeps its patch number)
+CODENAME=$(sed -n 's/^VERSION_CODENAME=//p' "$SRC/packages/auxo-tools/files/bin/auxo-branding")
+VER=$(sed 's/\.0$//' "$SRC/VERSION")
+ISO=${CODENAME:-auxo}-auxo-${VER}.iso
 step() { printf '\n\e[1;35m▲ %s\e[0m\n' "$*"; }
 
 step "Preparing the build environment"

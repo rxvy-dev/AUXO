@@ -48,6 +48,11 @@ bindsym $mod+d exec $menu
 bindsym $mod+e exec thunar
 bindsym $mod+i exec auxo-settings
 bindsym $mod+slash exec auxo-keys
+# the Auxo menu: everything in one place
+bindsym $mod+Mod1+space exec pkill wofi || auxo-menu
+bindsym $mod+Ctrl+Shift+space exec pkill wofi || auxo-menu mood
+bindsym $mod+Mod1+r exec auxo-menu record
+bindsym $mod+Mod1+c exec auxo-menu colour
 bindsym $mod+q kill
 bindsym $mod+f fullscreen
 bindsym $mod+v floating toggle

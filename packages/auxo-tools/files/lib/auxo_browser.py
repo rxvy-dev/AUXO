@@ -149,6 +149,13 @@ def user_content(p):
   body {{ --newtab-background-color: {bg} !important; --newtab-background-color-secondary: {bg2} !important;
           --newtab-text-primary-color: {fg} !important; --newtab-primary-action-background: {acc} !important;
           background: {bg} !important; }}
+  /* Auxo Browser, not Firefox: the wordmark and logo on the new-tab page */
+  .logo-and-wordmark .logo, .logo-and-wordmark .wordmark, .logo-and-wordmark-wrapper .logo,
+  .logo-and-wordmark-wrapper .wordmark {{ display: none !important; }}
+  .logo-and-wordmark, .logo-and-wordmark-wrapper {{ justify-content: center !important; }}
+  .logo-and-wordmark::after, .logo-and-wordmark-wrapper::after {{
+    content: "AUXO BROWSER"; font: 700 34px "Pixelify Sans", sans-serif; letter-spacing: 6px; color: {acc}; }}
+  .search-handoff-button, .search-inner-wrapper input {{ border-radius: 10px !important; }}
 }}
 @-moz-document url-prefix("about:") {{
   :root {{ --in-content-page-background: {bg} !important; --in-content-box-background: {bg2} !important;
@@ -187,3 +194,79 @@ def refresh_theme(home, p, write_file=None):
         write_profile(home, p, write_file)
         return True
     return False
+
+
+# ── system-wide: every Firefox on Auxo is Auxo Browser ────────────────────────────────────────
+# Firefox reads defaults/pref/*.js at start; general.config.filename points it at auxo.cfg, which
+# runs with full rights: it locks the telemetry switches (so nothing, not even about:config or
+# another profile, turns them back on) and names the windows "Auxo Browser".
+FIREFOX_DIR = "/usr/lib/firefox"
+AUTOCONFIG_JS = """// Auxo Browser: load auxo.cfg (installed by auxo-tools)
+pref("general.config.filename", "auxo.cfg");
+pref("general.config.obscure_value", 0);
+pref("general.config.sandbox_enabled", false);
+"""
+LOCKED = {
+    # telemetry, studies, experiments and crash reports: off, for good
+    "toolkit.telemetry.enabled": False, "toolkit.telemetry.unified": False, "toolkit.telemetry.archive.enabled": False,
+    "toolkit.telemetry.server": "data:,", "toolkit.telemetry.newProfilePing.enabled": False,
+    "toolkit.telemetry.shutdownPingSender.enabled": False, "toolkit.telemetry.updatePing.enabled": False,
+    "toolkit.telemetry.bhrPing.enabled": False, "toolkit.telemetry.firstShutdownPing.enabled": False,
+    "toolkit.telemetry.coverage.opt-out": True, "toolkit.coverage.opt-out": True, "toolkit.coverage.endpoint.base": "",
+    "datareporting.healthreport.uploadEnabled": False, "datareporting.policy.dataSubmissionEnabled": False,
+    "datareporting.usage.uploadEnabled": False,
+    "app.shield.optoutstudies.enabled": False, "app.normandy.enabled": False, "app.normandy.api_url": "",
+    "messaging-system.rsexperimentloader.enabled": False, "nimbus.rollouts.enabled": False,
+    "breakpad.reportURL": "", "browser.tabs.crashReporting.sendReport": False,
+    "browser.crashReports.unsubmittedCheck.autoSubmit2": False,
+    "browser.ping-centre.telemetry": False, "browser.newtabpage.activity-stream.feeds.telemetry": False,
+    "browser.newtabpage.activity-stream.telemetry": False, "browser.urlbar.eventTelemetry.enabled": False,
+    "dom.private-attribution.submission.enabled": False, "browser.discovery.enabled": False,
+    "extensions.webcompat-reporter.enabled": False, "browser.newtabpage.activity-stream.showSponsored": False,
+    "browser.newtabpage.activity-stream.showSponsoredTopSites": False,
+    "browser.urlbar.suggest.quicksuggest.sponsored": False, "extensions.pocket.enabled": False,
+    "app.update.auto": False,                              # xbps updates it (auxo-update)
+}
+
+
+def auxo_cfg():
+    lines = ["// Auxo Browser (auxo-tools): Firefox with no telemetry, named Auxo Browser. Don't edit: it's replaced on update.",
+             "// The first line of this file is skipped by Firefox, so it's a comment."]
+    for k, v in LOCKED.items():
+        lines.append(f"lockPref({json.dumps(k)}, {json.dumps(v)});")
+    lines.append("""
+// every window says Auxo Browser, not Mozilla Firefox
+try {
+  const NAME = "Auxo Browser";
+  const rename = win => {
+    try {
+      const root = win.document.documentElement;
+      if (root.getAttribute("windowtype") !== "navigator:browser") return;
+      for (const [attr, text] of [["data-title-default", NAME], ["data-title-private", NAME + " (private)"],
+                                  ["data-content-title-default", "CONTENTTITLE \u2014 " + NAME],
+                                  ["data-content-title-private", "CONTENTTITLE \u2014 " + NAME + " (private)"]]) {
+        root.setAttribute(attr, text);
+      }
+      root.removeAttribute("data-l10n-id");
+      if (win.gBrowser && win.gBrowser.updateTitlebar) win.gBrowser.updateTitlebar();
+    } catch (e) {}
+  };
+  Services.obs.addObserver(subject => rename(subject), "browser-delayed-startup-finished");
+} catch (e) {}
+""")
+    return "\n".join(lines) + "\n"
+
+
+FIREFOX_ENTRY = """[Desktop Entry]
+# Auxo hides plain Firefox: it opens Auxo Browser (the same Firefox, with Auxo's profile)
+Type=Application
+Name=Firefox
+Exec=auxo-browser %u
+Icon=auxo-browser
+NoDisplay=true
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+"""
+FIREFOX_WRAPPER = """#!/bin/sh
+# Auxo: `firefox` opens Auxo Browser (the real binary is /usr/lib/firefox/firefox)
+exec auxo-browser "$@"
+"""

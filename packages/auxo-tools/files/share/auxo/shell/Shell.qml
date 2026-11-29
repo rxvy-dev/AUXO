@@ -10,11 +10,12 @@ Singleton {
     property bool wallpapers: false
     property bool screenshot: false
     property string launcherText: ""
+    property string controlPage: "main"   // which page the control center opens on (main, sound, wifi)
     signal osd(string kind)              // "volume" | "brightness" | "mic"
 
     function closeAll() { launcher = false; control = false; power = false; wallpapers = false; screenshot = false }
     function toggleLauncher(text) { const was = launcher; closeAll(); launcherText = text || ""; launcher = !was }
-    function toggleControl() { const was = control; closeAll(); control = !was }
+    function toggleControl(page) { const was = control; closeAll(); controlPage = page || "main"; control = !was }
     function togglePower() { const was = power; closeAll(); power = !was }
     function toggleWallpapers() { const was = wallpapers; closeAll(); wallpapers = !was }
     function toggleScreenshot() { const was = screenshot; closeAll(); screenshot = !was }

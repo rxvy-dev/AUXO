@@ -4,7 +4,7 @@
 # Boots the ISO's kernel in QEMU with a serial console, waits for the live
 # system to reach a login prompt, then waits for the text installer on tty1 and saves a screenshot.
 #
-#   ./scripts/smoke-test.sh out/auxo-linux-*.iso [timeout-seconds]
+#   ./scripts/smoke-test.sh out/*-auxo-*.iso [timeout-seconds]
 #
 # Needs: qemu-system-x86_64, xorriso, socat (optional: imagemagick for PNG)
 # Exit 0 = the live system booted to the Auxo login prompt on the serial console.

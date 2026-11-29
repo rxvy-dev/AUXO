@@ -28,7 +28,7 @@ Singleton {
     readonly property bool scene: p.scene === true          // the wallpaper is an Auxo pixel scene
     // which one: "bloodmoon", "frost", "ember" … (the living sky moves differently in each)
     readonly property string sceneName: {
-        const m = (p.wallpaper || "").match(/auxo-(?:mood-)?([a-z]+)\.png$/)
+        const m = (p.wallpaper || "").match(/auxo-(?:mood-|occasion-)?([a-z]+)\.png$/)
         return scene && m ? m[1] : ""
     }
 

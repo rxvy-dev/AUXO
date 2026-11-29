@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Auxo occasions
+Comment=Birthdays and holidays on your desktop (the Auxo Shell runs this itself)
+Exec=auxo-occasion check
+NoDisplay=true
+X-GNOME-Autostart-Delay=8

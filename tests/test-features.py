@@ -396,6 +396,19 @@ check("menu entry 'Auxo Browser', its own icon and window class, default for the
 check("Firefox comes with every desktop; pinned as Auxo Browser", "\"firefox\"" in open(f"{PKG}/lib/auxo_desktops.py").read()
       and "auxo-browser.desktop" in open(f"{PKG}/lib/auxo_pins.py").read())
 
+cfgf = open(f"{PKG}/share/auxo/browser/auxo.cfg").read()
+check("autoconfig: shipped files are the library's", cfgf == AB.auxo_cfg()
+      and open(f"{PKG}/share/auxo/browser/auxo-autoconfig.js").read() == AB.AUTOCONFIG_JS)
+check("telemetry, studies and crash reports locked off", all(f'lockPref("{k}"' in cfgf for k in (
+      "toolkit.telemetry.enabled", "datareporting.healthreport.uploadEnabled", "app.normandy.enabled",
+      "app.shield.optoutstudies.enabled", "browser.tabs.crashReporting.sendReport")) and cfgf.startswith("//"))
+check("windows are called Auxo Browser", '"Auxo Browser"' in cfgf and "data-title-default" in cfgf)
+ffd = open(f"{PKG}/share/auxo/browser/firefox.desktop").read()
+check("plain Firefox is hidden, and `firefox` opens Auxo Browser", "NoDisplay=true" in ffd and "Exec=auxo-browser" in ffd
+      and "exec auxo-browser" in open(f"{PKG}/share/auxo/browser/firefox").read()
+      and "/usr/lib/firefox/firefox" in open(f"{PKG}/bin/auxo-browser").read())
+check("the new-tab page says AUXO BROWSER", "AUXO BROWSER" in AB.user_content(pal))
+
 print("▲ axo: lessons in the terminal")
 r = subprocess.run([sys.executable, f"{PKG}/bin/axo", "list"], capture_output=True, text=True)
 check("axo list: fetch, tweak, mood, vpn…", r.returncode == 0 and all(f"axo {k}" in r.stdout for k in ("fetch", "tweak", "mood", "vpn")))
@@ -447,6 +460,84 @@ check("the accent switch remakes the splash", "apply_splash(accent)" in open(f"{
 check("installed desktops get Plymouth; the installer turns the splash on",
       '"plymouth"' in open(f"{PKG}/lib/auxo_desktops.py").read()
       and '"bootanim", "on"' in open(f"{HERE}/installer/auxo_install/plan.py").read())
+
+print("▲ birthdays and holidays")
+
+
+def _raises(fn, *a):
+    try:
+        fn(*a)
+        return False
+    except (ValueError, TypeError):
+        return True
+
+
+import datetime as _dt  # noqa: E402
+import auxo_occasion as OC  # noqa: E402
+D = _dt.date
+check("the birthday wins; holidays by date", OC.occasion(D(2026, 7, 14), "07-14") == "birthday"
+      and OC.occasion(D(2026, 12, 25), "") == "christmas" and OC.occasion(D(2026, 10, 31)) == "halloween"
+      and OC.occasion(D(2027, 1, 1)) == "newyear" and OC.occasion(D(2026, 2, 14)) == "valentine"
+      and OC.occasion(D(2026, 6, 3)) is None and OC.occasion(D(2026, 12, 25), "12-25") == "birthday")
+check("birthdays: MM-DD, M/D, 02-29 ok; nonsense refused", OC.valid_birthday("7/4") == "07-04"
+      and OC.valid_birthday("02-29") == "02-29" and all(_raises(OC.valid_birthday, b) for b in ("13-01", "04-31", "x")))
+p1 = OC.plan(D(2026, 7, 14), "07-14", {}, "/home/me/sunset.png")
+check("on the day: the scene goes up, Axo says hello once", p1["wallpaper"].endswith("auxo-occasion-birthday.png")
+      and p1["hello"] == "birthday")
+p2 = OC.plan(D(2026, 7, 14), "07-14", p1["state"], p1["wallpaper"])
+check("…and only once (a second login is quiet)", p2["hello"] is None and p2["wallpaper"] is None)
+p3 = OC.plan(D(2026, 7, 15), "07-14", p2["state"], p1["wallpaper"])
+check("the day after: your own wallpaper comes back", p3["restore"] == "/home/me/sunset.png" and p3["hello"] is None)
+p4 = OC.plan(D(2026, 7, 15), "07-14", p2["state"], "/home/me/new-one.png")
+check("…unless you changed it yourself", p4["restore"] is None)
+p5 = OC.plan(D(2026, 12, 25), "", {}, "x", enabled=False)
+check("occasions off: nothing happens", p5["wallpaper"] is None and p5["hello"] is None)
+check("a scene for every dressed-up day", all(os.path.exists(f"{PKG}/share/wallpapers/auxo-occasion-{k}.png") for k in OC.SCENES))
+check("Happy birthday, with your name", OC.message("birthday", "Sam")[0] == "Happy birthday, Sam!")
+check("the shell: confetti overlay, daily check, the sky dresses up", "auxo-occasion" in open(f"{PKG}/share/auxo/shell/overlays/Occasion.qml").read()
+      and "birthday: {" in open(f"{PKG}/share/auxo/shell/overlays/Sky.qml").read()
+      and "occasion-" in open(f"{PKG}/share/auxo/shell/Theme.qml").read())
+bh2 = tempfile.mkdtemp()
+r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-tweak", "birthday", "7/14"], capture_output=True, text=True,
+                   env=dict(os.environ, HOME=bh2, AUXO_LIB=f"{PKG}/lib"))
+check("auxo-tweak birthday saves it for you", r.returncode == 0 and os.path.exists(f"{bh2}/.config/auxo/me.json")
+      or os.geteuid() == 0)
+
+print("▲ sound: pick the device from the shell")
+au = open(f"{PKG}/share/auxo/shell/services/Audio.qml").read()
+cc = open(f"{PKG}/share/auxo/shell/components/ControlCenter.qml").read()
+check("outputs, inputs and app streams; switching goes through WirePlumber", "outputs:" in au and "inputs:" in au
+      and "streams:" in au and '"wpctl", "set-default"' in au)
+check("control center: a Sound page with every device; the volume icon opens it", 'id: sound' in cc
+      and "Audio.setOutput(modelData)" in cc and 'toggleControl("sound")' in open(f"{PKG}/share/auxo/shell/island/StatusIcons.qml").read())
+
+print("▲ the Auxo menu, web apps, recording (Omarchy-style)")
+import importlib.machinery as _im  # noqa: E402
+_l = _im.SourceFileLoader("auxo_menu", f"{PKG}/bin/auxo-menu")
+_sp = importlib.util.spec_from_loader("auxo_menu", _l)
+AM = importlib.util.module_from_spec(_sp)
+_l.exec_module(AM)
+T = AM.tree()
+check("ten sections, every one with something in it", all(T.get(k) for k in AM.TOP) and len(AM.TOP) == 10)
+check("Capture: screenshot, record, colour picker; Style: all 13 moods", any(a == ":record" for _l2, a in T["Capture"])
+      and any(a == ":colour" for _l2, a in T["Capture"]) and len(T["Mood"]) == 13)
+allcmds = " ".join(a for k in T for _l2, a in T[k])
+check("menu commands exist (no dead entries)", all(os.path.exists(f"{PKG}/bin/{c}") for c in
+      ("auxo-keys", "auxo-screenshot", "auxo-clipboard", "auxo-gamemode", "auxo-store", "auxo-settings", "auxo-update", "axo",
+       "auxo-fetch", "auxo-webapp", "auxo-shell")) and "auxo-settings --page" not in allcmds)
+for f in ("hyprland/hypr/hyprland.conf", "sway/sway/config", "i3/i3/config"):
+    check(f"Super+Alt+Space opens it ({f.split('/')[0]})", "auxo-menu" in open(f"{PKG}/share/auxo/rices/{f}").read())
+wh = tempfile.mkdtemp()
+env = dict(os.environ, HOME=wh)
+subprocess.run([sys.executable, f"{PKG}/bin/auxo-webapp", "add", "Notes", "notes.example", "/dev/null"], env=env,
+               capture_output=True)
+de = open(f"{wh}/.local/share/applications/auxo-webapp-notes.desktop").read()
+check("web apps: a menu entry of their own, https added", "Name=Notes" in de and "https://notes.example" in de)
+r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-webapp", "list"], env=env, capture_output=True, text=True)
+subprocess.run([sys.executable, f"{PKG}/bin/auxo-webapp", "remove", "notes"], env=env, capture_output=True)
+check("…listed, and removed again", r.stdout.strip() == "Notes"
+      and not os.path.exists(f"{wh}/.local/share/applications/auxo-webapp-notes.desktop"))
+check("screen recording comes with every Wayland desktop", "wf-recorder" in open(f"{PKG}/lib/auxo_desktops.py").read())
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

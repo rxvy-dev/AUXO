@@ -1,0 +1,8 @@
+[Desktop Entry]
+# Auxo hides plain Firefox: it opens Auxo Browser (the same Firefox, with Auxo's profile)
+Type=Application
+Name=Firefox
+Exec=auxo-browser %u
+Icon=auxo-browser
+NoDisplay=true
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;

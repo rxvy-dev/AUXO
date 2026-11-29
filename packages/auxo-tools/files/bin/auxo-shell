@@ -8,6 +8,8 @@
 #   auxo-shell power | wallpapers | screenshot | close
 #   auxo-shell osd volume|brightness|mic
 #   auxo-shell dnd             Do Not Disturb on/off
+#   auxo-shell sound           pick speakers, headphones and the mic
+#   auxo-shell output [NAME]   switch the sound output (by part of its name; none = the next one)
 #   auxo-shell restart
 #
 # The layout (island, Windows taskbar or Mac menu bar + dock) follows `auxo-tweak style`.
@@ -27,9 +29,9 @@ case "${1:-start}" in
     [ -n "$AUXO_SAFE_GRAPHICS" ] && export QT_QUICK_BACKEND=software
     setsid qs -p "$SHELL_DIR" >"$HOME/.cache/auxo-shell.log" 2>&1 &
     ;;
-  launcher|control|power|wallpapers|screenshot|close|dnd|layout)
+  launcher|control|power|wallpapers|screenshot|close|dnd|layout|sound)
     qs_run ipc call shell "$1" ;;
-  search|osd)
+  search|osd|output)
     qs_run ipc call shell "$1" "${2:-}" ;;
   -h|--help|help)
     sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;

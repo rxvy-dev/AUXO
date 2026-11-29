@@ -38,8 +38,14 @@ install -m644 "$src"/applications/*.desktop "$d/usr/share/applications/"
 install -m644 "$src/etc/auxo/auxo.conf" "$d/etc/auxo/auxo.conf"
 # AUXO 5: Auxo Files opens folders (users can still pick another file manager)
 install -Dm644 "$src/etc/xdg/mimeapps.list" "$d/etc/xdg/mimeapps.list"
+install -Dm644 "$src/etc/xdg/autostart/auxo-occasion.desktop" "$d/etc/xdg/autostart/auxo-occasion.desktop"
 # Auxo Browser: Firefox's system policies (no telemetry, uBlock Origin) — see lib/auxo_browser.py
 install -Dm644 "$src/etc/firefox/policies/policies.json" "$d/etc/firefox/policies/policies.json"
+# every Firefox is Auxo Browser: locked telemetry + window names (autoconfig), plain Firefox hidden
+install -Dm644 "$src/share/auxo/browser/auxo-autoconfig.js" "$d/usr/lib/firefox/defaults/pref/auxo-autoconfig.js"
+install -Dm644 "$src/share/auxo/browser/auxo.cfg" "$d/usr/lib/firefox/auxo.cfg"
+install -Dm644 "$src/share/auxo/browser/firefox.desktop" "$d/usr/local/share/applications/firefox.desktop"
+install -Dm755 "$src/share/auxo/browser/firefox" "$d/usr/local/bin/firefox"
 install -m755 "$src/etc/kernel.d/post-install/49-auxo-default-kernel" "$d/etc/kernel.d/post-install/"
 # no boot splash: keep Plymouth out of every initramfs
 install -m644 "$src/dracut/90-auxo-no-plymouth.conf" "$d/usr/lib/dracut/dracut.conf.d/"

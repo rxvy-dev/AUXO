@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""auxo-menu — everything Auxo can do, in one keyboard menu: Super + Alt + Space.
+
+  auxo-menu                 the menu: Learn, Capture, Toggle, Style, Setup, Install, Remove,
+                            Update, System, About (type to filter, Enter to pick, Esc to go back)
+  auxo-menu SECTION         straight to one: auxo-menu style, auxo-menu capture …
+  auxo-menu mood            pick a mood (Super + Ctrl + Shift + Space)
+  auxo-menu record          start / stop recording the screen (a region you drag), into ~/Videos
+  auxo-menu colour          pick a colour anywhere on screen: its hex code goes to the clipboard
+
+It uses wofi (Hyprland, Sway) or rofi (i3) for the list.
+"""
+import datetime
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+
+HOME = os.path.expanduser("~")
+RECORD_PID = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "auxo-record.pid")
+
+
+def have(x):
+    return shutil.which(x) is not None
+
+
+def sh(cmd):
+    """Run a shell command, detached from the menu."""
+    subprocess.Popen(["sh", "-c", cmd], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def terminal(cmd, hold=True):
+    """`cmd` in a terminal window (it waits for Enter at the end, so you can read the output)."""
+    t = os.environ.get("TERMINAL") or next((t for t in ("kitty", "foot", "alacritty", "xterm") if have(t)), "xterm")
+    tail = "; printf '\\n\\033[2m(Enter closes this window)\\033[0m'; read -r _" if hold else ""
+    full = f"{cmd}{tail}"
+    args = [t, "-e", "sh", "-c", full] if t != "foot" else [t, "sh", "-c", full]
+    subprocess.Popen(args, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def notify(title, body=""):
+    if have("notify-send"):
+        subprocess.run(["notify-send", "-a", "Auxo", title, body], check=False)
+
+
+def pick(prompt, options):
+    """Show a list; returns the chosen line, or None (Esc)."""
+    text = "\n".join(options)
+    if have("wofi") and (os.environ.get("WAYLAND_DISPLAY") or not have("rofi")):
+        cmd = ["wofi", "--dmenu", "--insensitive", "--prompt", prompt, "--lines", str(min(14, len(options) + 1)),
+               "--cache-file", "/dev/null"]
+    elif have("rofi"):
+        cmd = ["rofi", "-dmenu", "-i", "-p", prompt]
+    elif have("fuzzel"):
+        cmd = ["fuzzel", "--dmenu", "--prompt", prompt + " "]
+    else:
+        sys.exit("auxo-menu: needs wofi, rofi or fuzzel")
+    r = subprocess.run(cmd, input=text, capture_output=True, text=True)
+    out = r.stdout.strip()
+    return out or None
+
+
+def ask(prompt):
+    """A line of text (the list is empty, so what you type is the answer)."""
+    return pick(prompt, [])
+
+
+# ── capture ───────────────────────────────────────────────────────────────────────────────────
+def record():
+    """Start or stop a screen recording."""
+    if os.path.exists(RECORD_PID):
+        try:
+            pid = int(open(RECORD_PID).read().split()[0])
+            os.kill(pid, signal.SIGINT)
+            notify("Recording saved", open(RECORD_PID).read().split(maxsplit=1)[1].strip())
+        except (OSError, ValueError, IndexError):
+            pass
+        os.remove(RECORD_PID)
+        return
+    if not have("wf-recorder"):
+        notify("Screen recording needs wf-recorder", "sudo xbps-install wf-recorder")
+        return
+    geo = subprocess.run(["slurp"], capture_output=True, text=True).stdout.strip() if have("slurp") else ""
+    out_dir = os.path.join(HOME, "Videos")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, datetime.datetime.now().strftime("Recording %Y-%m-%d %H.%M.%S.mp4"))
+    p = subprocess.Popen(["wf-recorder", *(["-g", geo] if geo else []), "-f", out], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(RECORD_PID, "w") as f:
+        f.write(f"{p.pid} {out}")
+    notify("Recording…", "Stop it with Super + Alt + Space → Capture → Stop recording (or auxo-menu record)")
+
+
+def colour():
+    """Pick one pixel: its colour as #rrggbb, on the clipboard."""
+    if not (have("grim") and have("slurp")):
+        notify("The colour picker needs grim and slurp")
+        return
+    geo = subprocess.run(["slurp", "-p"], capture_output=True, text=True).stdout.strip()
+    if not geo:
+        return
+    ppm = subprocess.run(["grim", "-g", geo, "-t", "ppm", "-"], capture_output=True).stdout
+    # P6\n<w> <h>\n255\n then RGB bytes: the first pixel is ours
+    parts = ppm.split(b"\n", 3)
+    if len(parts) < 4 or len(parts[3]) < 3:
+        return
+    r, g, b = parts[3][:3]
+    hexc = f"#{r:02x}{g:02x}{b:02x}"
+    if have("wl-copy"):
+        subprocess.run(["wl-copy", hexc], check=False)
+    notify(f"Colour {hexc}", "copied to the clipboard")
+
+
+# ── the menu ──────────────────────────────────────────────────────────────────────────────────
+def moods():
+    try:
+        from auxo_accents import SCENES
+        return [(f"{title}", f"pkexec auxo-tweak mood {mood}") for _acc, (mood, title, _d) in SCENES.items()]
+    except ImportError:
+        return []
+
+
+def recording_label():
+    return "Stop recording" if os.path.exists(RECORD_PID) else "Record the screen (drag a region)"
+
+
+def tree():
+    return {
+        "Learn": [
+            ("Keyboard shortcuts", "auxo-keys"),
+            ("Lessons from Axo (terminal)", ":term axo"),
+            ("What's on this PC (auxo-fetch)", ":term auxo-fetch"),
+            ("Auxo docs", "xdg-open https://auxolinux.com/docs"),
+            ("The Void Linux handbook", "xdg-open https://docs.voidlinux.org"),
+            ("Hyprland wiki", "xdg-open https://wiki.hypr.land"),
+        ],
+        "Capture": [
+            ("Screenshot", "auxo-screenshot || auxo-shell screenshot"),
+            ("Screenshot a region to the clipboard", "grim -g \"$(slurp)\" - | wl-copy && notify-send -a Auxo 'Screenshot copied'"),
+            (recording_label(), ":record"),
+            ("Pick a colour on screen", ":colour"),
+            ("Clipboard history", "auxo-clipboard"),
+        ],
+        "Toggle": [
+            ("Night light", "pkill -x gammastep || setsid gammastep -O 3800"),
+            ("Do not disturb", "auxo-shell dnd || makoctl mode -t do-not-disturb"),
+            ("Gaming mode", "auxo-gamemode toggle"),
+            ("Lock the screen when idle", "pkill -x hypridle && notify-send -a Auxo 'Idle lock off' || (setsid hypridle & notify-send -a Auxo 'Idle lock on')"),
+            ("VPN on", "auxo-tweak vpn on"),
+            ("VPN off", "auxo-tweak vpn off"),
+        ],
+        "Style": [
+            ("Mood (a new world)", ":sub Mood"),
+            ("Layout: Auxo island", "auxo-tweak style auxo"),
+            ("Layout: Windows", "auxo-tweak style windows"),
+            ("Layout: Mac", "auxo-tweak style mac"),
+            ("Wallpaper", "auxo-shell wallpapers || auxo-wallpaper"),
+            ("Dark mode", "auxo-tweak look set mode=dark"),
+            ("Light mode", "auxo-tweak look set mode=light"),
+            ("Boot splash on", "pkexec auxo-tweak bootanim on"),
+            ("Boot splash off", "pkexec auxo-tweak bootanim off"),
+            ("Everything else (Settings)", "auxo-settings"),
+        ],
+        "Mood": moods(),
+        "Setup": [
+            ("Wi-Fi", ":term nmtui"),
+            ("Bluetooth", "blueman-manager"),
+            ("Sound: speakers, headphones, mic", "auxo-shell sound || auxo-sound"),
+            ("Displays, VPN and the rest (Settings)", "auxo-settings"),
+            ("My birthday", ":birthday"),
+        ],
+        "Install": [
+            ("App Store", "auxo-store"),
+            ("A package…", ":install"),
+            ("A web app…", ":webapp"),
+            ("Terminal tools (btop, lazygit, yazi, fzf, ripgrep…)",
+             ":term sudo xbps-install -S btop lazygit yazi fzf ripgrep fd bat eza zoxide"),
+            ("App bundles (creative, dev, gaming…)", ":term auxo-tweak apps; printf '\\nInstall one: auxo-tweak apps NAME\\n'"),
+        ],
+        "Remove": [
+            ("A package…", ":remove"),
+            ("A web app…", ":rmwebapp"),
+        ],
+        "Update": [
+            ("Everything", ":term auxo-update"),
+            ("Firmware", ":term sudo fwupdmgr refresh && sudo fwupdmgr update"),
+        ],
+        "System": [
+            ("Lock", "loginctl lock-session || hyprlock"),
+            ("Sleep", "loginctl suspend"),
+            ("Log out", "auxo-shell power || hyprctl dispatch exit || swaymsg exit || i3-msg exit"),
+            ("Restart", "loginctl reboot"),
+            ("Shut down", "loginctl poweroff"),
+        ],
+        "About": [
+            ("Auxo GNU/Linux", ":term auxo-fetch"),
+            ("Health check", ":term auxo-tweak doctor"),
+        ],
+    }
+
+
+TOP = ["Learn", "Capture", "Toggle", "Style", "Setup", "Install", "Remove", "Update", "System", "About"]
+ICONS = {"Learn": "󰑴", "Capture": "", "Toggle": "", "Style": "", "Setup": "", "Install": "",
+         "Remove": "", "Update": "", "System": "", "About": ""}
+
+
+def run_action(action):
+    if action.startswith(":term "):
+        terminal(action[6:])
+    elif action == ":record":
+        record()
+    elif action == ":colour":
+        colour()
+    elif action == ":install":
+        name = ask("Install which package?")
+        if name:
+            terminal(f"xbps-query -Rs {shlex.quote(name)} | head -20; echo; sudo xbps-install -S {shlex.quote(name)}")
+    elif action == ":remove":
+        name = ask("Remove which package?")
+        if name:
+            terminal(f"sudo xbps-remove -R {shlex.quote(name)}")
+    elif action == ":webapp":
+        name = ask("Web app name (like YouTube)")
+        url = name and ask(f"{name}: its address (https://…)")
+        if name and url:
+            sh(f"auxo-webapp add {shlex.quote(name)} {shlex.quote(url)}")
+    elif action == ":rmwebapp":
+        apps = subprocess.run(["auxo-webapp", "list"], capture_output=True, text=True).stdout.split("\n")
+        name = pick("Remove which web app?", [a for a in apps if a])
+        if name:
+            sh(f"auxo-webapp remove {shlex.quote(name)}")
+    elif action == ":birthday":
+        b = ask("Your birthday (MM-DD)")
+        if b:
+            sh(f"auxo-tweak birthday {shlex.quote(b)} && notify-send -a Axo 'Got it!' 'I will remember.'")
+    else:
+        sh(action)
+
+
+def menu(section=None):
+    t = tree()
+    while True:
+        if section is None:
+            choice = pick("Auxo", [f"{ICONS.get(k, '')}  {k}" for k in TOP])
+            if not choice:
+                return
+            section = choice.split("  ", 1)[-1].strip()
+        items = t.get(section)
+        if not items:
+            return
+        label = pick(section, [k for k, _a in items])
+        if not label:
+            section = None                     # Esc: back to the top
+            continue
+        action = dict(items).get(label)
+        if action and action.startswith(":sub "):
+            section = action[5:]
+            continue
+        if action:
+            run_action(action)
+        return
+
+
+def main():
+    a = sys.argv[1:]
+    if a and a[0] in ("-h", "--help"):
+        print(__doc__.strip())
+    elif a and a[0] == "record":
+        record()
+    elif a and a[0] in ("colour", "color"):
+        colour()
+    elif a:
+        name = a[0].capitalize()
+        if name not in tree():
+            sys.exit(f"auxo-menu: no section {a[0]!r} ({', '.join(s.lower() for s in TOP)}, mood)")
+        menu(name)
+    else:
+        menu()
+
+
+if __name__ == "__main__":
+    main()

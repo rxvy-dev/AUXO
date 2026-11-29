@@ -12,13 +12,14 @@ Item {
     property string page: "main"
     property bool nightLight: false
     property string powerMode: "balanced"
-    implicitHeight: page === "main" ? main.implicitHeight : wifi.implicitHeight
+    implicitHeight: page === "main" ? main.implicitHeight : page === "sound" ? sound.implicitHeight : wifi.implicitHeight
     signal closeRequested()
 
     Process { id: nlCheck; command: ["pgrep", "-x", "gammastep"]; onExited: (code) => cc.nightLight = code === 0 }
     Process { id: pmCheck; command: ["powerprofilesctl", "get"]
               stdout: StdioCollector { onStreamFinished: cc.powerMode = text.trim() || "balanced" } }
-    Component.onCompleted: { nlCheck.running = true; pmCheck.running = true; Net.scanNetworks() }
+    Component.onCompleted: { nlCheck.running = true; pmCheck.running = true; Net.scanNetworks(); cc.page = Shell.controlPage }
+    Connections { target: Shell; function onControlChanged() { if (Shell.control) cc.page = Shell.controlPage } }
 
     Column {
         id: main
@@ -75,8 +76,14 @@ spacing: 4
                 id: sliders
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
 spacing: 6
-                PSlider { width: parent.width; icon: Audio.icon; value: Audio.volume
-                          onMoved: v => Audio.setVolume(v); onIconClicked: Audio.toggleMute() }
+                Row {
+                    width: parent.width; spacing: 4
+                    PSlider { width: parent.width - 40; icon: Audio.icon; value: Audio.volume
+                              onMoved: v => Audio.setVolume(v); onIconClicked: Audio.toggleMute() }
+                    // speakers, headphones, microphone and app volumes
+                    IconButton { icon: "chevron-right"; tip: "Sound output · " + Audio.label(Audio.sink)
+                                 anchors.verticalCenter: parent.verticalCenter; onClicked: cc.page = "sound" }
+                }
                 PSlider { width: parent.width; icon: "sun"; value: Brightness.value; visible: Brightness.available
                           onMoved: v => Brightness.set(v) }
             }
@@ -106,6 +113,68 @@ spacing: 6
             add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal } }
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
         }
+    }
+
+    // Sound: pick the output and the microphone, and each playing app's volume
+    Column {
+        id: sound
+        width: parent.width
+        spacing: 8
+        visible: cc.page === "sound"
+        Row {
+            spacing: 8
+            IconButton { icon: "chevron-left"; onClicked: cc.page = "main" }
+            PText { text: "Sound"; font.pixelSize: Theme.textL; font.bold: true; height: 36 }
+        }
+        PText { text: "Output"; color: Theme.muted; font.pixelSize: Theme.textS }
+        Repeater {
+            model: Audio.outputs
+            DeviceRow { required property var modelData; node: modelData; icon: "volume-2"
+                        current: Audio.sink === modelData; onPicked: Audio.setOutput(modelData) }
+        }
+        PText { visible: Audio.outputs.length === 0; text: "No speakers or headphones found"; color: Theme.muted }
+        PText { text: "Input"; color: Theme.muted; font.pixelSize: Theme.textS; topPadding: 4 }
+        Repeater {
+            model: Audio.inputs
+            DeviceRow { required property var modelData; node: modelData; icon: "mic"
+                        current: Audio.source === modelData; onPicked: Audio.setInput(modelData) }
+        }
+        PText { visible: Audio.inputs.length === 0; text: "No microphone found"; color: Theme.muted }
+        PText { visible: Audio.streams.length > 0; text: "Apps"; color: Theme.muted; font.pixelSize: Theme.textS; topPadding: 4 }
+        Repeater {
+            model: Audio.streams
+            Column {
+                required property var modelData
+                width: sound.width; spacing: 2
+                PText { text: Audio.label(modelData); font.pixelSize: Theme.textS; elide: Text.ElideRight; width: parent.width }
+                PSlider { width: parent.width; icon: modelData.audio && modelData.audio.muted ? "volume-x" : "volume-2"
+                          value: modelData.audio ? modelData.audio.volume : 0
+                          onMoved: v => Audio.setStreamVolume(modelData, v)
+                          onIconClicked: if (modelData.audio) modelData.audio.muted = !modelData.audio.muted }
+            }
+        }
+        PText { text: "More: auxo-sound, or pavucontrol"; color: Theme.muted; font.pixelSize: Theme.textS; topPadding: 4
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: Quickshell.execDetached(["sh", "-c", "auxo-sound || pavucontrol"]) } }
+    }
+
+    component DeviceRow: Rectangle {
+        id: dr
+        property var node
+        property string icon
+        property bool current
+        signal picked()
+        width: sound.width; height: 40; radius: Theme.radius
+        color: current ? Theme.alpha(Theme.accent, 0.18) : drm.containsMouse ? Theme.bg3 : Theme.bg2
+        border.width: 1; border.color: current ? Theme.accent : Theme.line
+        Row {
+            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+            spacing: 10
+            Icon { name: dr.icon; size: 16; color: dr.current ? Theme.accent : Theme.fg }
+            PText { text: Audio.label(dr.node); width: sound.width - 70; elide: Text.ElideRight }
+            Icon { name: "check"; size: 14; visible: dr.current; color: Theme.accent }
+        }
+        MouseArea { id: drm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: dr.picked() }
     }
 
     // Wi-Fi networks

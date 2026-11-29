@@ -20,7 +20,11 @@ except (OSError, ValueError):
 profile = auxo_browser.write_profile(home, palette)
 if sys.argv[1:2] == ["--theme"]:
     sys.exit(0)
-firefox = shutil.which("firefox") or shutil.which("firefox-esr")
+# the real binary: /usr/local/bin/firefox is Auxo's wrapper that comes back here
+firefox = next((f for f in ("/usr/lib/firefox/firefox", "/usr/lib/firefox-esr/firefox-esr") if os.access(f, os.X_OK)), None) \
+    or shutil.which("firefox-esr")
 if not firefox:
     sys.exit("auxo-browser: Firefox isn't installed (sudo xbps-install firefox)")
+os.environ["MOZ_CRASHREPORTER_DISABLE"] = "1"      # no crash reports sent anywhere
+os.environ.setdefault("MOZ_ENABLE_WAYLAND", "1")
 os.execv(firefox, [firefox, "--profile", profile, "--class", "auxo-browser", "--name", "auxo-browser", *sys.argv[1:]])

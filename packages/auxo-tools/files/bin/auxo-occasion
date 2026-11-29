@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""auxo-occasion — birthdays and holidays on your desktop.
+
+  auxo-occasion check        what the Auxo Shell runs at login and at midnight: on a birthday or a
+                             holiday, the day's pixel scene goes up (yours comes back the day
+                             after), Axo says hello once, and some days come with a gift
+  auxo-occasion today        which occasion today is (nothing if none)
+  auxo-occasion preview KEY  try one now: birthday, newyear, valentine, aprilfools, piday,
+                             halloween, christmas (puts your wallpaper back with: check)
+
+Your birthday: auxo-tweak birthday MM-DD. All of it off: auxo-tweak occasions off.
+"""
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_occasion as O  # noqa: E402
+
+HOME = os.path.expanduser("~")
+AXO_ICON = "/usr/share/auxo/axo/axo-happy.png"
+
+
+def look_wallpaper():
+    try:
+        out = subprocess.run(["auxo-tweak", "look", "get", "wallpaper"], capture_output=True, text=True).stdout.strip()
+        return out or "accent"
+    except OSError:
+        return "accent"
+
+
+def set_wallpaper(path):
+    try:
+        subprocess.run(["auxo-tweak", "look", "set", f"wallpaper={path}"], stdout=subprocess.DEVNULL, check=False)
+    except OSError:
+        pass
+
+
+def notify(title, body):
+    if shutil.which("notify-send") and os.environ.get("WAYLAND_DISPLAY", os.environ.get("DISPLAY")):
+        subprocess.run(["notify-send", "-a", "Axo", "-i", AXO_ICON, title, body], check=False)
+    else:
+        print(f"{title}\n{body}")
+
+
+def gift(key, name):
+    """Keepsake wallpapers: the day's scene with a line of pixel text, saved to Pictures/Wallpapers."""
+    scene = f"{O.WALLDIR}/auxo-occasion-{'christmas' if key == 'christmas' else key}.png"
+    if not os.path.exists(scene):
+        return None
+    year = datetime.date.today().year + (1 if key == "newyear" and datetime.date.today().month == 12 else 0)
+    text = {"birthday": f"HAPPY BIRTHDAY{' ' + name.upper() if name else ''}", "newyear": str(year),
+            "christmas": "MERRY CHRISTMAS"}.get(key)
+    if not text:
+        return None
+    out_dir = os.path.join(HOME, "Pictures", "Wallpapers")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"Auxo {key.title()} {year}.png")
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        im = Image.open(scene).convert("RGB")
+        small = im.resize((im.width // 8, im.height // 8), Image.NEAREST)      # back to the 320×180 grid
+        d = ImageDraw.Draw(small)
+        font = None
+        for f in ("/usr/share/fonts/auxo/PixelifySans-Bold.ttf", "/usr/share/fonts/TTF/PixelifySans-Bold.ttf"):
+            if os.path.exists(f):
+                font = ImageFont.truetype(f, 16)
+                break
+        font = font or ImageFont.load_default()
+        w = d.textlength(text, font=font)
+        x, y = (small.width - w) / 2, 140
+        d.text((x + 1, y + 1), text, font=font, fill=(0, 0, 0))
+        d.text((x, y), text, font=font, fill=(255, 240, 220))
+        small.resize(im.size, Image.NEAREST).save(out)
+    except ImportError:                      # no Pillow: the scene itself is the gift
+        shutil.copyfile(scene, out)
+    return out
+
+
+def check(day=None, force=None):
+    me = O.load_me(HOME)
+    if me.get("occasions") == "off" and not force:
+        st = O.load_state(HOME)
+        p = O.plan(day or datetime.date.today(), "", st, look_wallpaper(), enabled=False)
+    else:
+        st = O.load_state(HOME)
+        if force:
+            st.pop("greeted", None)
+        p = O.plan(day or datetime.date.today(), me.get("birthday", ""), st, look_wallpaper())
+        if force:
+            p = dict(p, key=force, hello=force)
+            if force in O.SCENES:
+                scene = f"{O.WALLDIR}/auxo-occasion-{force}.png"
+                prev = (st.get("dressed") or {}).get("previous") or look_wallpaper()
+                p["wallpaper"] = scene
+                p["state"]["dressed"] = {"key": force, "date": datetime.date.today().isoformat(),
+                                         "wallpaper": scene, "previous": prev}
+    if p["restore"]:
+        set_wallpaper(p["restore"])
+    if p["wallpaper"]:
+        set_wallpaper(p["wallpaper"])
+    if p["hello"]:
+        name = O.first_name()
+        title, text, gift_text, confetti = O.message(p["hello"], name)
+        kept = gift(p["hello"], name) if gift_text else None
+        notify(title, text + (("\n" + gift_text) if kept else ""))
+        # the Auxo Shell throws confetti when this file appears with a fresh stamp
+        cache = os.path.join(HOME, ".cache", "auxo")
+        os.makedirs(cache, exist_ok=True)
+        with open(os.path.join(cache, "occasion.json"), "w") as f:
+            json.dump({"key": p["hello"], "title": title, "confetti": confetti,
+                       "stamp": datetime.datetime.now().isoformat()}, f)
+    O.save_state(HOME, p["state"])
+    return p
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return
+    if a[0] == "check":
+        check()
+    elif a[0] == "today":
+        me = O.load_me(HOME)
+        k = O.occasion(datetime.date.today(), me.get("birthday", ""))
+        if k:
+            print(k)
+    elif a[0] == "preview" and len(a) > 1 and a[1] in O.OCCASIONS:
+        check(force=a[1])
+    else:
+        sys.exit(f"auxo-occasion: unknown command {' '.join(a)!r} (auxo-occasion --help)")
+
+
+if __name__ == "__main__":
+    main()

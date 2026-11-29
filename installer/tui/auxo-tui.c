@@ -107,6 +107,7 @@ static struct {
     int format_efi;
     char filesystem[8], desktop[64], style[64], accent[64], kernel[64], shell[64];
     char fullname[64], username[33], password[128], password2[128], root_password[128], hostname[64];
+    char birthday[8]; /* MM-DD, optional */
     char gpu[8]; /* auto | nvidia | open */
     char vpn[8], vpn_account[40], vpn_country[32], vpn_file[256]; /* vpn: "" | mullvad | file */
     int vpn_autoconnect;
@@ -854,6 +855,15 @@ static int valid_host(const char *h) {
     return 1;
 }
 
+static int valid_bday(const char *b) {
+    if (!*b) return 1;
+    int m, d;
+    char extra;
+    if (strlen(b) != 5 || sscanf(b, "%2d-%2d%c", &m, &d, &extra) != 2) return 0;
+    static const int days[] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return m >= 1 && m <= 12 && d >= 1 && d <= days[m - 1];
+}
+
 static int account(void) {
     Field f[] = {
         {"Your name", "shown on the login screen", cfg.fullname, sizeof cfg.fullname, 0},
@@ -862,8 +872,9 @@ static int account(void) {
         {"Password again", "", cfg.password2, sizeof cfg.password2, 1},
         {"Root password", "optional: empty = locked, use sudo", cfg.root_password, sizeof cfg.root_password, 1},
         {"Computer name", "letters, digits and -", cfg.hostname, sizeof cfg.hostname, 0},
+        {"Birthday (optional)", "MM-DD, like 07-14: Axo celebrates it", cfg.birthday, sizeof cfg.birthday, 0},
     };
-    int nf = 6, at = 0, user_typed = cfg.username[0] != 0;
+    int nf = 7, at = 0, user_typed = cfg.username[0] != 0;
     const char *err = "";
     for (;;) {
         page("Account", "↑↓ Tab field|Enter next|Esc back");
@@ -884,7 +895,7 @@ static int account(void) {
                 snprintf(shown, sizeof shown, "%s", f[i].buf);
             putf(y + 1, MX + 1, col(K_WHITE, h ? K_DARK : K_BG), "%s%s", shown, h ? "█" : "");
             if (*f[i].hint) put(y + 1, MX + bw + 2, col(K_DIM, K_BG), f[i].hint, MW - bw - 2);
-            y += 3;
+            y += MH >= nf * 3 + 2 ? 3 : 2;      /* a small console: no gap between the boxes */
         }
         if (*err) wrap(y, MX, MW, 2, col(K_BRED, K_BG) | A_BOLD, err);
         refresh();
@@ -907,9 +918,11 @@ static int account(void) {
                   : !*cfg.password ? "The password can't be empty."
                   : strcmp(cfg.password, cfg.password2) ? "The passwords don't match."
                   : !valid_host(cfg.hostname) ? "Computer name: letters, digits and -, up to 63 characters."
+                  : !valid_bday(cfg.birthday) ? "Birthday: MM-DD, like 07-14 (or leave it empty)."
                   : "";
             if (!*err) return 0;
-            at = !valid_user(cfg.username) ? 1 : !*cfg.password || strcmp(cfg.password, cfg.password2) ? 2 : 5;
+            at = !valid_user(cfg.username) ? 1 : !*cfg.password || strcmp(cfg.password, cfg.password2) ? 2
+                 : !valid_host(cfg.hostname) ? 5 : 6;
             if (at == 2) cfg.password[0] = cfg.password2[0] = 0; /* type both again */
             continue;
         }
@@ -963,7 +976,7 @@ static int write_config(const char *path) {
         {"filesystem", cfg.filesystem}, {"desktop", cfg.desktop}, {"style", cfg.style}, {"accent", cfg.accent},
         {"kernel", cfg.kernel}, {"shell", cfg.shell}, {"fullname", cfg.fullname}, {"username", cfg.username},
         {"password", cfg.password}, {"root_password", cfg.root_password}, {"hostname", cfg.hostname},
-        {"vpn", cfg.vpn}, {"vpn_account", cfg.vpn_account}, {"vpn_country", cfg.vpn_country}, {"vpn_file", cfg.vpn_file},
+        {"birthday", cfg.birthday}, {"vpn", cfg.vpn}, {"vpn_account", cfg.vpn_account}, {"vpn_country", cfg.vpn_country}, {"vpn_file", cfg.vpn_file},
     };
     fputs("{\n", f);
     for (size_t i = 0; i < sizeof s / sizeof *s; i++) {

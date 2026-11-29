@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""auxo-webapp — a website as an app: its own window, icon and menu entry.
+
+  auxo-webapp add NAME URL [ICON]   e.g. auxo-webapp add YouTube https://youtube.com
+  auxo-webapp remove NAME
+  auxo-webapp list
+
+The app opens in Chromium's app mode when it's installed (no address bar, like a real app),
+otherwise in a new Auxo Browser window. The icon is fetched from the site (or give a file / URL).
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.parse
+
+HOME = os.path.expanduser("~")
+APPS = os.path.join(HOME, ".local/share/applications")
+ICONS = os.path.join(HOME, ".local/share/icons/auxo-webapps")
+TAG = "X-Auxo-WebApp=true"
+
+
+def slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "webapp"
+
+
+def exec_line(url):
+    for c in ("chromium", "chromium-browser", "google-chrome-stable", "brave-browser"):
+        if shutil.which(c):
+            return f"{c} --app={url}"
+    return f"auxo-browser --new-window {url}"
+
+
+def fetch_icon(url, out):
+    host = urllib.parse.urlparse(url).hostname or ""
+    for src in (f"https://icons.duckduckgo.com/ip3/{host}.ico", f"https://{host}/favicon.ico"):
+        r = subprocess.run(["curl", "-fsSL", "--max-time", "8", "-o", out, src], capture_output=True)
+        if r.returncode == 0 and os.path.getsize(out) > 100:
+            return out
+    return None
+
+
+def add(name, url, icon=None):
+    if not re.match(r"^https?://", url):
+        url = "https://" + url
+    s = slug(name)
+    os.makedirs(APPS, exist_ok=True)
+    os.makedirs(ICONS, exist_ok=True)
+    icon_path = "applications-internet"
+    if icon and os.path.exists(icon):
+        icon_path = icon
+    else:
+        got = fetch_icon(icon or url, os.path.join(ICONS, f"{s}.ico"))
+        if got:
+            icon_path = got
+    entry = (f"[Desktop Entry]\nType=Application\nName={name}\nComment={name} (web app)\nExec={exec_line(url)}\n"
+             f"Icon={icon_path}\nTerminal=false\nCategories=Network;WebApps;\nStartupWMClass={s}\n{TAG}\n")
+    path = os.path.join(APPS, f"auxo-webapp-{s}.desktop")
+    with open(path, "w") as f:
+        f.write(entry)
+    print(f"added {name}: it's in your apps now ({path})")
+
+
+def entries():
+    out = {}
+    if os.path.isdir(APPS):
+        for f in sorted(os.listdir(APPS)):
+            p = os.path.join(APPS, f)
+            if f.startswith("auxo-webapp-") and TAG in open(p).read():
+                m = re.search(r"(?m)^Name=(.*)$", open(p).read())
+                out[m.group(1) if m else f] = p
+    return out
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help"):
+        print(__doc__.strip())
+    elif a[0] == "add" and len(a) >= 3:
+        add(a[1], a[2], a[3] if len(a) > 3 else None)
+    elif a[0] == "list":
+        for n in entries():
+            print(n)
+    elif a[0] in ("remove", "rm") and len(a) >= 2:
+        e = entries()
+        p = e.get(a[1]) or next((v for k, v in e.items() if k.lower() == a[1].lower()), None)
+        if not p:
+            sys.exit(f"auxo-webapp: no web app called {a[1]!r}")
+        os.remove(p)
+        print(f"removed {a[1]}")
+    else:
+        sys.exit("usage: auxo-webapp add NAME URL [ICON] | remove NAME | list")
+
+
+if __name__ == "__main__":
+    main()

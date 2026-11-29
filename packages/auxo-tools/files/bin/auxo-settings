@@ -1315,6 +1315,31 @@ class Settings(QMainWindow):
         combo_row("DNS servers", [("auto", "From your network"), ("cloudflare", "Cloudflare"), ("quad9", "Quad9"),
                                   ("google", "Google")], c.get("DNS", "auto"), ["dns"])
 
+        # birthdays and holidays (auxo-occasion): yours, not the system's, so no password
+        self.section(lay, "Birthday & holidays", keys="birthday holiday christmas halloween new year occasion party")
+        import auxo_occasion
+        me = auxo_occasion.load_me(os.path.expanduser("~"))
+        row = QHBoxLayout()
+        bday = QLineEdit(me.get("birthday", ""))
+        bday.setPlaceholderText("MM-DD, like 07-14")
+        bday.setMaximumWidth(160)
+        save = QPushButton("Save")
+        save.clicked.connect(lambda: self.run(["birthday", bday.text().strip() or "off"], label="Birthday"))
+        cel = QCheckBox("Celebrate holidays and my birthday")
+        cel.setChecked(me.get("occasions") != "off")
+        cel.toggled.connect(lambda v: self.run(["occasions", "on" if v else "off"], label="Occasions"))
+        row.addWidget(QLabel("Your birthday"))
+        row.addWidget(bday)
+        row.addWidget(save)
+        row.addSpacing(16)
+        row.addWidget(cel, 1)
+        lay.addLayout(row)
+        hint = QLabel("On your birthday Axo says hi, confetti falls and you get a wallpaper with your name on it. "
+                      "New Year, Valentine's, Halloween and Christmas dress up the desktop too.")
+        hint.setObjectName("reach")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+
         self.section(lay, "Switches")
         grid = QGridLayout()
         grid.setHorizontalSpacing(24)

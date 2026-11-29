@@ -73,7 +73,7 @@ jobs:
 
       - name: Check the ISO size (1.5–2 GB, one download)
         run: |
-          iso=$(ls out/auxo-linux-*.iso); size=$(stat -c%s "$iso"); mb=$((size / 1000000))
+          iso=$(ls out/*-auxo-*.iso); size=$(stat -c%s "$iso"); mb=$((size / 1000000))
           echo "### ISO size: ${mb} MB" >> "$GITHUB_STEP_SUMMARY"
           if [ "$size" -gt 2000000000 ]; then
             echo "::error::The ISO is ${mb} MB, over the 2 GB limit (GitHub release files must be under 2 GB). Trim mklive/packages.txt."
@@ -92,7 +92,7 @@ jobs:
           for try in 1 2 3; do timeout 150 sudo apt-get update -q && timeout 240 sudo apt-get install -yq qemu-system-x86 xorriso socat imagemagick && break; echo "apt attempt $try failed, retrying"; sleep 5; done
 
       - name: Boot the ISO in QEMU (smoke test)
-        run: ./scripts/smoke-test.sh out/auxo-linux-*.iso 600
+        run: ./scripts/smoke-test.sh out/*-auxo-*.iso 600
 
       - name: Upload smoke-test screenshot + serial log
         if: always()
@@ -104,7 +104,7 @@ jobs:
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
-          name: auxo-linux-iso
+          name: auxo-iso
           path: |
             out/*.iso
             out/*.sha256
@@ -115,7 +115,7 @@ jobs:
         continue-on-error: true
         with:
           subject-path: |
-            out/auxo-linux-*.iso
+            out/*-auxo-*.iso
             out/repo/*.xbps
 
       - name: Publish (a release for tags, a dated nightly marked "latest" otherwise)
@@ -123,7 +123,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd out
-          iso=$(ls auxo-linux-*.iso)
+          iso=$(ls *-auxo-*.iso)
           files="$iso $iso.sha256"     # under 2 GB: checked by the size step above
           # Auxo's own packages (auxo-update installs newer ones from here) and Hyprland (built by
           # Auxo); fixed names, so releases/latest/download/<name> always finds the newest
