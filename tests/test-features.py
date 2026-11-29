@@ -509,7 +509,7 @@ cc = open(f"{PKG}/share/auxo/shell/components/ControlCenter.qml").read()
 check("outputs, inputs and app streams; switching goes through WirePlumber", "outputs:" in au and "inputs:" in au
       and "streams:" in au and '"wpctl", "set-default"' in au)
 check("control center: a Sound page with every device; the volume icon opens it", 'id: sound' in cc
-      and "Audio.setOutput(modelData)" in cc and 'toggleControl("sound")' in open(f"{PKG}/share/auxo/shell/island/StatusIcons.qml").read())
+      and "Audio.setOutput(modelData)" in cc and 'Shell.openSound()' in open(f"{PKG}/share/auxo/shell/island/StatusIcons.qml").read())
 
 print("▲ the Auxo menu, web apps, recording (Omarchy-style)")
 import importlib.machinery as _im  # noqa: E402
