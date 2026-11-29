@@ -2,7 +2,7 @@
 """auxo-chess — play chess against Axo.
 
   auxo-chess                       a new game (or carry on the one you left)
-  auxo-chess --level easy|medium|hard|expert|grandmaster
+  auxo-chess --level noob|beginner|500|medium|hard|expert|grandmaster
   auxo-chess --black               you play black (Axo starts)
   auxo-chess --new                 start fresh, even if a game was going
 
@@ -30,7 +30,7 @@ HOME = os.path.expanduser("~")
 CONF = os.path.join(HOME, ".config/auxo/chess.json")
 SAVE = os.path.join(HOME, ".local/state/auxo/chess-game.json")
 DEFAULTS = {
-    "level": "medium",          # easy, medium, hard, expert, grandmaster
+    "level": "medium",          # noob, beginner, elo500, medium, hard, expert, grandmaster
     "side": "white",            # white, black, random
     "legal": True,              # dots where the picked piece can go
     "last": True,               # highlight the last move
@@ -357,7 +357,7 @@ class Settings(QDialog):
             if k == "grandmaster" and not C.stockfish():
                 name = "Grandmaster (install stockfish for the real thing)"
             self.level.addItem(name, k)
-        self.level.setCurrentIndex(max(0, self.level.findData(conf["level"])))
+        self.level.setCurrentIndex(max(0, self.level.findData(C.level_of(conf["level"]))))
         form.addRow("Axo plays", self.level)
         self.side = QComboBox()
         for k, name in (("white", "White (you go first)"), ("black", "Black (Axo goes first)"), ("random", "Random")):
@@ -516,11 +516,11 @@ class Game(QWidget):
         if side == "random":
             side = self.rng.choice(["white", "black"])
         self.you = "w" if side == "white" else "b"
-        self.level = self.conf["level"]
+        self.level = C.level_of(self.conf["level"])
         self.pos = C.Position.start()
         self.moves, self.sans, self.positions, self.over = [], [], [self.pos.key()], None
         self.refresh()
-        self.say(C.axo_line("start_white" if self.you == "w" else "start_black", self.rng), "wave")
+        self.say(C.hello(self.level, self.you == "w", self.rng), "wave")
         if self.you == "b":
             self.axo_turn()
 
@@ -539,7 +539,7 @@ class Game(QWidget):
         if not self.your_turn():
             return
         before = self.push(m)
-        text, mood = C.react(before, m, False, self.positions[:-1], self.rng)
+        text, mood = C.react(before, m, False, self.positions[:-1], self.rng, self.level)
         self.say(text, mood)
         self.after_move()
         if not self.over:
@@ -571,7 +571,7 @@ class Game(QWidget):
         if self.over or self.pos.turn == self.you or m not in self.pos.legal():
             return
         before = self.push(m)
-        text, mood = C.react(before, m, True, self.positions[:-1], self.rng)
+        text, mood = C.react(before, m, True, self.positions[:-1], self.rng, self.level)
         self.say(text, mood)
         self.after_move()
 
@@ -656,7 +656,7 @@ class Game(QWidget):
             return False
         if d.get("over") or not d.get("moves"):
             return False
-        self.you, self.level = d.get("you", "w"), d.get("level", self.conf["level"])
+        self.you, self.level = d.get("you", "w"), C.level_of(d.get("level", self.conf["level"]))
         self.pos = C.Position.start()
         self.moves, self.sans, self.positions, self.over = [], [], [self.pos.key()], None
         for u in d["moves"]:

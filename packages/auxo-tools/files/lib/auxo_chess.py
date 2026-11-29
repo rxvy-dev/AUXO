@@ -8,7 +8,7 @@ uses it). Everything here is testable without a screen; bin/auxo-chess is the bo
   pos.play(move)                  the position after a move (positions don't change; this returns a new one)
   pos.san(move)                   "Nxe5+", "O-O", "e8=Q#"
   pos.status(history)             "play", "checkmate", "stalemate", "fifty", "repetition", "material"
-  best_move(pos, level, history)  Axo's move: levels "easy", "medium", "hard", "expert", "grandmaster"
+  best_move(pos, level, history)  Axo's move: levels noob, beginner, elo500, medium, hard, expert, grandmaster
   axo_line(event, …)              what Axo says about a move
 """
 import random
@@ -444,15 +444,28 @@ class Searcher:
         return scored
 
 
-LEVELS = {   # name: (depth, seconds, how much he blunders: noise in centipawns, chance of a random move)
-    "easy": (1, 1.0, 180, 0.25),
-    "medium": (2, 2.0, 40, 0.05),
-    "hard": (3, 3.0, 0, 0),
-    "expert": (5, 6.0, 0, 0),
-    "grandmaster": (6, 8.0, 0, 0),         # Stockfish when installed
+# Axo's levels, weakest first: (depth, seconds, blunder noise in centipawns, chance of a random move).
+# The Elo numbers are rough: checked by having the levels play each other (tests/test-chess.py
+# --ladder), not against rated humans.
+LEVELS = {
+    "noob": (1, 0.5, 400, 0.85),           # just learned how the pieces move: mostly random
+    "beginner": (1, 1.0, 250, 0.40),       # new to chess: sees a free piece now and then
+    "elo500": (1, 1.0, 120, 0.12),         # about 500 Elo: takes what's hanging, blunders a lot
+    "medium": (2, 2.0, 40, 0.05),          # about 900
+    "hard": (3, 3.0, 0, 0),                # about 1300
+    "expert": (5, 6.0, 0, 0),              # about 1600
+    "grandmaster": (6, 8.0, 0, 0),         # Stockfish at full strength when it's installed
 }
-LEVEL_NAMES = {"easy": "Easy", "medium": "Medium", "hard": "Hard", "expert": "Expert",
+LEVEL_NAMES = {"noob": "Noob (just learned the moves)", "beginner": "New to chess", "elo500": "500 Elo",
+               "medium": "Medium (~900)", "hard": "Hard (~1300)", "expert": "Expert (~1600)",
                "grandmaster": "Grandmaster (Stockfish)"}
+ALIASES = {"easy": "beginner", "500": "elo500", "gm": "grandmaster", "new": "beginner"}   # older settings, short names
+
+
+def level_of(name):
+    name = (name or "").lower()
+    name = ALIASES.get(name, name)
+    return name if name in LEVELS else "medium"
 
 
 def stockfish():
@@ -491,7 +504,8 @@ def best_move(pos, level="medium", history=(), rng=None):
         return None
     if len(moves) == 1:
         return moves[0]
-    depth, seconds, noise, wild = LEVELS.get(level, LEVELS["medium"])
+    level = level_of(level)
+    depth, seconds, noise, wild = LEVELS[level]
     if level == "grandmaster":
         m = _stockfish_move(pos, 1.5)
         if m:
@@ -553,6 +567,18 @@ LINES = {
     "resign": ["You resigned? We can start again any time.", "Good game! Want another?"],
     "undo": ["Okay, try that again.", "Take-back! Sure.", "Undo? I'll allow it."],
     "hint": ["Psst: try {san}.", "I'd play {san} there.", "Maybe {san}?"],
+    # how he introduces himself at each level
+    "level_noob": ["I just learned how the horsey moves! Go easy on me.", "Which one's the queen again? Oh, the big one."],
+    "level_beginner": ["I'm new to chess, but I've been practising!", "I know all the moves now. Mostly."],
+    "level_elo500": ["I've played a few games. I'm about 500 Elo!", "I know my openings. Well, one of them."],
+    "level_medium": ["I'm getting pretty good at this.", "Let's have a proper game."],
+    "level_hard": ["I've been studying. Careful.", "I'll be playing seriously now."],
+    "level_expert": ["Expert mode. I see a few moves ahead.", "I won't go easy on you."],
+    "level_grandmaster": ["Grandmaster mode. Good luck. You'll need it.", "I've been waiting for this."],
+    # a noob's own moves
+    "move_noob": ["{san}! Is that allowed? It's allowed.", "I'll move this one. It looked lonely.", "{piece} goes... here!",
+                  "Wait, which way do pawns go? Oh, forward.", "{san}. I like the horsey best."],
+    "move_beginner": ["{san}. I think that's good?", "{san}! My book says to do that.", "Hmm... {san}."],
 }
 
 
@@ -566,7 +592,13 @@ def axo_line(event, rng=None, **kw):
         return text.split("{")[0].strip() or "..."
 
 
-def react(before, move, by_axo, history=(), rng=None):
+def hello(level, you_white, rng=None):
+    """Axo's first words: whose move it is, and what kind of player he is today."""
+    rng = rng or random.Random()
+    return axo_line("start_white" if you_white else "start_black", rng) + " " + axo_line(f"level_{level_of(level)}", rng)
+
+
+def react(before, move, by_axo, history=(), rng=None, level="medium"):
     """What Axo says, and his mood, after a move: (text, mood) — moods are Axo's sprites."""
     rng = rng or random.Random()
     after = before.play(move)
@@ -594,6 +626,9 @@ def react(before, move, by_axo, history=(), rng=None):
             return axo_line("capture", rng, **kw), "happy"
         if before.b[move[0]] in "Kk" and abs(move[1] - move[0]) == 2:
             return axo_line("castle", rng, **kw), "happy"
+        lv = level_of(level)
+        if lv in ("noob", "beginner") and rng.random() < 0.6:
+            return axo_line(f"move_{lv}", rng, **kw), "happy"
         return axo_line("move", rng, **kw), "idle"
     if taken and taken.upper() == "Q":
         return axo_line("lost_queen", rng, **kw), "oops"

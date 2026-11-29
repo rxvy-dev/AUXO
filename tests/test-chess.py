@@ -63,7 +63,7 @@ check("en passant: exf6 takes the pawn beside", ep.play(ep.parse("e5f6")).b[C.sq
       and ep.san(ep.parse("e5f6")) == "exf6")
 
 print("▲ Axo's play")
-for lv in ("easy", "medium", "hard", "expert"):
+for lv in ("noob", "beginner", "elo500", "medium", "hard", "expert"):
     t = time.time()
     m = C.best_move(C.Position.start(), lv)
     check(f"{lv}: a legal first move, in time ({time.time() - t:.1f}s)", m in C.Position.start().legal()
@@ -73,6 +73,33 @@ check("medium and up find mate in one", all(mate.san(C.best_move(mate, lv, rng=r
 hang = C.Position.from_fen("rnb1kbnr/pppp1ppp/8/4p3/3qP3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1")
 check("hard takes a free queen", hang.san(C.best_move(hang, "hard")) == "Nxd4")
 check("the hint is a legal move", C.hint(C.Position.start()) in C.Position.start().legal())
+check("seven levels, weakest first: Noob, New to chess, 500 Elo … Grandmaster",
+      list(C.LEVELS) == ["noob", "beginner", "elo500", "medium", "hard", "expert", "grandmaster"]
+      and C.LEVEL_NAMES["elo500"] == "500 Elo")
+check("old and short names still work (easy, 500, gm)", C.level_of("easy") == "beginner" and C.level_of("500") == "elo500"
+      and C.level_of("gm") == "grandmaster" and C.level_of("nonsense") == "medium")
+
+
+def match(a, b, games=4):
+    """b's score against a, playing both colours."""
+    score = 0.0
+    for i in range(games):
+        rng = random.Random(i * 7 + 1)
+        white, black = (a, b) if i % 2 == 0 else (b, a)
+        p = C.Position.start()
+        hist = [p.key()]
+        while p.status(hist[:-1]) == "play" and p.full < 100:
+            p = p.play(C.best_move(p, white if p.turn == "w" else black, hist, rng))
+            hist.append(p.key())
+        st = p.status(hist[:-1])
+        score += 0.5 if st != "checkmate" else (1 if (black if p.turn == "w" else white) == b else 0)
+    return score
+
+
+check("the ladder holds: 500 Elo beats Noob", match("noob", "elo500") >= 3)
+if "--ladder" in sys.argv:
+    for a, b in (("noob", "beginner"), ("beginner", "elo500"), ("elo500", "medium")):
+        print(f"    {b} vs {a}: {match(a, b, 8)}/8")
 
 print("▲ what Axo says")
 rng = random.Random(1)
@@ -88,6 +115,8 @@ check("he takes your knight", "knight" in t.lower() or "Yoink" in t)
 chk = C.Position.from_fen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
 t, mood = C.react(chk, chk.parse("Ra8"), True, rng=rng)
 check("he gives check", "Check" in t and mood == "excited")
+check("each level says hello its own way", "horsey" in C.hello("noob", True, random.Random(0)).lower()
+      or "queen" in C.hello("noob", True, random.Random(0)).lower())
 t, mood = C.react(C.Position.start(), C.Position.start().parse("e4"), True, rng=random.Random(4))
 check("an ordinary move: he names it", "e4" in t or "Pawn to e4" in t or t.endswith("e4."))
 
@@ -144,7 +173,7 @@ for theme in M.THEMES:
     g3.board.repaint()
 check("every board theme draws", True)
 d = M.Settings(conf2)
-check("the settings dialog has every switch", len(d.boxes) == 10 and d.level.count() == 5)
+check("the settings dialog has every switch and all seven levels", len(d.boxes) == 10 and d.level.count() == 7)
 desk = open(f"{PKG}/applications/auxo-chess.desktop").read()
 check("in the app menu (Games), with its own icon", "Exec=auxo-chess" in desk and "Game;" in desk
       and os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-chess.svg"))

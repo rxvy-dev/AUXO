@@ -1,5 +1,20 @@
 # Changelog
 
+## 5.5.2
+
+### Chess: seven levels
+- Axo now plays at seven levels, weakest first:
+  - **Noob**: he just learned how the pieces move ("I just learned how the horsey moves!")
+  - **New to chess**: he sees a free piece now and then
+  - **500 Elo**: he takes what's hanging, and blunders a lot
+  - **Medium** (about 900), **Hard** (about 1300) and **Expert** (about 1600)
+  - **Grandmaster**: Stockfish at full strength when it's installed
+- Each level introduces himself differently, and Noob and New to chess Axo talk like new players.
+- The Elo numbers are rough: they come from the levels playing each other
+  (`python3 tests/test-chess.py --ladder`), not from games against rated people.
+- Older settings with "easy" become "New to chess".
+- `auxo-chess --level noob|beginner|500|medium|hard|expert|grandmaster`
+
 ## 5.5.1
 
 ### New: chess with Axo

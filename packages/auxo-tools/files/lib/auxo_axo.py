@@ -229,7 +229,7 @@ KNOWS = [
      "Auxo. I watch your builds there and help with errors.", "sudo auxo-tweak aether on"),
     ("clipboard copy paste history", "Super + V shows the clipboard history.", "auxo-clipboard"),
     ("emoji", "Super + . opens the emoji picker.", ""),
-    ("chess game games play board bored", "Play chess against me! Five levels, from Easy to Grandmaster.",
+    ("chess game games play board bored", "Play chess against me! Seven levels, from Noob to Grandmaster.",
      "auxo-chess"),
     ("menu everything", "Super + Alt + Space opens the Auxo menu.", "auxo-menu"),
 ]
