@@ -60,6 +60,17 @@ DESKTOP_INFO = {
 }
 
 
+
+def release():
+    """The version and codename from os-release ("5.5 Eclipse"), for the header."""
+    try:
+        d = dict(l.rstrip().split("=", 1) for l in open("/etc/os-release") if "=" in l)
+        if d.get("ID") == "auxo" and d.get("VERSION"):
+            return d["VERSION"].strip('"')
+    except OSError:
+        pass
+    return "5.5 Eclipse"
+
 def conf():
     out = {}
     try:
@@ -428,7 +439,7 @@ class Settings(QMainWindow):
         btitle = QLabel("SETTINGS")
         btitle.setObjectName("brandname")
         bt.addWidget(btitle)
-        bt.addWidget(U.tag("auxo 5 bloodmoon"))
+        bt.addWidget(U.tag("auxo " + release().lower()))
         bl.addLayout(bt, 1)
         side.addWidget(brand)
         self.search = QLineEdit(placeholderText="Search settings…")

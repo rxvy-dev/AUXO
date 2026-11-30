@@ -216,6 +216,7 @@ for _ in range(40):
     if win.ai_proc.state() == win.ai_proc.ProcessState.NotRunning:
         break
 wait(200); shot("ask-auxo")
+win.nav.setCurrentRow(9); wait(500); shot("axo")
 check("the question goes to auxo-ai", "bluetooth" in open(os.path.join(home, "ai-in.json")).read())
 check("the answer is shown", "Turn on Bluetooth" in win.chat_view.toPlainText())
 check("suggested commands become Run links", "Run: auxo-tweak service bluetooth on" in win.chat_view.toPlainText())
