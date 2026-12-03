@@ -1,0 +1,67 @@
+@import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+body {
+  font-family: "VT323";
+  font-size: 90%;
+  text-align: center;
+  background-image: url('https://raw.githubusercontent.com/rxvy-dev/AUXO/refs/heads/main/packages/auxo-tools/files/share/wallpapers/auxo-bloodmoon.png');
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
+  background-color: rgb(0,0,0);}
+h1, h2, h3, h4 {
+  text-align: center;
+  color: #FF0000;}
+
+p {
+  color: #FF0000}
+
+a {
+  color: FF0000}
+
+li {
+  color: FF0000}
+
+.mail {
+  border-style: outset;
+  font-family: "impact";}
+
+.button {
+  background-color: #FF0000;
+  transition: 1.5s;
+  font-family: "VT323";
+  padding: 10px 50px;
+  border-radius: 100px;}
+
+.button:hover {
+  background-color: #690000;
+  transform: scale(1.5);}
+ 
+ .top {
+    background-color: #00000;
+    color: #ffffff;
+    padding: 30px 20px;
+    font-size: 16px;
+    margin: 50;
+    border-radius: 10px;
+    box-shadow: 0 0 50px white;
+  }
+
+img {
+    border-radius: 100px;}
+}
+  
+.has-small-font-size {
+  font-size: var(--wp--preset--font-size--small) !important;
+  display: none;
+}
+.wp-block-navigation .wp-block-navigation-item__content.wp-block-navigation-item__content {
+  color: inherit;
+  display: none;
+}
+.wp-block-site-tagline {
+  display: none;
+}
+.wp-block-site-title {
+  display: none;
+}
