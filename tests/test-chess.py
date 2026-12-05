@@ -172,8 +172,50 @@ for theme in M.THEMES:
     g3.conf["theme"] = theme
     g3.board.repaint()
 check("every board theme draws", True)
+print("▲ the real boards, the clock, looking back, PGN")
+import auxo_chess_art as ART  # noqa: E402
+check("five real boards and the flat ones", set(ART.BOARDS) == {"walnut", "ebony", "rosewood", "marble", "tournament"}
+      and {"auxo", "classic", "retro", "mono"} <= set(M.THEMES))
+img = ART.board_image("walnut", 600)
+x0, y0, cell = ART.board_geometry(600)
+dark, light = img.pixelColor(x0 + cell + cell // 2, y0 + cell // 2), img.pixelColor(x0 + cell // 2, y0 + cell // 2)
+check("the walnut board: a frame round 64 squares, maple lighter than walnut", cell * 8 < 600 and
+      light.lightness() > dark.lightness() + 60)
+check("Staunton pieces: drawn, white light and black dark", all(not ART.piece_pixmap(p, "staunton", 80).isNull()
+                                                               for p in "PNBRQKpnbrqk")
+      and ART.piece_pixmap("Q", "staunton", 80).toImage().pixelColor(40, 50).lightness() >
+      ART.piece_pixmap("q", "staunton", 80).toImage().pixelColor(40, 50).lightness())
+snd = ART.sounds(os.path.join(os.environ["HOME"], "snd"))
+check("sounds are made (move, capture, check, the end)", all(os.path.getsize(snd[k]) > 2000 for k in ("move", "capture", "check", "end")))
+check("who's ahead: about even at the start, a mate is a mate", abs(C.assess(C.Position.start())) < 60 and
+      C.assess(C.Position.from_fen("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3")) <= -C.MATE + 100)
+g4 = M.Game(dict(conf, clock="5+0", theme="walnut", pieces="staunton"), new=True)
+g4.resize(1200, 800)
+g4.show()
+check("the clock: 5 minutes each, it starts with the first move", g4.clock["w"] == 300 and g4.clock_you.text() == "5:00")
+g4.you_moved(g4.pos.parse("e2e4"))
+wait(lambda: len(g4.moves) == 2)
+g4.you_moved(g4.pos.parse("d2d4"))
+wait(lambda: len(g4.moves) == 4)
+g4.look(1)
+check("looking back: the board shows move 1, you can't move", g4.shown().b[C.sq("e4")] == "P" and
+      g4.shown().b[C.sq("d4")] == "." and not g4.your_turn() and g4.review.isVisible())
+g4.back_to_game()
+check("…and back to the game", g4.view is None and g4.your_turn())
+pg = g4.pgn()
+check("PGN: tags and moves", '[White "You"]' in pg and pg.split("\n\n")[1].startswith("1. e4") and pg.rstrip().endswith("*"))
+path = g4.save_pgn()
+check("saved in Documents/Chess", path and path.startswith(os.path.join(os.environ["HOME"], "Documents/Chess")) and
+      "1. e4" in open(path).read())
+g4.clock["w"] = 0.05
+wait(lambda: g4.over is not None, 3)
+check("out of time: you lose, and it's counted", g4.over == "axo" and "time" in g4.status_text
+      and M.load_stats()[g4.level]["loss"] >= 1)
+g4.board.repaint()
+if SHOTS:
+    g4.grab().save(os.path.join(SHOTS, "chess-over.png"))
 d = M.Settings(conf2)
-check("the settings dialog has every switch and all seven levels", len(d.boxes) == 10 and d.level.count() == 7)
+check("the settings dialog has every switch and all seven levels", len(d.boxes) == 13 and d.level.count() == 7)
 desk = open(f"{PKG}/applications/auxo-chess.desktop").read()
 check("in the app menu (Games), with its own icon", "Exec=auxo-chess" in desk and "Game;" in desk
       and os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-chess.svg"))

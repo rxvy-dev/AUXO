@@ -542,6 +542,47 @@ def hint(pos, history=()):
     return best_move(pos, "hard", history, random.Random(1))
 
 
+def assess(pos, seconds=0.2, depth=3):
+    """How the game stands, in centipawns for white (the evaluation bar). A short search, so a
+    hanging piece counts; a forced mate is ±MATE."""
+    moves = pos.legal()
+    if not moves:
+        score = -MATE if pos.in_check() else 0
+        return score if pos.turn == "w" else -score
+    s = Searcher(time.time() + seconds)
+    best, score = None, evaluate(pos)
+    for d in range(1, depth + 1):
+        try:
+            scored = s.root(pos, d, best)
+            best, score = scored[0][1], scored[0][0]
+        except _Clock:
+            break
+    return score if pos.turn == "w" else -score
+
+
+def pgn(sans, result="*", white="You", black="Axo", date=None, event="Chess with Axo"):
+    """The game as PGN text (paste it into any chess site to look at it again)."""
+    import datetime
+    date = date or datetime.date.today().strftime("%Y.%m.%d")
+    head = (f'[Event "{event}"]\n[Site "Auxo GNU/Linux"]\n[Date "{date}"]\n[White "{white}"]\n'
+            f'[Black "{black}"]\n[Result "{result}"]\n\n')
+    words = []
+    for i, m in enumerate(sans):
+        if i % 2 == 0:
+            words.append(f"{i // 2 + 1}.")
+        words.append(m)
+    words.append(result)
+    lines, line = [], ""
+    for w in words:
+        if len(line) + len(w) + 1 > 79:
+            lines.append(line)
+            line = w
+        else:
+            line = f"{line} {w}" if line else w
+    lines.append(line)
+    return head + "\n".join(lines) + "\n"
+
+
 # ── what Axo says ──────────────────────────────────────────────────────────────────────────
 LINES = {
     "start_white": ["You're white, so you go first. Good luck!", "Let's play! Your move.", "I'm ready. Go!"],
