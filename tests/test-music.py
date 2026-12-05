@@ -167,12 +167,12 @@ elif os.environ.get("AUXO_MPRIS_CHILD") == "1":
     print("MPRIS-DEBUG", {k: v for k, v in res.items() if k != "meta"}, "status:", w.status(), flush=True)
     # a machine without sound may never start playing: any status means it answered
     if w.mpris and any(x in res.get("status", "") for x in ("Playing", "Paused", "Stopped")):
-        print("MPRIS-OK registered")
+        print("MPRIS-OK registered", flush=True)
     m = res.get("meta", "")
     if "xesam:title" in m and "xesam:artist': <['" in m:
-        print("MPRIS-OK metadata")
+        print("MPRIS-OK metadata", flush=True)
     if res.get("pause") == 0 and w.status() in ("Paused", "Stopped"):
-        print("MPRIS-OK pause")
+        print("MPRIS-OK pause", flush=True)
     os._exit(0)
 else:
     print("  (skipped: no dbus-run-session/gdbus)")
