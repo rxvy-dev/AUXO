@@ -17,8 +17,12 @@ import qs.services
 //   layout "retro":   a grey 3D taskbar and a Start menu (1998)
 // Control it: auxo-shell launcher | control | power | wallpapers | screenshot  (or qs ipc call shell …)
 ShellRoot {
+    Variants {      // a live pixel wallpaper (aurora, rain, snow, day and night), when you picked one
+        model: Live.scene !== "" ? Quickshell.screens : []
+        LiveScene {}
+    }
     Variants {
-        model: Config.sky && Theme.scene && Theme.animations && Config.layout !== "retro" ? Quickshell.screens : []
+        model: Config.sky && Theme.scene && Theme.animations && Config.layout !== "retro" && Live.scene === "" ? Quickshell.screens : []
         Sky {}
     }
     Variants {

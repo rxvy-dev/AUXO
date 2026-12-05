@@ -749,14 +749,19 @@ class Settings(QMainWindow):
         lay.addLayout(prow)
 
         # live wallpaper: a video, or a picture by day and another at night (auxo-wallpaper)
-        self.section(lay, "Live wallpaper", "Hyprland and Sway: a video or GIF as your wallpaper, or one picture by "
-                     "day and another at night. i3: day & night only.")
+        self.section(lay, "Live wallpaper", "Hyprland and Sway: an animated pixel scene, a video or GIF, or one "
+                     "picture by day and another at night. i3: day & night only.")
         live = self.live_conf()
         lrow = QHBoxLayout()
         self.live_mode = QComboBox()
-        for key, text in (("still", "Off: the wallpaper above"), ("video", "Video or GIF"), ("daynight", "Day & night")):
+        for key, text in (("still", "Off: the wallpaper above"), ("scene:aurora", "Pixel scene: Aurora sky"),
+                          ("scene:rain", "Pixel scene: Rain on the city"), ("scene:snow", "Pixel scene: Snowy peak"),
+                          ("scene:daynight", "Pixel scene: Day and night (follows the clock)"),
+                          ("video", "Video or GIF"), ("daynight", "Two pictures: day & night")):
             self.live_mode.addItem(text, key)
-        self.live_mode.setCurrentIndex(max(0, self.live_mode.findData(live.get("MODE", "still"))))
+        cur = live.get("MODE", "still")
+        cur = f"scene:{live.get('SCENE', '')}" if cur == "scene" else cur
+        self.live_mode.setCurrentIndex(max(0, self.live_mode.findData(cur)))
         lrow.addWidget(self.live_mode)
         lrow.addStretch(1)
         lay.addLayout(lrow)
@@ -954,6 +959,8 @@ class Settings(QMainWindow):
         elif mode == "daynight":
             args = ["daynight", self.live_day, self.live_night, "--day", self.live_day_at.time().toString("HH:mm"),
                     "--night", self.live_night_at.time().toString("HH:mm")]
+        elif mode.startswith("scene:"):
+            args = ["scene", mode.split(":", 1)[1]]
         else:
             args = ["still"]
         self.run_prog(LIVE_WALL, args, label="Live wallpaper", shown="auxo-wallpaper")

@@ -39,6 +39,12 @@ check "Hyprland + still: hyprpaper, helpers stopped" "grep -q '^hyprpaper' $T/ca
 $E DISPLAY=:0 python3 "$W"
 check "i3 + still: feh" "grep -q 'feh --bg-fill $T/home/.config/auxo/wallpaper.png' $T/calls"
 
+$E WAYLAND_DISPLAY=w SWAYSOCK=s python3 "$W" scene aurora; sleep 0.3
+check "scene aurora: saved for the shell to draw" "grep -q MODE=scene $T/home/.config/auxo/wallpaper-live.conf && grep -q SCENE=aurora $T/home/.config/auxo/wallpaper-live.conf"
+check "unknown scenes are refused" "! $E python3 $W scene lava 2>/dev/null"
+check "scenes refused on X11" "! env -u WAYLAND_DISPLAY DISPLAY=:0 $E python3 $W scene rain 2>/dev/null"
+check "the shell has the four scenes" "for s in aurora rain snow daynight; do grep -q \"\"\$s\"\" $HERE/packages/auxo-tools/files/share/auxo/shell/overlays/LiveScene.qml || exit 1; done"
+
 rm -rf "$T"
 echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

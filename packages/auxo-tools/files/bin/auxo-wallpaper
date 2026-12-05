@@ -5,6 +5,10 @@
   auxo-wallpaper video FILE            a video or GIF as the wallpaper (silent, looping; Wayland)
   auxo-wallpaper daynight DAY NIGHT [--day 07:00] [--night 19:00]
                                        one picture by day, another at night, with a fade
+  auxo-wallpaper scene aurora|rain|snow|daynight
+                                       a live pixel scene, drawn by the Auxo Shell (Hyprland/Sway):
+                                       northern lights, rain on a city, snow on the peak, or the peak
+                                       at the real time of day
   auxo-wallpaper still                 back to your normal wallpaper (Auxo Settings → Look)
   auxo-wallpaper status
 
@@ -24,6 +28,7 @@ STILL = os.path.join(HOME, ".config/auxo/wallpaper.png")
 RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
 PIDFILE = os.path.join(RUN, "auxo-wallpaper.pid")
 HELPERS = ("mpvpaper", "swww-daemon", "hyprpaper")
+SCENES = ("aurora", "rain", "snow", "daynight")   # drawn by the shell (overlays/LiveScene.qml)
 
 
 def read_conf(path=CONF):
@@ -169,6 +174,15 @@ def main(argv):
     elif cmd == "still":
         write_conf({"MODE": "still"})
         restart()
+    elif cmd == "scene" and len(argv) >= 2 and argv[1] in SCENES:
+        if session() == "x11":
+            print("auxo-wallpaper: live scenes need the Auxo Shell (Hyprland or Sway)", file=sys.stderr)
+            return 1
+        write_conf({"MODE": "scene", "SCENE": argv[1]})   # the shell watches this file and draws it
+        restart()
+    elif cmd == "scene":
+        print(f"auxo-wallpaper: scenes: {', '.join(SCENES)}", file=sys.stderr)
+        return 2
     elif cmd == "video" and len(argv) >= 2:
         f = os.path.abspath(os.path.expanduser(argv[1]))
         if not os.path.isfile(f):

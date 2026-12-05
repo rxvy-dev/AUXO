@@ -246,6 +246,10 @@ check("Video asks for a file first", "Choose a video first" in win.status.text()
 win.live_video_file = "/home/x/Videos/rain.mp4"
 win.live_apply.click(); wait_proc()
 check("Video runs auxo-wallpaper video FILE", "video /home/x/Videos/rain.mp4" in log())
+win.live_mode.setCurrentIndex(win.live_mode.findData("scene:snow"))
+check("Pixel scenes need no files", win.live_dn_row.isHidden() and win.live_video_row.isHidden())
+win.live_apply.click(); wait_proc()
+check("A pixel scene runs auxo-wallpaper scene NAME", "scene snow" in log())
 
 # Axo (auxo-axo): where he lives and what he does
 from PyQt6.QtWidgets import QComboBox  # noqa: E402
