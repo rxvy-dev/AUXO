@@ -652,7 +652,7 @@ class Files(QMainWindow):
 
     def update_status(self, *_):
         if self.views.currentWidget() is self.trash_view:
-            self.show_empty(self.trash_view.count() == 0, "The Trash is empty. Nice and tidy!", "happy")
+            self.show_empty(self.trash_view.count() == 0, "The Trash is empty.", "happy")
             return
         if self.views.currentWidget() not in (self.grid, self.list):
             self.show_empty(False)

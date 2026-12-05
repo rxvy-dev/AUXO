@@ -1,5 +1,23 @@
 # Changelog
 
+## 5.6.1
+
+### Less noise, same pixel look
+- **The launcher (Super)** is just search and your apps now: the apps you use most, then every
+  app A to Z. The clock, CPU meter and calendar that repeated the bar are gone, and so are the
+  quick-action buttons that repeated the apps. A small line shows what else the box does
+  (= maths, > a command, ? ask Axo).
+- **Power menu:** no "SEE YOU SOON" title; the chosen button gets an outline instead of
+  filling with the accent.
+- Buttons no longer bounce or glow when you point at them.
+- **Plainer words** in Welcome, Files, the terminal greeting, the launcher's results, the sound
+  panel and the boot menu styles. The terminal greeting shows your Auxo version instead of a
+  tagline.
+- **Boot menu and boot animation:** "Auxo GNU/Linux" and your version in plain text (the boot
+  animation still said Bloodmoon, and spelled everything with spaces between the letters).
+- **auxo-fetch:** the accent and "vpn off" lines are gone; the VPN line shows only when one is
+  connected.
+
 ## 5.6
 
 ### A real login screen

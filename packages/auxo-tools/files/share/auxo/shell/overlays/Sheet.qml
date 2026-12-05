@@ -31,7 +31,7 @@ color: "transparent"
         opacity: win.open ? 1 : 0
         scale: win.open ? 1 : 0.92
         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-        Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutBack } }
+        Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
         focus: win.open
         Keys.onEscapePressed: win.close()
     }

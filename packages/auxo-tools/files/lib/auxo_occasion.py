@@ -15,7 +15,7 @@ WALLDIR = "/usr/share/wallpapers"
 
 # key: (title, Axo's message, the gift, confetti on the first hello)
 OCCASIONS = {
-    "birthday": ("Happy birthday{name}!", "It's your day! The sky is throwing you a party today.",
+    "birthday": ("Happy birthday{name}!", "Have a great day. The desktop is celebrating with you.",
                  "Your gift: a birthday wallpaper with your name on it, in Pictures/Wallpapers.", True),
     "newyear": ("Happy New Year!", "{year}, here we go. Fireworks all day on your desktop.",
                 "Your gift: a {year} wallpaper to keep, in Pictures/Wallpapers.", True),

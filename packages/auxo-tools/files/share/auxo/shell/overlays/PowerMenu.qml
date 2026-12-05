@@ -22,8 +22,6 @@ Sheet {
     Column {
         anchors.centerIn: parent
         spacing: 28
-        PText { anchors.horizontalCenter: parent.horizontalCenter; text: "SEE YOU SOON"; font.pixelSize: Theme.textXL
-                color: Theme.accent; font.letterSpacing: 4 }
         Row {
             id: row
             spacing: 18
@@ -38,18 +36,16 @@ Sheet {
                     required property var modelData
                     required property int index
                     readonly property bool hot: o.current === index
-                    width: 132; height: 150; radius: Theme.radiusBig
-                    color: hot ? Theme.accent : Theme.bg2
-                    border.width: 1; border.color: hot ? Theme.accent : Theme.line
-                    scale: hot ? 1.06 : 1
-                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
+                    width: 128; height: 128; radius: Theme.radiusBig
+                    color: hot ? Theme.bg3 : Theme.bg2
+                    border.width: hot ? 2 : 1; border.color: hot ? Theme.accent : Theme.line
                     Behavior on color { ColorAnimation { duration: Theme.fast } }
                     Column {
                         anchors.centerIn: parent; spacing: 14
-                        Icon { anchors.horizontalCenter: parent.horizontalCenter; name: modelData.icon; size: 44
-                               color: hot ? Theme.accentFg : Theme.fg }
-                        PText { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t; font.pixelSize: Theme.textL
-                                color: hot ? Theme.accentFg : Theme.fg }
+                        Icon { anchors.horizontalCenter: parent.horizontalCenter; name: modelData.icon; size: 36
+                               color: Theme.fg }
+                        PText { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t; font.pixelSize: Theme.text
+                                color: hot ? Theme.fg : Theme.muted }
                     }
                     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onEntered: o.current = index; onClicked: o.run(index) }

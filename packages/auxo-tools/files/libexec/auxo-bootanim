@@ -2,7 +2,7 @@
 """auxo-bootanim — the Auxo boot animation, drawn on the text console while services start.
 
 Started in the background at the end of runit stage 1 (/etc/runit/core-services/99-auxo-bootanim.sh),
-it builds the Auxo peak line by line, types the name and runs a short progress sweep, then
+it builds the Auxo peak line by line, shows the name and runs a short progress sweep, then
 clears the screen. It only draws text, so nothing can hang the boot (unlike a Plymouth splash,
 which needs to be closed by an init system that knows about it).
 
@@ -31,8 +31,16 @@ PEAK = [
     "▟█▘            ▝█▙",
     "▀▘              ▝▀",
 ]
-NAME = "A U X O   L I N U X"
-CODENAME = "B L O O D M O O N"
+NAME = "Auxo GNU/Linux"
+
+
+def release(path="/etc/os-release"):
+    """The version line under the name ("5.6 Eclipse"), from os-release."""
+    try:
+        d = dict(l.rstrip().split("=", 1) for l in open(path) if "=" in l)
+        return d.get("VERSION", "").strip('"') if d.get("ID") == "auxo" else ""
+    except OSError:
+        return ""
 
 
 def conf(path="/etc/auxo/auxo.conf"):
@@ -61,11 +69,10 @@ def frames(cols, rows, accent="blood", seconds=4.0):
     for i, row in enumerate(PEAK):                # then lights up top to bottom
         out.append((seconds * 0.2 / len(PEAK), at(top + i, left) + f"\033[1;{bright}m" + row + "\033[0m"))
     name_left = max(0, (cols - len(NAME)) // 2)
-    step = seconds * 0.2 / len(NAME)
-    for n in range(1, len(NAME) + 1):
-        out.append((step, at(top + len(PEAK) + 2, name_left) + "\033[1;97m" + NAME[:n] + "\033[0m"))
-    code_left = max(0, (cols - len(CODENAME)) // 2)
-    out.append((seconds * 0.05, at(top + len(PEAK) + 3, code_left) + f"\033[{dim}m" + CODENAME + "\033[0m"))
+    out.append((seconds * 0.15, at(top + len(PEAK) + 2, name_left) + "\033[1;97m" + NAME + "\033[0m"))
+    ver = release()
+    if ver:
+        out.append((seconds * 0.1, at(top + len(PEAK) + 3, max(0, (cols - len(ver)) // 2)) + "\033[90m" + ver + "\033[0m"))
     width = 24
     bar_left = max(0, (cols - width) // 2)
     sweeps = 18

@@ -17,7 +17,7 @@ Rectangle {
     border.color: on ? Theme.accent : Theme.line
     Behavior on color { ColorAnimation { duration: Theme.normal } }
     scale: mouse.pressed ? 0.96 : 1
-    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
+    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
     Row {
         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
 spacing: 10

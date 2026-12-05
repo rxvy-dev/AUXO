@@ -150,8 +150,8 @@ class Welcome(QMainWindow):
         rule.setObjectName("rule")
         v.addWidget(rule)
         self.tip_i = 0
-        self.axo = U.axo_says(("Hi, I'm Axo! Install Auxo when you're ready; nothing changes until you press Install. "
-                               if LIVE else "Hi, I'm Axo! Tip: ") + U.AXO_TIPS[0], "wave", 64)
+        self.axo = U.axo_says(("Install Auxo when you're ready. Nothing on your disk changes until you press Install. "
+                               if LIVE else "Tip: ") + U.AXO_TIPS[0], "wave", 64)
         v.addWidget(self.axo)
         self.axo.setCursor(Qt.CursorShape.PointingHandCursor)
         self.axo.setToolTip("Another tip")
@@ -369,12 +369,10 @@ class FirstRun(QMainWindow):
         """)
 
     AXO_LINES = {
-        "step 1 · layout": ("Pick how your desktop looks. Not sure? Auxo is my favourite: everything is one "
-                            "Super press away.", "think"),
-        "step 2 · accent & scene": ("Every colour comes with its own world. Watch the moon change!", "happy"),
-        "step 3 · apps": ("Want some apps? I can grab them now, or you can get them later in the App Store.", "wave"),
-        "setting up": ("Working on it… When I'm done, press Super and type anything. Oh, and try auxo-fetch "
-                       "in a terminal!", "happy"),
+        "step 1 · layout": ("Pick how your desktop looks. You can change it any time in Settings.", "think"),
+        "step 2 · accent & scene": ("Each accent colour comes with its own wallpaper.", "happy"),
+        "step 3 · apps": ("Pick some apps now, or get them later from the App Store.", "wave"),
+        "setting up": ("Setting things up. This takes a minute or two.", "happy"),
     }
 
     def title(self, lay, tag, big, sub):
@@ -592,10 +590,10 @@ class FirstRun(QMainWindow):
     def run_next(self):
         if not self.queue:
             self.mark_done()
-            self.log.appendPlainText("\nDone. Welcome home.")
+            self.log.appendPlainText("\nDone.")
             if self.axo_rows:
-                self.axo_rows[-1].say("All done! Your desktop is yours now. Press Super any time; I'll be in Welcome "
-                                      "if you need tips.", "happy")
+                self.axo_rows[-1].say("Done. Press Super to open the launcher. Welcome is in your apps if you "
+                                      "want the tips again.", "happy")
             self.done_hint.show()
             self.next.setEnabled(True)
             return

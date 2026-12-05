@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// A square pixel button with an icon, an optional label under it and a hover glow.
+// A square pixel button with an icon and an optional label under it.
 Rectangle {
     id: b
     property string icon: "frame"
@@ -16,11 +16,9 @@ Rectangle {
     implicitHeight: label ? 72 : 36
     radius: Theme.radius
     color: active ? Theme.accent : mouse.containsMouse ? Theme.bg3 : "transparent"
-    border.width: mouse.containsMouse && !active ? 1 : 0
-    border.color: Theme.alpha(Theme.accent, 0.6)
     Behavior on color { ColorAnimation { duration: Theme.fast } }
     scale: mouse.pressed ? 0.92 : 1
-    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
+    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
 
     Column {
         anchors.centerIn: parent

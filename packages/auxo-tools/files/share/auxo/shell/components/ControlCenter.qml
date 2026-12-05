@@ -166,7 +166,7 @@ spacing: 6
                           onIconClicked: if (modelData.audio) modelData.audio.muted = !modelData.audio.muted }
             }
         }
-        PText { text: "More: auxo-sound, or pavucontrol"; color: Theme.muted; font.pixelSize: Theme.textS; topPadding: 4
+        PText { text: "More in the Sound app (right-click the speaker)"; color: Theme.muted; font.pixelSize: Theme.textS; topPadding: 4
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: Quickshell.execDetached(["sh", "-c", "auxo-sound || pavucontrol"]) } }
     }

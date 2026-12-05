@@ -345,9 +345,8 @@ def render(info, small=False, logo=True, color=True, columns=100):
             lines.append(row("swap", sw))
         if info.get("battery"):
             lines.append(row("battery", info["battery"]))
-        lines += ["",
-                  row("accent", f"{p.rgb(c1)}●{RS} {info['accent']}"),
-                  row("vpn", f"{p.rgb('#4ade80')}●{RS} {info['vpn']}" if info.get("vpn") else f"{D}off{RS}")]
+        if info.get("vpn"):                          # only when one is connected
+            lines.append(row("vpn", f"{p.rgb('#4ade80')}●{RS} {info['vpn']}"))
         if color:                                    # the 16 terminal colours, in one compact strip
             lines += ["", " " * 10 + "".join(f"\033[{30 + i};{100 + i}m▀▀▀" for i in range(8)) + RS]
     art = [] if not logo else (SMALL if small else LOGO)

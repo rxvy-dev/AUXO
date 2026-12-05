@@ -60,7 +60,7 @@ radius: Theme.radius; color: Theme.bg3; clip: true
 source: "file://" + filePath; asynchronous: true
                             sourceSize.width: 320; fillMode: Image.PreserveAspectCrop }
                     scale: wm.pressed ? 0.96 : wm.containsMouse ? 1.03 : 1
-                    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
+                    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
                     MouseArea { id: wm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: o.apply(filePath) }
                 }

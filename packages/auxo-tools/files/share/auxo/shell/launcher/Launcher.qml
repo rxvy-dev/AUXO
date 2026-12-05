@@ -9,7 +9,7 @@ import qs.components
 import qs.services
 
 // The command center (Super): search apps, settings, files and the web, do maths, run commands;
-// with nothing typed: your apps, quick actions, the time, now playing, the system and a calendar.
+// with nothing typed: your most used apps.
 PanelWindow {
     id: win
     visible: Shell.launcher || panel.opacity > 0
@@ -81,13 +81,13 @@ color: "transparent"
             // Ask Axo: his answers (offline) as you type; Enter on the first asks him out loud
             const ask = q.slice(1).trim()
             if (!ask) {
-                out.push({ icon: "message", t: "Ask Axo anything", s: "like: ?how do I change my wallpaper", run: () => {} })
+                out.push({ icon: "message", t: "Ask Axo a question", s: "For example: ?how do I change the wallpaper", run: () => {} })
                 return out
             }
             for (const a of axoAnswers)
                 out.push({ icon: "message", t: a.answer, s: a.command || "Axo", run: () => win.runAxo(a.command) })
-            out.push({ icon: "android", t: "Ask Axo: " + ask, s: axoAnswers.length ? "he'll say it on the desktop"
-                                                                  : "he'll think about it (Auxo AI knows more)",
+            out.push({ icon: "android", t: "Ask Axo: " + ask, s: axoAnswers.length ? "Answers on the desktop"
+                                                                  : "Answers on the desktop (Auxo AI knows more, if it's on)",
                        run: () => Axo.ask(ask) })
             return out
         }
@@ -97,7 +97,7 @@ color: "transparent"
             return out
         }
         const v = calc(q)
-        if (v !== null) out.push({ icon: "calculator", t: "= " + v, s: "Copy the answer", run: () => Quickshell.clipboardText = String(v) })
+        if (v !== null) out.push({ icon: "calculator", t: "= " + v, s: "Enter copies it", run: () => Quickshell.clipboardText = String(v) })
         for (const a of Apps.search(q)) out.push({ app: a, t: a.name, s: a.genericName || a.comment || "App", run: () => Apps.launch(a) })
         for (const p of settingsPages)
             if ((p.t + " " + p.k).toLowerCase().indexOf(ql) >= 0)
@@ -106,7 +106,7 @@ color: "transparent"
             if ((x.t + " " + x.k).toLowerCase().indexOf(ql) >= 0) out.push({ icon: x.icon, t: x.t, s: "Action", run: x.run })
         for (const m of moods)
             if (("mood theme colour color " + m.t + " " + m.k).toLowerCase().indexOf(ql) >= 0)
-                out.push({ icon: "colors-swatch", t: "Mood: " + m.t, s: m.k.slice(m.k.indexOf(" ") + 1),
+                out.push({ icon: "colors-swatch", t: "Theme: " + m.t, s: "Accent colour and wallpaper",
                            run: () => Quickshell.execDetached(["auxo-tweak", "mood", m.n]) })
         for (const f of files) out.push({ icon: f.dir ? "folder" : "file", t: f.name, s: f.path, run: () => Quickshell.execDetached(["xdg-open", f.path]) })
         out.push({ icon: "earth", t: "Search the web for “" + q + "”", s: "DuckDuckGo",
@@ -164,14 +164,14 @@ color: "transparent"
 
     Panel {
         id: panel
-        width: Math.min(parent.width - 80, 940)
-        height: 620
+        width: Math.min(parent.width - 80, 760)
+        height: 520
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Shell.launcher ? -20 : 10
         opacity: Shell.launcher ? 1 : 0
-        scale: Shell.launcher ? 1 : 0.94
+        scale: Shell.launcher ? 1 : 0.98
         Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutBack } }
+        Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
         Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
         MouseArea { anchors.fill: parent }       // clicks inside don't close it
 
@@ -181,7 +181,7 @@ color: "transparent"
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 20 }
 height: 56; radius: Theme.radius
             color: Theme.bg2; border.width: 1; border.color: input.activeFocus ? Theme.accent : Theme.line
-            Icon { id: sicon; name: "search"; size: 24; color: Theme.accent
+            Icon { id: sicon; name: "search"; size: 24; color: Theme.muted
                    anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } }
             TextInput {
                 id: input
@@ -196,7 +196,7 @@ color: Theme.fg; font.family: Theme.font; font.pixelSize: 22; renderType: Text.N
                 Keys.onEnterPressed: Keys.onReturnPressed(event)
                 PText {
                     visible: !input.text; anchors.verticalCenter: parent.verticalCenter
-                    text: "Search apps, settings, files and the web · = maths · > command"
+                    text: "Search apps, files and settings"
                     color: Theme.muted; font.pixelSize: 18
                 }
             }
@@ -215,15 +215,16 @@ clip: true; spacing: 4
                 required property var modelData
                 required property int index
                 width: list.width; height: 54; radius: Theme.radius
-                color: index === win.current ? Theme.alpha(Theme.accent, 0.16) : rm.containsMouse ? Theme.bg2 : "transparent"
-                border.width: index === win.current ? 1 : 0; border.color: Theme.accent
+                color: index === win.current ? Theme.bg3 : rm.containsMouse ? Theme.bg2 : "transparent"
+                Rectangle { visible: index === win.current; width: 3; height: parent.height - 18; radius: 2; color: Theme.accent
+                            anchors { left: parent.left; leftMargin: 2; verticalCenter: parent.verticalCenter } }
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
                 Item {
                     id: ic; width: 36; height: 36
                     anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
 Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
                             source: modelData.app ? Quickshell.iconPath(modelData.app.icon, "application-x-executable") : "" }
-                    Icon { anchors.centerIn: parent; visible: !modelData.app; name: modelData.icon || "frame"; size: 24; color: Theme.accent }
+                    Icon { anchors.centerIn: parent; visible: !modelData.app; name: modelData.icon || "frame"; size: 24; color: Theme.fg }
                 }
                 Column {
                     anchors { left: ic.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
@@ -236,107 +237,49 @@ PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1 
             PText { anchors.centerIn: parent; visible: win.results.length === 0; text: "Nothing found"; color: Theme.muted }
         }
 
-        // ── nothing typed: the command center
+        // ── nothing typed: your apps, and a line on what else the box can do
         Item {
             visible: win.query === ""
             anchors { top: searchBox.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 20 }
-Column {
-                id: leftCol
-                width: parent.width - side.width - 24
-                spacing: 14
-                PText { text: "YOUR APPS"; color: Theme.muted; font.pixelSize: Theme.textS; font.letterSpacing: 2 }
-                Grid {
-                    columns: 4; spacing: 10
-                    Repeater {
-                        model: Apps.recent
-                        Rectangle {
-                            required property var modelData
-                            width: (leftCol.width - 30) / 4; height: 104; radius: Theme.radius
-                            color: am.containsMouse ? Theme.bg3 : Theme.bg2
-                            border.width: 1; border.color: am.containsMouse ? Theme.accent : Theme.line
-                            scale: am.pressed ? 0.95 : 1
-                            Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
-                            Behavior on color { ColorAnimation { duration: Theme.fast } }
-                            Image { id: ai; width: 44; height: 44; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 16 }
-source: Quickshell.iconPath(modelData.icon, "application-x-executable"); asynchronous: true }
-                            PText { anchors { top: ai.bottom; topMargin: 10; horizontalCenter: parent.horizontalCenter }
-width: parent.width - 12; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: Theme.textS + 1 }
-                            MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: { Shell.launcher = false; Apps.launch(modelData) } }
-                        }
+            PText { id: appsTitle; text: "Apps"; color: Theme.muted; font.pixelSize: Theme.textS }
+            GridView {
+                id: appGrid
+                anchors { top: appsTitle.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: hints.top; bottomMargin: 12 }
+                clip: true
+                cellWidth: width / 6; cellHeight: 100
+                boundsBehavior: Flickable.StopAtBounds
+                // the ones you use most first, then every other app A to Z
+                model: { const r = Apps.recent.slice(0, 6), ids = r.map(a => a.id)
+                         return r.concat(Apps.all.filter(a => ids.indexOf(a.id) < 0).sort((x, y) => x.name.localeCompare(y.name))) }
+                delegate: Item {
+                    required property var modelData
+                    width: appGrid.cellWidth; height: appGrid.cellHeight
+                    Rectangle {
+                        anchors { fill: parent; margins: 3 }
+                        radius: Theme.radius
+                        color: am.containsMouse ? Theme.bg3 : "transparent"
+                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        Image { id: ai; width: 40; height: 40; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 14 }
+                                source: Quickshell.iconPath(modelData.icon, "application-x-executable"); asynchronous: true }
+                        PText { anchors { top: ai.bottom; topMargin: 10; horizontalCenter: parent.horizontalCenter }
+                                width: parent.width - 10; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: Theme.textS }
+                        MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { Shell.launcher = false; Apps.launch(modelData) } }
                     }
-                }
-                PText { text: "QUICK ACTIONS"; color: Theme.muted; font.pixelSize: Theme.textS; font.letterSpacing: 2 }
-                Grid {
-                    columns: 6; spacing: 8
-                    IconButton { icon: "terminal"; label: "Terminal"; onClicked: { Shell.launcher = false; Quickshell.execDetached(["kitty"]) } }
-                    IconButton { icon: "folder"; label: "Files"; onClicked: { Shell.launcher = false; Quickshell.execDetached(["xdg-open", Quickshell.env("HOME")]) } }
-                    IconButton { icon: "camera"; label: "Capture"; onClicked: { Shell.closeAll(); Shell.screenshot = true } }
-                    IconButton { icon: "image"; label: "Wallpaper"; onClicked: { Shell.closeAll(); Shell.wallpapers = true } }
-                    IconButton { icon: "settings-cog"; label: "Settings"; onClicked: { Shell.launcher = false; Quickshell.execDetached(["auxo-settings"]) } }
-                    IconButton { icon: "power"; label: "Power"; onClicked: { Shell.closeAll(); Shell.power = true } }
                 }
             }
-            Column {
-                id: side
-                width: 270
-                anchors.right: parent.right
-                spacing: 12
-                SystemClock { id: clk; precision: SystemClock.Seconds }
-                Rectangle {
-                    width: parent.width; height: 112; radius: Theme.radius; color: Theme.bg2; border.width: 1; border.color: Theme.line
-                    Column {
-                        anchors.centerIn: parent
-                        PText { anchors.horizontalCenter: parent.horizontalCenter; font.pixelSize: Theme.textHuge - 8; font.bold: true; color: Theme.accent
-                                text: Qt.formatDateTime(clk.date, Config.twelveHour ? "h:mm" : "HH:mm") }
-                        PText { anchors.horizontalCenter: parent.horizontalCenter; color: Theme.muted; text: Qt.formatDateTime(clk.date, "dddd d MMMM") }
-                    }
-                }
-                Rectangle {
-                    visible: Media.active
-                    width: parent.width; height: 84; radius: Theme.radius; color: Theme.bg2; border.width: 1; border.color: Theme.line
-                    MediaCard { anchors { fill: parent; margins: 10 }
-big: false }
-                    MouseArea { anchors.fill: parent; onClicked: Media.toggle(); cursorShape: Qt.PointingHandCursor }
-                }
-                Rectangle {
-                    width: parent.width; height: 74; radius: Theme.radius; color: Theme.bg2; border.width: 1; border.color: Theme.line
-                    Column {
-                        anchors { fill: parent; margins: 12 }
-spacing: 8
-                        Repeater {
-                            model: [["CPU", Sys.cpu], ["RAM", Sys.mem]]
-                            Row {
-                                required property var modelData
-                                spacing: 8
-                                PText { text: modelData[0]; width: 36; font.pixelSize: Theme.textS; color: Theme.muted }
-                                Rectangle {
-                                    width: 160; height: 8; radius: 2; color: Theme.bg3; anchors.verticalCenter: parent.verticalCenter
-                                    Rectangle { width: parent.width * modelData[1]; height: parent.height; radius: 2; color: Theme.accent
-                                                Behavior on width { NumberAnimation { duration: Theme.normal } } }
-                                }
-                                PText { text: Math.round(modelData[1] * 100) + "%"; font.pixelSize: Theme.textS }
-                            }
-                        }
-                    }
-                }
-                Rectangle {
-                    width: parent.width; height: 196; radius: Theme.radius; color: Theme.bg2; border.width: 1; border.color: Theme.line
-                    Column {
-                        anchors { fill: parent; margins: 8 }
-DayOfWeekRow { width: parent.width; locale: Qt.locale()
-                            delegate: PText { required property string shortName; text: shortName.slice(0, 2); color: Theme.muted
-                                              horizontalAlignment: Text.AlignHCenter; font.pixelSize: Theme.textS - 1 } }
-                        MonthGrid {
-                            width: parent.width; height: 150; month: clk.date.getMonth(); year: clk.date.getFullYear(); locale: Qt.locale()
-                            delegate: Rectangle {
-                                required property var model
-                                readonly property bool today: model.today
-                                color: today ? Theme.accent : "transparent"; radius: 3
-                                PText { anchors.centerIn: parent; text: model.day; font.pixelSize: Theme.textS
-                                        color: today ? Theme.accentFg : model.month === clk.date.getMonth() ? Theme.fg : Theme.alpha(Theme.muted, 0.5) }
-                            }
-                        }
+            Row {   // what else the search box does
+                id: hints
+                anchors { left: parent.left; bottom: parent.bottom }
+                spacing: 22
+                Repeater {
+                    model: [["=", "maths"], [">", "run a command"], ["?", "ask Axo"]]
+                    Row {
+                        required property var modelData
+                        spacing: 8
+                        Rectangle { width: 22; height: 22; radius: 4; color: Theme.bg3
+                                    PText { anchors.centerIn: parent; text: modelData[0]; font.pixelSize: Theme.textS; color: Theme.fg } }
+                        PText { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: Theme.muted; font.pixelSize: Theme.textS }
                     }
                 }
             }

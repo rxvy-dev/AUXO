@@ -69,7 +69,7 @@ Row {
                                       : Quickshell.iconPath((modelData.toplevel && modelData.toplevel.appId) || "", "application-x-executable")
                 asynchronous: true
                 scale: am.pressed ? 0.88 : 1
-                Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
+                Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
             }
             // Mac: a small dot under an open app, and its name over the icon under the mouse
             Rectangle {
@@ -93,7 +93,7 @@ Row {
 height: 3; radius: 1
                 width: cellItem.focused ? 18 : 6
                 color: cellItem.focused ? Theme.accent : Theme.muted
-                Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
+                Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
             }
             MouseArea {
                 id: am
