@@ -10,6 +10,8 @@
   colour in a graphical installer (or a retro text one), then change any of them later with one command. No reinstall.
 </p>
 
+[![Featured on LinuxLinks](https://www.linuxlinks.com/badges/linuxlinks-badge-black.png)](https://www.linuxlinks.com/)
+
 <p align="center">
   <a href="https://auxolinux.com">Website</a> ·
   <a href="https://auxolinux.com/download/">Download</a> ·
@@ -20,7 +22,7 @@
 
 ---
 
-> **Auxo 4.0 moves from Arch to Void Linux.** Auxo 3.x (Arch-based, Calamares installer) is kept
+> **Auxo 5.5.3 moves from Arch to Void Linux.** Auxo 3.x (Arch-based, Calamares installer) is kept
 > on the [`arch`](../../tree/arch) branch.
 
 ## What it is
