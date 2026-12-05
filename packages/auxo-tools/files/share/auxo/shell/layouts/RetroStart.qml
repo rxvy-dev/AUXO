@@ -60,7 +60,7 @@ PanelWindow {
             Text {
                 anchors.centerIn: parent
                 rotation: -90
-                text: "<b>Auxo</b> 5.5"
+                text: "<b>Auxo</b> 5.6"
                 textFormat: Text.StyledText
                 font.family: win.font; font.pixelSize: 20; color: "#ffffff"
                 anchors.verticalCenterOffset: parent.height / 2 - width / 2 - 10

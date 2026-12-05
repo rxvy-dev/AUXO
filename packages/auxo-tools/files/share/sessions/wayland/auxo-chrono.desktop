@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Chrono
+Comment=rxvy's Chrono desktop
+Exec=chrono-session
+Type=Application
+TryExec=chrono-session

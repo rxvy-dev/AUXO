@@ -87,6 +87,10 @@ spec = importlib.util.spec_from_loader(loader.name, loader)
 A = importlib.util.module_from_spec(spec)
 loader.exec_module(A)
 app = QApplication(sys.argv[:1])
+if os.environ.get("AUXO_ICON_DIRS"):   # screenshots: a real icon theme (Papirus) instead of letter tiles
+    from PyQt6.QtGui import QIcon
+    QIcon.setThemeSearchPaths(os.environ["AUXO_ICON_DIRS"].split(":") + QIcon.themeSearchPaths())
+    QIcon.setThemeName("Papirus-Dark")
 w = A.StoreWindow(store=s)
 w.resize(1080, 720)
 if os.environ.get("AUXO_SHOT"):
@@ -95,7 +99,7 @@ if os.environ.get("AUXO_SHOT"):
         app.processEvents()
         time.sleep(0.02)
     w.grab().save(os.environ["AUXO_SHOT"])
-check("Bloodmoon look (pixel font, near-black)", "Pixelify Sans" in w.styleSheet() and "#08080a" in w.styleSheet())
+check("Eclipse look (Inter, near-black)", "\"Inter\"" in w.styleSheet() and "#08080a" in w.styleSheet())
 check("Discover lists the catalog", len(w.cards) == sum(len(a) for _c, a in auxo_store.CATALOG))
 gimp = [c for c in w.cards if c.app["id"] == "gimp"][0]
 check("not installed → Install button", gimp.btn.text() == "Install")

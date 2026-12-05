@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Cinnamon
+Comment=Cinnamon with sound (a D-Bus session)
+Exec=dbus-run-session cinnamon-session
+Type=Application
+DesktopNames=X-Cinnamon
+TryExec=cinnamon-session

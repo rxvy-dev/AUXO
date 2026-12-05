@@ -25,7 +25,7 @@ except ImportError:  # running from the source tree
     from auxo_desktops import DESKTOPS, KERNELS, SHELLS
     from auxo_accents import ACCENTS
 
-VERSION = "5.5"
+VERSION = "5.6"
 STEPS = ["Welcome", "Keyboard", "Language", "Time zone", "Disk", "Desktop", "Look", "System",
          "Account", "Extras", "Install"]
 LOGO = [

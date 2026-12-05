@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Auxo (Hyprland)
+Comment=Hyprland with the Auxo Shell
+Exec=auxo-session hyprland
+Type=Application
+DesktopNames=Hyprland
+TryExec=Hyprland

@@ -62,14 +62,14 @@ DESKTOP_INFO = {
 
 
 def release():
-    """The version and codename from os-release ("5.5 Eclipse"), for the header."""
+    """The version and codename from os-release ("5.6 Eclipse"), for the header."""
     try:
         d = dict(l.rstrip().split("=", 1) for l in open("/etc/os-release") if "=" in l)
         if d.get("ID") == "auxo" and d.get("VERSION"):
             return d["VERSION"].strip('"')
     except OSError:
         pass
-    return "5.5 Eclipse"
+    return "5.6 Eclipse"
 
 def conf():
     out = {}
@@ -436,10 +436,12 @@ class Settings(QMainWindow):
         bl.addWidget(self.brand_logo)
         bt = QVBoxLayout()
         bt.setSpacing(0)
-        btitle = QLabel("SETTINGS")
+        btitle = QLabel("Settings")
         btitle.setObjectName("brandname")
         bt.addWidget(btitle)
-        bt.addWidget(U.tag("auxo " + release().lower()))
+        bver = QLabel("Auxo " + release())
+        bver.setObjectName("muted")
+        bt.addWidget(bver)
         bl.addLayout(bt, 1)
         side.addWidget(brand)
         self.search = QLineEdit(placeholderText="Search settings…")
@@ -494,29 +496,28 @@ class Settings(QMainWindow):
 
     # ── style ──
     def restyle(self):
-        """Bloodmoon (auxo_ui): the shell's colours, pixel type, sharp edges."""
+        """Eclipse (auxo_ui): the shell's colours, Inter, soft corners."""
         c = U.colors()
         a, line, bg, bg2 = c["accent"], c["line"], c["bg"], c["bg2"]
         if hasattr(self, "brand_logo"):
-            self.brand_logo.setPixmap(U.pixel_logo(72))
+            self.brand_logo.setPixmap(U.pixel_logo(36))
         self.setStyleSheet(U.qss(c) + f"""
             #brand, #give, #searchwrap {{ background: {bg}; }}
-            QLabel#brandname {{ font-size: 15pt; font-weight: 700; letter-spacing: 2px; }}
+            QLabel#brandname {{ font-size: 14pt; font-weight: 600; }}
             #give {{ padding: 14px 18px; }}
             #side {{ border-right: 1px solid {line}; }}
             #nav {{ border: none; }}
-            QTextBrowser#chat {{ background: {bg2}; border: 1px solid {line}; border-radius: 4px; padding: 10px; }}
+            QTextBrowser#chat {{ background: {bg2}; border: 1px solid {line}; border-radius: 10px; padding: 12px; }}
             QLineEdit#ask {{ padding: 9px 12px; }}
-            QCheckBox::indicator {{ width: 34px; height: 16px; border-radius: 0; background: {line}; border: 2px solid {line}; }}
-            QCheckBox::indicator:checked {{ background: {a}; border-color: {a}; }}
+            QCheckBox::indicator {{ width: 34px; height: 18px; border-radius: 9px; background: {line}; border: none; }}
+            QCheckBox::indicator:checked {{ background: {a}; }}
             #activity {{ background: {bg}; border-top: 1px solid {line}; }}
-            #status {{ color: {c["muted"]}; background: transparent; font-family: "{U.MONO}"; }}
+            #status {{ color: {c["muted"]}; background: transparent; }}
             #log {{ background: {bg}; border: none; border-top: 1px solid {line}; }}
         """)
 
     # ── helpers ──
     def heading(self, lay, title, sub=None):
-        lay.addWidget(U.tag(PAGES[self._building][0] if 0 <= getattr(self, "_building", -1) < len(PAGES) else "auxo"))
         t = QLabel(title)
         t.setObjectName("h1")
         lay.addWidget(t)
@@ -707,11 +708,16 @@ class Settings(QMainWindow):
         self.wall_btns = QButtonGroup(self)
         walls = [("accent", "Auxo (follows your accent)")]
         wd = f"{ROOT}/usr/share/wallpapers"
-        for f in sorted(os.listdir(wd)) if os.path.isdir(wd) else []:
-            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+        # 5.6: calm ones for work and every day first, then gaming, then the rest
+        first = ["slate", "contour", "paper", "ridge", "aurora", "dunes", "synthwave", "hexgrid", "nebula"]
+        files = sorted(os.listdir(wd)) if os.path.isdir(wd) else []
+        rank = lambda f: (first.index(f[5:].rsplit(".", 1)[0]) if f.startswith("auxo-") and f[5:].rsplit(".", 1)[0] in first
+                          else len(first), f)
+        for f in sorted(files, key=rank):
+            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and "occasion" not in f:
                 stem = f.rsplit(".", 1)[0]
                 walls.append((f"/usr/share/wallpapers/{f}",
-                              "Auxo " + stem[5:].title() if stem.startswith("auxo-") else stem))
+                              stem[5:].replace("mood-", "").title() if stem.startswith("auxo-") else stem))
         pics = os.path.join(HOME, "Pictures", "Wallpapers")
         for f in sorted(os.listdir(pics))[:12] if os.path.isdir(pics) else []:
             if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
@@ -1091,12 +1097,11 @@ class Settings(QMainWindow):
                 b.clicked.connect(lambda _=False, r=rice: self.run(["rice", r], root=True, label=f"Auxo {r} rice"))
             else:
                 b = QPushButton("Switch to " + name.split(" (")[0])
-                b.setObjectName("primary")
                 b.clicked.connect(lambda _=False, k=k: self.switch_desktop(k))
             row.addWidget(b)
             row.addStretch(1)
             v.addLayout(row)
-            self.desk_grid.addWidget(c, i // 3, i % 3)
+            self.desk_grid.addWidget(c, i // 2, i % 2)
 
     # ── Displays ──
     def page_displays(self):

@@ -129,7 +129,7 @@ check("bar position applies right away", "look set bar=bottom" in log() and log(
 win.set_look("mode", "light", now=True); wait_proc(); wait(); shot("windows-light")
 moods = [b for b in win.findChildren(QPushButton) if b.objectName() == "mood"]
 check("Look: a pixel scene for every accent", len(moods) == 13 and all(not b.icon().isNull() for b in moods))
-check("Auxo apps stay Bloodmoon dark (light mode is for the desktop)", "#08080a" in win.styleSheet() and "Pixelify Sans" in win.styleSheet())
+check("Auxo apps stay dark in Inter (light mode is for the desktop)", "#08080a" in win.styleSheet() and "\"Inter\"" in win.styleSheet() and "Pixelify Sans" not in win.styleSheet())
 
 win.nav.setCurrentRow(2); wait()
 cards = [w for w in win.findChildren(QPushButton) if w.text().startswith(("Switch to", "Re-apply"))]

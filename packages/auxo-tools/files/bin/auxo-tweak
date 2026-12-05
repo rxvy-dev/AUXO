@@ -394,18 +394,74 @@ def set_display_manager(dm):
             sv_disable(other)
     if dm:
         sv_enable(dm)
+    # SDDM takes the first console itself. A text login (agetty) on tty1 pushed it to tty7, and on
+    # some PCs (often laptops) the switch to tty7 never showed: you got a text login at startup.
+    # The other consoles (Ctrl+Alt+F2…F6) still have text logins for emergencies.
+    if dm == "sddm":
+        if sv_enabled("agetty-tty1"):
+            sv_disable("agetty-tty1")
+    elif not dm and os.path.isdir(R("/etc/sv/agetty-tty1")):
+        sv_enable("agetty-tty1")
 
 
-def set_default_session(user, session, dm="greetd"):
-    """greetd/tuigreet: pre-fill the username (the desktop comes from greetd's config).
+def set_default_session(user, session, dm="sddm", login=None):
+    """SDDM: the user and desktop the login screen starts with (they change when you pick another).
+    greetd/tuigreet: pre-fill the username (the desktop comes from greetd's config).
     GDM: remember the session in AccountsService so GDM starts it without asking."""
     if not user:
+        return
+    if dm == "sddm":
+        state = f"[Last]\nUser={user}\n" + (f"Session={login}\n" if login else "")
+        write_file("/var/lib/sddm/state.conf", state)
+        run(["chown", "-R", "sddm:sddm", "/var/lib/sddm"], check=False)
         return
     if dm == "gdm":
         write_file(f"/var/lib/AccountsService/users/{user}", f"[User]\nSession={session}\nSystemAccount=false\n", mode=0o600)
         return
     write_file("/var/cache/tuigreet/lastuser", user + "\n")
     run(["chown", "-R", "_greeter:_greeter", "/var/cache/tuigreet"], check=False)
+
+
+def cmd_login(args):
+    """auxo-tweak login sddm|text|status: the graphical login screen (SDDM, Auxo's theme) or the old text one."""
+    d = DESKTOPS.get(read_conf().get("DESKTOP", ""), {})
+    on = next((x for x in DISPLAY_MANAGERS if sv_enabled(x)), None)
+    if args.mode == "status":
+        print(f"login screen: {on or 'none (text login on tty1)'}")
+        print(f"text login on tty1: {'on' if sv_enabled('agetty-tty1') else 'off'}")
+        return
+    require_root()
+    if not d or d.get("dm") in (None, "gdm"):
+        raise AuxoError("this desktop has its own login screen (or none); nothing to change")
+    users = target_users(args)
+    if args.mode == "text":
+        if not installed("greetd") or not installed("tuigreet"):
+            if not online():
+                raise AuxoError("no internet connection: the text login needs greetd and tuigreet")
+            xbps_install("greetd", "tuigreet")
+        set_display_manager("greetd")
+        if not sv_enabled("agetty-tty1") and os.path.isdir(R("/etc/sv/agetty-tty1")):
+            sv_enable("agetty-tty1")
+        auxo_theme.apply_login(auxo_theme.current())
+        if users:
+            set_default_session(users[0], d["session"], "greetd")
+        write_conf({"LOGIN": "text"})
+        log("login → text (greetd). Reboot to use it.")
+        return
+    miss = [p for p in auxo_desktops.LOGIN if not installed(p)]
+    if miss:
+        if not online():
+            raise AuxoError("no internet connection: connect first (nmtui) and try again")
+        log("installing the login screen (SDDM)")
+        xbps_install(*miss)
+    if not os.path.exists(R("/usr/bin/sddm")) and not DRY:
+        raise AuxoError("SDDM didn't install; your login screen was left as it was")
+    auxo_theme.apply_sddm(auxo_theme.current())
+    if users:
+        set_default_session(users[0], d["session"], "sddm", d.get("login"))
+    set_display_manager("sddm")
+    write_conf({"LOGIN": "sddm"})
+    log("login → the Auxo login screen (SDDM). Reboot to use it.")
 
 
 FETCH_REPO = "/usr/libexec/auxo/auxo-fetch-repo"
@@ -472,10 +528,10 @@ def cmd_desktop(args):
                     xbps_remove(p)
     write_conf({"DESKTOP": args.name})
     set_display_manager(d["dm"])
-    if d["dm"] == "greetd":
+    if d["dm"] in ("sddm", "greetd"):
         auxo_theme.apply_login(auxo_theme.current())
-    if users and d["dm"] in ("greetd", "gdm"):
-        set_default_session(users[0], d["session"], d["dm"])
+    if users and d["dm"] in ("sddm", "greetd", "gdm"):
+        set_default_session(users[0], d["session"], d["dm"], d.get("login"))
     log(f"desktop → {d['name']}. Reboot or log out to use it.")
 
 
@@ -1551,7 +1607,18 @@ def _doctor_checks():
                     f"the login screen and a text login both use tty{vt}, so typed passwords get mixed up" if clash else None,
                     lambda: auxo_theme.apply_login(auxo_theme.current()),
                     "moves the login screen to tty7"))
+    if sv_enabled("sddm"):
+        out.append(("login-tty1", "The login screen shows at startup",
+                    "a text login also runs on the first console, so some PCs start on a text login instead"
+                    if sv_enabled("agetty-tty1") else None,
+                    lambda: sv_disable("agetty-tty1"), "turns off the text login on tty1 (tty2-6 keep theirs)"))
+        conf = R("/etc/sddm.conf.d/10-auxo.conf")
+        themed = os.path.exists(conf) and "Current=auxo" in open(conf).read()
+        out.append(("login-theme", "The Auxo login screen", None if themed else "SDDM isn't using Auxo's theme",
+                    lambda: auxo_theme.apply_sddm(auxo_theme.current()), "sets SDDM to the Auxo theme"))
     want = d.get("dm")
+    if want == "sddm" and sv_enabled("greetd") and not installed("sddm"):
+        want = "greetd"   # not moved to SDDM yet (auxo-tweak login sddm): don't flag the text login
     if desk and desk != "none" and want:
         others = [x for x in DISPLAY_MANAGERS if x != want and sv_enabled(x)]
         prob = (f"{want} (the login screen for {d['name']}) is off" if not sv_enabled(want) else
@@ -1858,6 +1925,8 @@ def main():
     s.set_defaults(fn=cmd_gaming)
     s = sub.add_parser("service"); s.add_argument("name", choices=list(SERVICES)); s.add_argument("state", choices=["on", "off"])
     s.set_defaults(fn=cmd_service)
+    s = sub.add_parser("login", help="the login screen: sddm (graphical, Auxo's theme), text, or status")
+    s.add_argument("mode", choices=["sddm", "text", "status"]); s.add_argument("--user"); s.set_defaults(fn=cmd_login)
     s = sub.add_parser("info"); s.set_defaults(fn=cmd_info)
     s = sub.add_parser("monitors"); s.add_argument("action", nargs="?", choices=["list", "set", "reset"])
     s.add_argument("items", nargs="*"); s.add_argument("--user"); s.add_argument("--json", action="store_true")

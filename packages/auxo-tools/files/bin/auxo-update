@@ -62,6 +62,17 @@ if [[ -x $FETCH ]]; then
   fi
 fi
 
+# 5.6: a graphical login screen. Installs still on the old text login (greetd) move to SDDM once,
+# unless you chose the text login yourself (auxo-tweak login text). It only switches over after
+# SDDM installed fine; otherwise your login stays as it was.
+conf() { sed -n "s/^$1=\"\{0,1\}\([a-z0-9]*\).*/\1/p" /etc/auxo/auxo.conf 2>/dev/null; }
+if [[ -L /etc/runit/runsvdir/default/greetd ]] && ! xbps-query sddm >/dev/null 2>&1 \
+   && [[ "$(conf LOGIN)" != text ]] && [[ ! "$(conf DESKTOP)" =~ ^(gnome|none|)$ ]] && command -v auxo-tweak >/dev/null; then
+  step "Login screen"
+  if $SUDO auxo-tweak login sddm; then echo "  the new Auxo login screen shows after a reboot"
+  else note "couldn't switch to the new login screen; try later: sudo auxo-tweak login sddm"; fi
+fi
+
 # keep Auxo's name in os-release if base-files was updated
 command -v auxo-branding >/dev/null && $SUDO auxo-branding >/dev/null 2>&1
 

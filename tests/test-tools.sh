@@ -35,6 +35,9 @@ EOF
 touch "$ROOT/usr/bin/sddm" "$ROOT/usr/share/sddm/themes/breeze/metadata.desktop"
 ln -s /etc/sv/dhcpcd "$ROOT/etc/runit/runsvdir/default/dhcpcd"
 ln -s /etc/sv/sddm "$ROOT/etc/runit/runsvdir/default/sddm"
+ln -s /etc/sv/agetty-tty1 "$ROOT/etc/runit/runsvdir/default/agetty-tty1"
+mkdir -p "$ROOT/etc/sv/agetty-tty1" "$ROOT/etc/sv/sddm" "$ROOT/etc/sv/greetd"
+cp -r "$PKG/share/sddm/themes/auxo" "$ROOT/usr/share/sddm/themes/auxo"
 mark_installed linux kde-plasma konsole dolphin kate sddm zsh xbps
 
 echo "▲ core: xbps + runit helpers"
@@ -60,9 +63,9 @@ check "GRUB background: the accent's pixel scene"  "cmp -s $ROOT/usr/share/grub/
 check "GRUB selection pixmaps are PNGs"      "file $ROOT/usr/share/grub/themes/auxo/select_c.png | grep -q 'PNG image'"
 check "/etc/default/grub → GRUB_THEME"       "grep -q '^GRUB_THEME=\"/usr/share/grub/themes/auxo/theme.txt\"' $ROOT/etc/default/grub"
 check "/etc/default/grub → gfxterm"          "grep -q '^GRUB_TERMINAL_OUTPUT=\"gfxterm\"' $ROOT/etc/default/grub && [ \$(grep -c GRUB_TERMINAL_OUTPUT $ROOT/etc/default/grub) = 1 ]"
-check "text login (tuigreet) in rose accent" "grep -q 'tuigreet' $ROOT/etc/greetd/config.toml && grep -q 'border=red' $ROOT/etc/greetd/config.toml"
-check "greetd runs as Void's _greeter user"  "grep -q '^user = \"_greeter\"' $ROOT/etc/greetd/config.toml"
-check "greetd config is valid TOML"          "python3 -c 'import tomllib,sys; tomllib.load(open(sys.argv[1],\"rb\"))' $ROOT/etc/greetd/config.toml"
+check "login screen: SDDM with the Auxo theme"   "grep -q '^Current=auxo' $ROOT/etc/sddm.conf.d/10-auxo.conf && grep -q '^DisplayServer=x11' $ROOT/etc/sddm.conf.d/10-auxo.conf"
+check "login screen in rose, on the rose scene"  "grep -q '^accent=#fb7185' $ROOT/usr/share/sddm/themes/auxo/theme.conf.user && grep -q 'background=/usr/share/wallpapers/auxo-mood-rosefall.png' $ROOT/usr/share/sddm/themes/auxo/theme.conf.user"
+check "the SDDM theme is Qt 6 and plain QtQuick" "grep -q '^QtVersion=6' $PKG/share/sddm/themes/auxo/metadata.desktop && ! grep -q 'import QtQuick.Controls\|import SddmComponents' $PKG/share/sddm/themes/auxo/Main.qml"
 check "MOTD has truecolor accent"            "grep -q '38;2;251;113;133' $ROOT/etc/motd"
 check "user colour files"                    "grep -q 'rgb(fb7185)' $ROOT/home/alex/.config/auxo/colors-hyprland.conf"
 check "user wallpaper symlink"               "[ \$(readlink $ROOT/home/alex/.config/auxo/wallpaper.png) = /usr/share/wallpapers/auxo-mood-rosefall.png ]"
@@ -96,13 +99,14 @@ check "skips packages already installed"     "! echo \"\$out\" | grep -E 'xbps-i
 check "enables dbus, elogind, NetworkManager" "enabled dbus && enabled elogind && enabled NetworkManager"
 check "dhcpcd handed over to NetworkManager" "! enabled dhcpcd"
 check "Plasma is gone from the desktops"     "! python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); from auxo_desktops import DESKTOPS; sys.exit('plasma' not in DESKTOPS)\""
-check "greetd on, sddm off"                  "enabled greetd && ! enabled sddm"
+check "SDDM on, greetd off"                  "enabled sddm && ! enabled greetd"
+check "SDDM gets tty1: no text login there"  "! enabled agetty-tty1"
 check "rice copied: hyprland.conf (0.49 syntax)" "grep -q 'source = ~/.config/auxo/colors-hyprland.conf' $ROOT/home/alex/.config/hypr/hyprland.conf"
 check "rice uses the polkit launcher"        "grep -q 'exec-once = auxo-polkit-agent' $ROOT/home/alex/.config/hypr/hyprland.conf"
 check "hyprpaper 0.7 syntax"                 "grep -q '^preload = ~/.config/auxo/wallpaper.png' $ROOT/home/alex/.config/hypr/hyprpaper.conf"
 check "the shell's colours are written"       "python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(not p[\"accent\"].startswith(\"#\"))' $ROOT/home/alex/.config/auxo/palette.json"
-check "login starts Hyprland via auxo-session (D-Bus + Sway fallback)" "grep -q \"\\-\\-cmd 'auxo-session hyprland'\" $ROOT/etc/greetd/config.toml && grep -q 'dbus-run-session Hyprland' $PKG/bin/auxo-session && grep -q 'WLR_RENDERER=pixman' $PKG/bin/auxo-session"
-check "username pre-filled"                  "grep -q '^alex$' $ROOT/var/cache/tuigreet/lastuser"
+check "login starts Hyprland via auxo-session (D-Bus + Sway fallback)" "grep -q '^Session=/usr/share/wayland-sessions/auxo.desktop' $ROOT/var/lib/sddm/state.conf && grep -q '^Exec=auxo-session hyprland' $PKG/share/sessions/wayland/auxo.desktop && grep -q 'dbus-run-session Hyprland' $PKG/bin/auxo-session && grep -q 'WLR_RENDERER=pixman' $PKG/bin/auxo-session"
+check "you're the user it shows"             "grep -q '^User=alex' $ROOT/var/lib/sddm/state.conf"
 check "auxo.conf DESKTOP=hyprland"           "grep -q 'DESKTOP=\"hyprland\"' $ROOT/etc/auxo/auxo.conf"
 mkdir -p "$ROOT/home/alex/.config/hypr"; echo "-- old" > "$ROOT/home/alex/.config/hypr/hyprland.lua"
 "$T" rice hyprland --user alex >/dev/null 2>&1
@@ -112,7 +116,7 @@ check "old Lua config from Arch Auxo parked" "test -f $ROOT/home/alex/.config/hy
 echo "▲ desktop i3 / sway / gnome / none"
 "$T" desktop i3 --user alex >/dev/null 2>&1
 check "i3 config + polybar launch exec"      "test -x $ROOT/home/alex/.config/polybar/launch.sh && grep -q colors-i3 $ROOT/home/alex/.config/i3/config"
-check "i3 starts through startx + D-Bus"     "grep -q \"\\-\\-cmd 'startx /usr/bin/dbus-run-session /usr/bin/i3'\" $ROOT/etc/greetd/config.toml"
+check "i3 starts with a D-Bus session"       "grep -q '^Session=/usr/share/xsessions/auxo-i3.desktop' $ROOT/var/lib/sddm/state.conf && grep -q '^Exec=dbus-run-session i3' $PKG/share/sessions/x11/auxo-i3.desktop"
 "$T" desktop sway --user alex >/dev/null 2>&1
 check "sway config"                          "grep -q colors-sway $ROOT/home/alex/.config/sway/config && grep -q 'sway/workspaces' $ROOT/home/alex/.config/waybar/config.jsonc"
 check "sway uses the polkit launcher"        "grep -q 'exec auxo-polkit-agent' $ROOT/home/alex/.config/sway/config"
@@ -125,6 +129,7 @@ check "GDM remembers the GNOME session"      "grep -q 'Session=gnome' $ROOT/var/
 check "old GNOME rice cleaned up"            "[ ! -e $ROOT/etc/dconf/db/local.d/00-auxo ]"
 "$T" desktop none --user alex >/dev/null 2>&1
 check "none → no display manager"            "! enabled gdm && ! enabled greetd && ! enabled sddm"
+check "none → the text login on tty1 again"  "enabled agetty-tty1"
 
 echo "▲ Qt colours (kdeglobals: Qt apps read it on every desktop)"
 "$T" accent rose --no-grub --no-initramfs --user alex >/dev/null 2>&1
@@ -347,24 +352,36 @@ check "Cinnamon: gsettings theme + wallpaper" "echo \"\$out\" | grep -q 'org.cin
 out=$("$T" desktop chrono --user alex 2>&1)
 check "Chrono: wlroots 0.20 + Qt6 build deps" "echo \"\$out\" | grep -E 'xbps-install -y ' | grep -q 'wlroots0.20-devel' && echo \"\$out\" | grep -E 'xbps-install -y ' | grep -q 'qt6-declarative-devel'"
 check "Chrono: built from the pinned commit"  "echo \"\$out\" | grep -q 'chrono checkout --quiet --force 48590c6' && echo \"\$out\" | grep -q 'cmake --install'"
-check "Chrono: greetd starts chrono-session"  "grep -q 'chrono-session' $ROOT/etc/greetd/config.toml && grep -q 'DESKTOP=\"chrono\"' $ROOT/etc/auxo/auxo.conf"
+check "Chrono: the login screen starts chrono-session" "grep -q 'auxo-chrono.desktop' $ROOT/var/lib/sddm/state.conf && grep -q '^Exec=chrono-session' $PKG/share/sessions/wayland/auxo-chrono.desktop && grep -q 'DESKTOP=\"chrono\"' $ROOT/etc/auxo/auxo.conf"
 check "Chrono: Auxo theme in your accent"     "grep -q '^name = Auxo' $A/.config/chrono/themes/auxo.theme && grep -q '^theme = auxo' $A/.config/chrono/chrono.conf"
 printf '[general]\nterminal = alacritty\n' > "$A/.config/chrono/chrono.conf"
 "$T" look set bar=top --user alex --no-apply >/dev/null 2>&1
 check "Chrono: keeps your settings, follows the bar" "grep -q 'terminal = alacritty' $A/.config/chrono/chrono.conf && grep -q '^position = top' $A/.config/chrono/chrono.conf"
 
 echo "▲ login screen + doctor"
-check "greetd uses tty7, not agetty's tty1" "grep -q '^vt = 7' $ROOT/etc/greetd/config.toml"
 ln -sf /etc/sv/agetty-tty1 "$ROOT/etc/runit/runsvdir/default/agetty-tty1"
-sed -i 's/^vt = 7/vt = 1/' "$ROOT/etc/greetd/config.toml"; ln -sfn /etc/sv/greetd "$ROOT/etc/runit/runsvdir/default/greetd"
 out=$("$T" doctor 2>&1)
-check "doctor spots the tty1 clash"           "echo \"\$out\" | grep -q 'both use tty1'"
+check "doctor spots a text login next to SDDM" "echo \"\$out\" | grep -q 'start on a text login'"
 check "doctor --json is valid"                "\"$T\" doctor --json | python3 -m json.tool >/dev/null"
 "$T" doctor --fix >/dev/null 2>&1
-check "doctor --fix moves the login screen"   "grep -q '^vt = 7' $ROOT/etc/greetd/config.toml && \"$T\" doctor --json | python3 -c 'import json,sys; c={x[\"id\"]:x for x in json.load(sys.stdin)}; sys.exit(c[\"login-vt\"][\"problem\"] is not None)'"
+check "doctor --fix frees tty1 for SDDM"      "! enabled agetty-tty1 && enabled sddm"
+# the old text login (greetd) is still there for anyone who wants it
+mark_installed greetd tuigreet; touch "$ROOT/usr/bin/tuigreet"
+"$T" login text --user alex >/dev/null 2>&1
+check "login text: greetd on, SDDM off, tty1 back" "enabled greetd && ! enabled sddm && enabled agetty-tty1 && grep -q 'LOGIN=\"text\"' $ROOT/etc/auxo/auxo.conf"
+check "greetd uses tty7, not agetty's tty1" "grep -q '^vt = 7' $ROOT/etc/greetd/config.toml"
+sed -i 's/^vt = 7/vt = 1/' "$ROOT/etc/greetd/config.toml"
+out=$("$T" doctor 2>&1)
+check "doctor spots the tty1 clash"           "echo \"\$out\" | grep -q 'both use tty1'"
+"$T" doctor --fix >/dev/null 2>&1
+check "doctor --fix moves the text login"     "grep -q '^vt = 7' $ROOT/etc/greetd/config.toml"
 sed -i 's/^vt = 7/vt = 1/' "$ROOT/etc/greetd/config.toml"
 ( cd "$ROOT" && sed -n "/^case/,/^esac/p" "$HERE/packages/build-xbps.sh" | sed "s/\${ACTION:-\$1}/post/" | sh )
 check "package update repairs old installs"   "grep -q '^vt = 7' $ROOT/etc/greetd/config.toml"
+"$T" login sddm --user alex >/dev/null 2>&1
+check "login sddm: back to the Auxo login screen" "enabled sddm && ! enabled greetd && ! enabled agetty-tty1 && grep -q 'LOGIN=\"sddm\"' $ROOT/etc/auxo/auxo.conf"
+check "auxo-update moves old installs to SDDM once" "grep -q 'auxo-tweak login sddm' $PKG/bin/auxo-update && grep -q 'conf LOGIN' $PKG/bin/auxo-update"
+rm -f "$ROOT/usr/bin/tuigreet"; unmark greetd tuigreet
 
 echo "▲ sound (PipeWire)"
 prev=$(grep '^DESKTOP=' "$ROOT/etc/auxo/auxo.conf" | cut -d'"' -f2)

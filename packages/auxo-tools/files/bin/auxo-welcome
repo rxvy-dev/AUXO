@@ -42,7 +42,7 @@ def version():
         d = dict(line.rstrip().split("=", 1) for line in open("/etc/os-release") if "=" in line)
     except OSError:
         d = {}
-    return d.get("VERSION_ID", "5.5").strip('"') if d.get("ID") == "auxo" else "5.5"
+    return d.get("VERSION_ID", "5.6").strip('"') if d.get("ID") == "auxo" else "5.6"
 
 
 def terminal(cmd):

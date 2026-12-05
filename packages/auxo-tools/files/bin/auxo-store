@@ -55,6 +55,12 @@ class Icon(QLabel):
         icon = QIcon.fromTheme(name)
         if icon.isNull():
             icon = QIcon.fromTheme(name.split(".")[-1].lower())
+        if icon.isNull():   # Auxo's own app icons (Aether's logo ships with auxo-tools)
+            here = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "share/icons/hicolor/scalable/apps")
+            for d in ("/usr/share/icons/hicolor/scalable/apps", here):
+                if os.path.exists(f"{d}/{name}.svg"):
+                    icon = QIcon(f"{d}/{name}.svg")
+                    break
         pix = icon.pixmap(QSize(size, size)) if not icon.isNull() else None
         if pix is None or pix.isNull():
             pix = self.letter_tile(label or name, size)
@@ -66,16 +72,15 @@ class Icon(QLabel):
         from PyQt6.QtGui import QFont, QPixmap
         label = (name.split(".")[-1] if "." in name and " " not in name else name) or "?"
         hues = [265, 190, 150, 30, 330, 210, 0, 45]
-        c = QColor.fromHsv(hues[sum(map(ord, label)) % len(hues)], 170, 200)
+        c = QColor.fromHsv(hues[sum(map(ord, label)) % len(hues)], 110, 170)
         pix = QPixmap(size, size)
         pix.fill(Qt.GlobalColor.transparent)
         p = QPainter(pix)
         p.setPen(Qt.PenStyle.NoPen)
-        # a square pixel tile with a darker pixel edge (Bloodmoon)
-        p.setBrush(c.darker(160))
-        p.drawRect(QRectF(2, 2, size - 4, size - 4))
-        p.setBrush(c)
-        p.drawRect(QRectF(4, 4, size - 8, size - 10))
+        # a rounded tile in a calm colour
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(c.darker(115))
+        p.drawRoundedRect(QRectF(2, 2, size - 4, size - 4), size * 0.22, size * 0.22)
         f = QFont(U.FONT)
         f.setBold(True)
         f.setPixelSize(int(size * 0.46))
@@ -147,21 +152,22 @@ class AppCard(QFrame):
 
 class StoreWindow(QWidget):
     def restyle(self):
-        """Bloodmoon (auxo_ui), plus the source chips and the app cards."""
+        """Eclipse (auxo_ui), plus the source chips and the app cards."""
         c = U.colors()
         acc = c["accent"]
         if hasattr(self, "brand_logo"):
             self.brand_logo.setPixmap(U.pixel_logo(36))
         self.setStyleSheet(U.qss(c) + f"""
             QFrame#side {{ background: {c["bg"]}; border-right: 1px solid {c["line"]}; }}
-            QLabel#brandname {{ font-size: 15pt; font-weight: 700; letter-spacing: 2px; }}
-            QLabel#appname {{ font-weight: 700; font-size: 11pt; }}
-            QLabel#summary {{ color: {c["muted"]}; font-size: 9.5pt; }}
-            QLabel#chip_void, QLabel#chip_flathub, QLabel#chip_auxo {{ padding: 1px 6px; font-family: "{U.MONO}";
-                                                                    font-size: 8pt; letter-spacing: 1px; }}
-            QLabel#chip_void {{ border: 1px solid #3ddc84; color: #3ddc84; }}
-            QLabel#chip_flathub {{ border: 1px solid #5ea8ff; color: #5ea8ff; }}
-            QLabel#chip_auxo {{ border: 1px solid {acc}; color: {acc}; }}
+            QLabel#brandname {{ font-size: 14pt; font-weight: 600; }}
+            QLabel#appname {{ font-weight: 600; font-size: 11pt; }}
+            QLabel#summary {{ color: {U.mix(c["muted"], c["fg"], 0.22)}; font-size: 9.5pt; }}
+            QLabel#chip_void, QLabel#chip_flathub, QLabel#chip_auxo {{ padding: 1px 7px; font-size: 8.5pt;
+                                                                    border-radius: 4px; background: {c["bg3"]};
+                                                                    color: {U.mix(c["muted"], c["fg"], 0.22)}; }}
+            QLabel#chip_auxo {{ color: {acc}; }}
+            QPushButton#install {{ background: {c["bg3"]}; color: {c["fg"]}; border: 1px solid {c["line"]}; font-weight: 600; }}
+            QPushButton#install:hover {{ background: {acc}; color: #ffffff; border-color: {acc}; }}
             QPushButton#busy {{ color: {c["muted"]}; }}
             QLineEdit {{ padding: 10px 14px; font-size: 11pt; }}
         """)
@@ -187,11 +193,13 @@ class StoreWindow(QWidget):
         self.brand_logo = QLabel()
         self.brand_logo.setPixmap(U.pixel_logo(36))
         brand.addWidget(self.brand_logo)
-        t = QLabel("STORE")
+        t = QLabel("App Store")
         t.setObjectName("brandname")
         brand.addWidget(t, 1)
         sl.addLayout(brand)
-        sl.addWidget(U.tag("void + flathub"))
+        sub = QLabel("Void Linux and Flathub")
+        sub.setObjectName("muted")
+        sl.addWidget(sub)
         sl.addSpacing(14)
         self.nav = QButtonGroup(self)
         for i, name in enumerate(("Discover", "Search", "Installed", "Updates")):

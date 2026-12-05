@@ -177,7 +177,7 @@ terminal-box: "term_*.png"
     left = 0
     width = 100%
     align = "center"
-    text = "// 5.5  ECLIPSE"
+    text = "// 5.6  ECLIPSE"
     color = "{c['accent']}"
     font = "{small}"
 }}
@@ -339,31 +339,44 @@ def greetd_config(accent, cmd=None):
 
 
 def apply_login(accent):
-    """Text login screen (greetd + tuigreet) in the accent colour, starting the chosen desktop."""
-    if not (os.path.isdir(R("/etc/greetd")) or os.path.exists(R("/usr/bin/tuigreet"))):
-        return
-    from auxo_desktops import DESKTOPS
-    d = DESKTOPS.get(read_conf().get("DESKTOP", ""), {})
-    write_file("/etc/greetd/config.toml", greetd_config(accent, d.get("cmd")))
+    """The login screen in the accent colour: SDDM with Auxo's theme (5.6+), or the old text login
+    (greetd + tuigreet) on systems that haven't moved to SDDM yet."""
+    if os.path.exists(R("/usr/bin/sddm")):
+        apply_sddm(accent)
+    if os.path.isdir(R("/etc/greetd")) and os.path.exists(R("/usr/bin/tuigreet")):
+        from auxo_desktops import DESKTOPS
+        d = DESKTOPS.get(read_conf().get("DESKTOP", ""), {})
+        write_file("/etc/greetd/config.toml", greetd_config(accent, d.get("cmd")))
+
+
+SDDM_THEME = "/usr/share/sddm/themes/auxo"
+
+
+def sddm_config():
+    """SDDM itself: Auxo's theme, the greeter on X11 (works with every driver, NVIDIA too), remember
+    who logged in and with which desktop, and Num Lock left as the firmware set it."""
+    theme = "auxo" if os.path.exists(R(f"{SDDM_THEME}/Main.qml")) else ""
+    return ("# written by auxo-tweak: the Auxo login screen\n"
+            "[General]\nDisplayServer=x11\nInputMethod=\nNumlock=none\n\n"
+            f"[Theme]\nCurrent={theme}\nCursorTheme=Adwaita\nCursorSize=24\n\n"
+            "[Users]\nRememberLastUser=true\nRememberLastSession=true\nMinimumUid=1000\nMaximumUid=60000\n\n"
+            "[X11]\nServerArguments=-nolisten tcp -background none\n")
 
 
 def apply_sddm(accent):
-    """Only used by the live ISO now (installed systems use greetd).
-    Never point SDDM at a theme that isn't really installed: a Breeze folder without
-    metadata.desktop makes SDDM try a greeter that isn't installed → black screen."""
+    """SDDM's config and the Auxo theme's colours + wallpaper (theme.conf.user). Never point SDDM at a
+    theme that isn't installed: SDDM would show an error screen instead of a login."""
     if not os.path.exists(R("/usr/bin/sddm")):
         return
-    wall = f"{WALLDIR}/auxo-{accent}.png"
-    if os.path.exists(R("/usr/bin/kwin_wayland")):
-        server = ("[General]\nDisplayServer=wayland\nGreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell\nInputMethod=\n\n"
-                  "[Wayland]\nCompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1\n\n")
-    else:
-        server = "[General]\nDisplayServer=x11\nInputMethod=\n\n"
-    breeze = R("/usr/share/sddm/themes/breeze/metadata.desktop")
-    theme = "[Theme]\nCurrent=breeze\nCursorTheme=breeze_cursors\n" if os.path.exists(breeze) else "[Theme]\nCurrent=\n"
-    write_file("/etc/sddm.conf.d/10-auxo.conf", server + theme)
-    if os.path.exists(breeze):
-        write_file("/usr/share/sddm/themes/breeze/theme.conf.user", f"[General]\nbackground={wall}\ntype=image\n")
+    from auxo_accents import scene_file
+    write_file("/etc/sddm.conf.d/10-auxo.conf", sddm_config())
+    if os.path.exists(R(f"{SDDM_THEME}/Main.qml")):
+        wall = f"{WALLDIR}/{scene_file(accent)}"
+        if not os.path.exists(R(wall)):
+            wall = f"{WALLDIR}/auxo-{accent}.png"
+        clock = "12h" if read_conf().get("CLOCK", "") == "12h" else "24h"
+        write_file(f"{SDDM_THEME}/theme.conf.user",
+                   f"[General]\nbackground={wall}\naccent={ACCENTS[accent][0]}\nclock={clock}\n")
 
 
 def motd(accent):

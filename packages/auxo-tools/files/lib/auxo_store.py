@@ -18,7 +18,7 @@ CATALOG = [
          "steam"),
         ("com.spotify.Client", "flathub", "Spotify", "Music and podcasts", "spotify"),
         ("obs", "void", "OBS Studio", "Record and stream your screen", "com.obsproject.Studio"),
-        ("aether on", "auxo", "Aether", "A fast IDE by Auxo's maker. Axo helps with your build errors", "aether"),
+        ("aether on", "auxo", "Aether", "A fast IDE by Auxo's maker. Axo helps with your build errors", "auxo-aether"),
         ("vscode", "void", "Code - OSS", "VS Code, built from the open-source code", "code-oss"),
     ]),
     ("Games", [

@@ -2,10 +2,12 @@
 # Run by agetty on tty1 (see ./run). Other consoles (Alt+F2…F6) have normal logins.
 export TERM=linux LANG=en_US.UTF-8 HOME=/root SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
 cd /root 2>/dev/null || cd /
-# a readable font on big screens (the kernel's 8×16 font makes 240 tiny columns at 1080p)
+# a readable but roomy font: about 190-240 columns on any screen, so the installer has space for
+# its explanations (1080p: 10x20 → 192x54; 1440p: 12x24 → 213x60; 4K: 16x32 → 240x67)
 cols=$(stty size 2>/dev/null | cut -d' ' -f2)
-if [ "${cols:-0}" -ge 200 ]; then setfont ter-v28b 2>/dev/null
-elif [ "${cols:-0}" -ge 150 ]; then setfont ter-v22b 2>/dev/null; fi
+if [ "${cols:-0}" -ge 400 ]; then setfont ter-v32b 2>/dev/null
+elif [ "${cols:-0}" -ge 300 ]; then setfont ter-v24b 2>/dev/null
+elif [ "${cols:-0}" -ge 220 ]; then setfont ter-v20b 2>/dev/null; fi
 echo "auxo: starting the installer on tty1" > /dev/ttyS0 2>/dev/null &
 # the boot test (scripts/smoke-test.sh) can't see the screen: copy its text to the serial console
 if grep -qw auxo.smoketest /proc/cmdline; then

@@ -30,10 +30,10 @@
 
 #include "axo_pixel.h"
 
-#define VERSION "5.5 Eclipse"
+#define VERSION "5.6 Eclipse"
 #define MAXF 8
-#define MAXW 120 /* the layout never grows past this on huge framebuffer consoles */
-#define MAXH 42
+#define MAXW 200 /* the layout never grows past this on huge framebuffer consoles */
+#define MAXH 64
 
 /* ── probe records ─────────────────────────────────────────────────── */
 typedef struct {
@@ -240,7 +240,7 @@ static int u8len(const char *s) {
    lacks for ones it has. */
 static const char *console_safe(const char *s, char *buf, size_t n) {
     static const char *swap[][2] = {{"✓", "√"}, {"▸", "►"}, {"●", "•"}, {"›", "»"}, {"…", "..."},
-                                    {"—", "-"}, {"–", "-"}, {"✗", "x"}, {"’", "'"}};
+                                    {"—", "-"}, {"–", "-"}, {"✗", "x"}, {"’", "'"}, {"▲", "^"}, {"▌", "█"}};
     if (!linux_console) return s;
     size_t j = 0;
     while (*s && j < n - 4) {
@@ -416,23 +416,26 @@ static const char *SAYS[NSTEPS] = {
 static const char *SAY_MOOD[NSTEPS] = {"wave", "happy", "happy", "think", "think", "happy", "happy",
                                        "think", "think", "happy", "think", "think", "think", "happy"};
 static int cur_step;
+#define SIDEW() (W >= 160 ? 32 : W >= 100 ? 26 : 22)
 static const char *say_override;
 static const char *mood_override;
 static int MX, MY, MW, MH; /* the main panel's inside */
 
 static void header(void) {
     fill(0, 0, H, W, col(K_TEXT, K_BG));
-    put(0, 1, col(K_ACC, K_BG) | A_BOLD, "▄▀█ █ █ ▀▄▀ █▀█", -1);
-    put(1, 1, col(K_ACC, K_BG) | A_BOLD, "█▀█ █▄█ █ █ █▄█", -1);
-    put(0, 18, col(K_WHITE, K_BG) | A_BOLD, "Auxo GNU/Linux", -1);
-    put(1, 18, col(K_DIM, K_BG), "installer · " VERSION, -1);
+    put(0, 1, col(K_ACC, K_BG) | A_BOLD, "▲", 1);
+    put(0, 3, col(K_WHITE, K_BG) | A_BOLD, "Auxo GNU/Linux", -1);
+    put(0, 18, col(K_DIM, K_BG), VERSION "  ·  Installer", -1);
+    char where[96];
+    snprintf(where, sizeof where, "Step %d of %d: %s", cur_step + 1, NSTEPS, STEPS[cur_step]);
+    put(0, (W - u8len(where)) / 2, col(K_TEXT, K_BG), where, -1);
     const char *on = sysval("online");
-    const char *net = !strcmp(on, "1") ? "● online" : "○ offline · W: Wi-Fi";
+    char net[64];
+    snprintf(net, sizeof net, "%s%s", dry_run ? "dry run  ·  " : "", !strcmp(on, "1") ? "● Online" : "○ Offline (W for Wi-Fi)");
     put(0, W - u8len(net) - 1, col(!strcmp(on, "1") ? K_OK : K_WARN, K_BG), net, -1);
-    if (dry_run) put(1, W - 10, col(K_WARN, K_BG), "dry run", -1);
 }
 static void keybar(const char *keys) {
-    fill(H - 1, 0, 1, W, col(K_TEXT, K_DARK));
+    fill(H - 1, 0, 1, W, col(K_TEXT, K_BG));
     /* "Key text  Key text": keys before each first space in a pair are bold */
     int x = 1;
     char b[256];
@@ -440,10 +443,13 @@ static void keybar(const char *keys) {
     for (char *tok = strtok(b, "|"); tok; tok = strtok(NULL, "|")) {
         char *sp = strchr(tok, ' ');
         if (sp) *sp = 0;
-        put(H - 1, x, col(K_WHITE, K_DARK) | A_BOLD, tok, -1);
+        put(H - 1, x, col(K_WHITE, K_DARK) | A_BOLD, " ", 1);
+        put(H - 1, x + 1, col(K_WHITE, K_DARK) | A_BOLD, tok, -1);
+        put(H - 1, x + 1 + u8len(tok), col(K_WHITE, K_DARK) | A_BOLD, " ", 1);
+        x += 2;
         x += u8len(tok) + 1;
         if (sp) {
-            put(H - 1, x, col(K_TEXT, K_DARK), sp + 1, -1);
+            put(H - 1, x, col(K_DIM, K_BG), sp + 1, -1);
             x += u8len(sp + 1);
         }
         x += 3;
@@ -452,38 +458,42 @@ static void keybar(const char *keys) {
 static int blink_now(void) { return (time(NULL) % 7) == 0; }
 
 static void sidebar(void) {
-    int sw = W >= 100 ? 26 : 22;
+    int sw = SIDEW();
     frame(2, 0, H - 3, sw, col(K_DARK, K_BG), "Steps", col(K_DIM, K_BG));
     for (int i = 0; i < NSTEPS; i++) {
-        int y = 3 + i;
+        int y = 4 + i;
         if (y >= H - 2) break;
-        attr_t a = i < cur_step ? col(K_TEXT, K_BG) : i == cur_step ? col(K_BG, K_ACC) | A_BOLD : col(K_DIM, K_BG);
-        if (i == cur_step) fill(y, 1, 1, sw - 2, a);
-        putf(y, 2, a, "%2d  %s", i + 1, STEPS[i]);
+        attr_t a = i < cur_step ? col(K_TEXT, K_BG) : i == cur_step ? col(K_WHITE, K_DARK) | A_BOLD : col(K_DIM, K_BG);
+        if (i == cur_step) {
+            fill(y, 1, 1, sw - 2, col(K_WHITE, K_DARK));
+            put(y, 1, col(K_ACC, K_DARK) | A_BOLD, "▌", 1);
+        }
+        putf(y, 3, a, "%2d  %s", i + 1, STEPS[i]);
         if (i < cur_step) put(y, sw - 4, col(K_OK, K_BG), "✓", 1);
     }
     const char *say = say_override ? say_override : SAYS[cur_step];
     const char *mood = mood_override ? mood_override : SAY_MOOD[cur_step];
-    int ay = 3 + NSTEPS + 1;
-    if (H - 2 - ay >= 9 + 3) {
+    int ay = 4 + NSTEPS + 2;
+    if (H - 2 - ay >= 9 + 5) {
         ay = H - 2 - ay >= 9 + 6 ? ay : ay - 1; /* room for Axo and what he says */
         axo_small(ay, (sw - AXO_W) / 2, mood, blink_now());
-        wrap(ay + 9, 2, sw - 4, H - 3 - (ay + 9), col(K_ACC, K_BG), say);
+        put(ay + 10, 3, col(K_ACC, K_BG) | A_BOLD, "Axo", -1);
+        wrap(ay + 11, 3, sw - 6, H - 3 - (ay + 11), col(K_TEXT, K_BG), say);
     } else {
         /* a small console: Axo's line goes at the bottom of the main panel */
         put(H - 3, sw + 2, col(K_ACC, K_BG) | A_BOLD, "Axo ›", -1);
         wrap(H - 3, sw + 8, W - sw - 10, 1, col(K_ACC, K_BG), say);
     }
-    MX = sw + 2;
+    MX = sw + 3;
     MY = 4;
-    MW = W - sw - 4;
+    MW = W - sw - 6;
     MH = H - 3 - MY - (H - 2 - ay >= 12 ? 0 : 1);
 }
 static void page(const char *title, const char *keys) {
     erase();
     header();
-    int sw = W >= 100 ? 26 : 22;
-    frame(2, sw, H - 3, W - sw, col(K_DARK, K_BG), title, col(K_ACC, K_BG) | A_BOLD);
+    int sw = SIDEW();
+    frame(2, sw, H - 3, W - sw, col(K_DARK, K_BG), title, col(K_WHITE, K_BG) | A_BOLD);
     sidebar();
     keybar(keys);
 }
@@ -578,6 +588,79 @@ static int match(Item *it, const char *q) {
     return strstr(a, qq) != NULL;
 }
 
+
+/* ── longer explanations, shown beside a list on wide screens ──────── */
+static const char *HELP[][2] = {
+    /* disk */
+    {"erase", "Auxo takes the whole disk. Everything on it (other systems, files, partitions) is deleted and the "
+              "disk is set up from scratch: a boot partition and one partition for Auxo.\n\nPick this for a new PC, "
+              "a spare disk, or when you don't need anything that's on it. It's the simplest and safest choice."},
+    {"manual", "Install Auxo on one partition you choose and keep the rest of the disk as it is, for example to keep "
+               "Windows next to Auxo.\n\nThe partition you pick is formatted, so everything on it is deleted. Make the "
+               "partition first (at least 20 GB) with a tool like GParted or Windows Disk Management."},
+    {"btrfs", "The modern choice, and Auxo's default. Files are compressed on the fly, so they take less space, and "
+              "Auxo takes a snapshot before every update.\n\nIf an update breaks something, pick an older snapshot in "
+              "the boot menu and you're back where you were. Recommended for almost everyone."},
+    {"ext4", "The classic Linux filesystem: simple, fast and very well tested. No snapshots or compression.\n\n"
+             "Pick it if you know you want it, or for an old or very small disk."},
+    {"xfs", "A filesystem built for big files and big disks, often used on servers. Good for video work and "
+            "large game libraries. No snapshots, and it can't be made smaller later."},
+    /* desktops */
+    {"hyprland", "Auxo's own desktop: Hyprland with the Auxo Shell. Windows tile next to each other automatically, "
+                 "with smooth animations, and there's a launcher, a control center, widgets and Axo on the desktop.\n\n"
+                 "You pick a layout next: the Auxo island bar, a Windows-style taskbar, a Mac-style dock or the "
+                 "retro Windows 98 look. Needs a graphics card that does 3D (almost every PC from the last 10 years)."},
+    {"sway", "A calm tiling desktop driven by the keyboard, riced by Auxo. Lighter than Hyprland and it works on "
+             "any graphics, even in a virtual machine without 3D."},
+    {"gnome", "The GNOME desktop: clean and simple, with its own app overview and settings. Uses GDM, GNOME's own "
+              "login screen. A good pick if you've used Ubuntu or Fedora."},
+    {"xfce", "Light and traditional: a panel, a menu and windows you move with the mouse. Great on older or slower "
+             "PCs and laptops."},
+    {"cinnamon", "A familiar desktop if you come from Windows: a taskbar at the bottom, a start menu and a system "
+                 "tray. Made by Linux Mint."},
+    {"i3", "The classic tiling window manager for X11, riced by Auxo. Everything is done from the keyboard. For "
+           "people who already know i3."},
+    {"chrono", "Chrono is rxvy's own Wayland desktop. It's built from source during the install, so it takes longer "
+               "to install than the others."},
+    {"none", "No desktop: Auxo starts to a text console. Handy for servers and for building your own setup. Add a "
+             "desktop any time later with: auxo-tweak desktop hyprland"},
+    /* layouts */
+    {"auxo", "The Auxo island: a small floating bar at the top with the clock, your apps and status icons. Click it "
+             "for the control center. Clean and out of the way."},
+    {"windows", "A taskbar at the bottom with a start button, search, pinned apps and the tray. Feels at home if you "
+                "come from Windows 10 or 11."},
+    {"mac", "A menu bar at the top and a dock at the bottom with your apps. Feels at home if you come from macOS."},
+    {"retro", "A grey 3D taskbar with a Start menu, title bars on every window, pixel icons and its own sounds. "
+              "Like 1998, just faster."},
+    /* graphics */
+    {"auto", "Auxo looks at your graphics card and installs the right driver: Mesa for AMD and Intel, and NVIDIA's "
+             "own driver if you have a GeForce or RTX card.\n\nPick this unless you know you need something else."},
+    {"nvidia", "NVIDIA's own driver, for GeForce and RTX cards. Best performance for games, and Hyprland needs it on "
+               "NVIDIA. Downloaded during the install, so you need internet."},
+    {"open", "Only open source drivers: Mesa for AMD and Intel, and nouveau for NVIDIA. Nouveau is slow on newer "
+             "NVIDIA cards, so pick this only if you have a reason to."},
+    /* kernels */
+    {"linux", "The current Void Linux kernel: new hardware support and regular updates. The default, and right for "
+              "most PCs."},
+    {"linux-lts", "The long-term support kernel: fewer changes, very stable. Good for older hardware or if you want "
+                  "nothing to change under you."},
+    {"linux-mainline", "The newest kernel there is. Best support for brand-new hardware, but it changes the most."},
+    /* shells */
+    {"bash", "The standard shell on most Linux systems. Every guide online uses it."},
+    {"zsh", "Like bash, with better completion and suggestions as you type. Auxo sets it up with a nice prompt."},
+    {"fish", "A friendly shell that suggests commands as you type and works well out of the box. Its scripts work "
+             "a bit differently from bash."},
+    /* vpn */
+    {"mullvad", "Mullvad VPN: no email, no name, just an account number. Auxo sets up WireGuard with it and can connect "
+                "every time the PC starts."},
+    {"proton", "Proton VPN: download a WireGuard config file from your Proton account and Auxo uses it."},
+    {NULL, NULL}};
+static const char *help_for(const char *key) {
+    for (int i = 0; HELP[i][0]; i++)
+        if (!strcmp(HELP[i][0], key)) return HELP[i][1];
+    return NULL;
+}
+
 static int repo_search(const char *q, Item **items, int *n, int *cap);
 
 /* returns the chosen index (single), 0 (MULTI: done), -1 back, -2 W/F-keys handled outside */
@@ -603,7 +686,11 @@ static int pick(const char *title, const char *intro, Item **itemsp, int *np, in
         page(title, flags & MULTI ? "↑↓ move|Space tick|/ search|Enter done|Esc back|W Wi-Fi"
                                   : "↑↓ move|Enter choose|type to search|Esc back|W Wi-Fi");
         int y = MY;
-        if (intro) y += wrap(y, MX, MW, 3, col(K_TEXT, K_BG), intro) + 1;
+        /* wide screens: the list on the left, what the highlighted entry is on the right */
+        int full_w = MW, dw = MW >= 110 ? (MW * 2) / 5 : 0;
+        if (dw > 70) dw = 70;
+        if (dw) MW = full_w - dw - 3;
+        if (intro) y += wrap(y, MX, MW, 6, col(K_TEXT, K_BG), intro) + 1;
         if (flags & (SEARCH | MULTI)) {
             put(y, MX, col(searching ? K_ACC : K_DIM, K_BG), "Search: ", -1);
             putf(y, MX + 8, col(K_WHITE, K_BG), "%s%s", q, searching ? "█" : "");
@@ -614,7 +701,7 @@ static int pick(const char *title, const char *intro, Item **itemsp, int *np, in
         for (int i = 0; i < nv; i++)
             if (!items[vis[i]].heading && u8len(items[vis[i]].label) + 2 > label_w) label_w = u8len(items[vis[i]].label) + 2;
         if (label_w > MW / 2) label_w = MW / 2;
-        int list_h = MY + MH - y - 3; /* the last rows describe the highlighted entry */
+        int list_h = MY + MH - y - (dw ? 1 : 3); /* without the side pane, the last rows describe the entry */
         if (list_h < 3) list_h = 3;
         int cur = repo_row && sel == -9 ? nv : pos;
         if (cur < top) top = cur;
@@ -624,7 +711,7 @@ static int pick(const char *title, const char *intro, Item **itemsp, int *np, in
             int yy = y + r;
             if (idx == nv) { /* "search the repository" */
                 int h = sel == -9;
-                attr_t a = h ? col(K_BG, K_ACC) | A_BOLD : col(K_ACC, K_BG);
+                attr_t a = h ? col(K_WHITE, K_DARK) | A_BOLD : col(K_ACC, K_BG);
                 if (h) fill(yy, MX, 1, MW, a);
                 putf(yy, MX + 1, a, "+ Search every package for \"%s\"…", q);
                 continue;
@@ -635,22 +722,38 @@ static int pick(const char *title, const char *intro, Item **itemsp, int *np, in
                 continue;
             }
             int h = vis[idx] == sel && sel != -9;
-            attr_t a = h ? col(K_BG, K_ACC) | A_BOLD : it->off ? col(K_DIM, K_BG) : col(K_TEXT, K_BG);
+            attr_t a = h ? col(K_WHITE, K_DARK) | A_BOLD : it->off ? col(K_DIM, K_BG) : col(K_TEXT, K_BG);
             if (h) fill(yy, MX, 1, MW, a);
             int x = MX + 1;
             if (flags & MULTI) {
                 put(yy, x, h ? a : col(it->on ? K_ACC : K_DIM, K_BG) | A_BOLD, it->on ? "[x]" : "[ ]", 3);
                 x += 4;
             } else {
-                put(yy, x, a, h ? "▸" : " ", 1);
+                put(yy, x, h ? col(K_ACC, K_DARK) | A_BOLD : a, h ? "▸" : " ", 1);
                 x += 2;
             }
             int lw = label_w;
             put(yy, x, a | (it->off ? 0 : A_BOLD), it->label, lw);
-            put(yy, x + lw + 1, h ? a : col(K_DIM, K_BG), it->info, MW - (x - MX) - lw - 2);
+            put(yy, x + lw + 1, h ? col(K_TEXT, K_DARK) : col(K_DIM, K_BG), it->info, MW - (x - MX) - lw - 2);
         }
         if (rows > list_h) putf(y + list_h, MX + MW - 12, col(K_DIM, K_BG), "%d/%d", cur + 1, rows);
-        if (sel >= 0 && sel < n && *items[sel].info && MW - label_w - 8 < u8len(items[sel].info)) {
+        if (dw) {
+            int px = MX + MW + 3;
+            frame(MY - 1, px - 1, MH + 1, dw + 2, col(K_DARK, K_BG), "About this choice", col(K_DIM, K_BG));
+            if (sel >= 0 && sel < n && !items[sel].heading) {
+                Item *it = &items[sel];
+                int yy = MY + 1;
+                yy += wrap(yy, px + 1, dw - 2, 2, col(K_WHITE, K_BG) | A_BOLD, it->label) + 1;
+                const char *hp = help_for(it->key);
+                char para[2048];
+                snprintf(para, sizeof para, "%s", hp ? hp : *it->info ? it->info : "");
+                for (char *ln = strtok(para, "\n"); ln && yy < MY + MH - 1; ln = strtok(NULL, "\n"))
+                    yy += wrap(yy, px + 1, dw - 2, MY + MH - 1 - yy, col(K_TEXT, K_BG), ln) + 1;
+                if (it->off) put(MY + MH - 2, px + 1, col(K_WARN, K_BG), "Not available right now", dw - 2);
+            } else if (sel == -9)
+                wrap(MY + 1, px + 1, dw - 2, 6, col(K_TEXT, K_BG), "Search all of Void Linux's packages (over 14,000) for this name and add one to the install.");
+            MW = full_w;
+        } else if (sel >= 0 && sel < n && *items[sel].info && MW - label_w - 8 < u8len(items[sel].info)) {
             put(MY + MH - 2, MX, col(K_ACC, K_BG) | A_BOLD, "›", 1);
             wrap(MY + MH - 2, MX + 2, MW - 2, 2, col(K_TEXT, K_BG), items[sel].info);
         }
@@ -1205,8 +1308,8 @@ static const char *BANNER[] = {
 /* the first screen (and the menu after a failed install): 0 install, -1 quit */
 static int welcome(void) {
     const char *opts[] = {"Install Auxo GNU/Linux", "Connect to Wi-Fi", "Open a shell", "Reboot", "Power off"};
-    const char *desc[] = {"step by step; nothing changes until you confirm", "nmtui: pick a network, type the password",
-                          "a root shell on the live system (type exit to come back)", "", ""};
+    const char *desc[] = {"Start the installer", "Pick a network and type its password (needed for the desktop download)",
+                          "A root shell on the live system; type exit to come back here", "Restart the computer", "Turn the computer off"};
     int sel = 0, nopt = 5;
     for (;;) {
         erase();
@@ -1219,23 +1322,29 @@ static int welcome(void) {
         if (big) axo_big(y0 + 1, x0, "wave", blink_now());
         else axo_small(y0 + 1, x0, "wave", blink_now());
         int bx = x0 + aw + 4;
-        for (int i = 0; i < 6; i++) put(y0 + 1 + i, bx, col(K_ACC, K_BG) | A_BOLD, BANNER[i], -1);
+        for (int i = 0; i < 6; i++) put(y0 + 1 + i, bx, col(K_WHITE, K_BG) | A_BOLD, BANNER[i], -1);
         put(y0 + 8, bx, col(K_WHITE, K_BG) | A_BOLD, "GNU/Linux", -1);
         put(y0 + 8, bx + 10, col(K_DIM, K_BG), "· " VERSION, -1);
         const char *on = sysval("online");
         put(y0 + 9, bx, col(!strcmp(on, "1") ? K_OK : K_WARN, K_BG),
             !strcmp(on, "1") ? "● online: the desktop downloads during the install" : "○ offline: connect for a desktop", -1);
         int my = big ? y0 + AXO_H + 2 : y0 + 14;
-        int mw = 58 < W - 4 ? 58 : W - 4, mx = (W - mw) / 2;
+        int mw = 64 < W - 4 ? 64 : W - 4, mx = (W - mw) / 2;
         for (int i = 0; i < nopt; i++) {
             int h = i == sel;
-            attr_t a = h ? col(K_BG, K_ACC) | A_BOLD : col(K_TEXT, K_BG);
+            attr_t a = h ? col(K_WHITE, K_DARK) | A_BOLD : col(K_TEXT, K_BG);
             if (h) fill(my + i, mx, 1, mw, a);
-            putf(my + i, mx + 1, a, "%s %s", h ? "▸" : " ", opts[i]);
-            if (h && *desc[i] && my + nopt + 1 < H - 1) put(my + nopt + 1, mx + 1, col(K_DIM, K_BG), desc[i], mw);
+            if (h) put(my + i, mx, col(K_ACC, K_DARK) | A_BOLD, "▌", 1);
+            putf(my + i, mx + 2, a, "%s", opts[i]);
+            if (h && *desc[i] && my + nopt + 1 < H - 1) put(my + nopt + 1, mx + 2, col(K_DIM, K_BG), desc[i], mw);
         }
-        wrap(y0 + 11, bx, W - bx - 2 < 36 ? W - bx - 2 : 36, big ? 4 : 2, col(K_ACC, K_BG),
-             "Axo › Hi, I'm Axo! I'll help you install Auxo, then show you around.");
+        int tw = W - bx - 2 < 52 ? W - bx - 2 : 52;
+        int ty = y0 + 11;
+        ty += wrap(ty, bx, tw, big ? 4 : 2, col(K_TEXT, K_BG),
+                   "This puts Auxo on your computer. It takes about 10 to 20 minutes and asks a few questions first: "
+                   "language, disk, desktop and your account. Axo, the little robot, helps you along the way.") + 1;
+        if (big) wrap(ty, bx, tw, 3, col(K_DIM, K_BG),
+                      "Nothing on your disk changes until you confirm on the Review page. Press Esc on any page to go back.");
         keybar("↑↓ move|Enter choose|W Wi-Fi");
         refresh();
         int k = key();
@@ -1281,7 +1390,7 @@ static int disk_page(void) {
             n = 1;
         }
         while (start < n && it[start].off) start++;
-        int r = pick("Disk", "Where should Auxo go?", &it, &n, start, 0, NULL);
+        int r = pick("Disk", "Pick the disk to install Auxo on. Disks are listed with their size and model, so you can tell them apart: an NVMe drive is usually the fast one inside the PC, a USB stick is the one Auxo is running from right now. Nothing is written yet; the disk is only changed after the Review page.", &it, &n, start, 0, NULL);
         if (r < 0) { free(it); return -1; }
         snprintf(cfg.disk, sizeof cfg.disk, "%s", it[r].key);
         free(it);
@@ -1313,14 +1422,14 @@ static int disk_page(void) {
                 snprintf(pp[np].info, sizeof pp[np].info, "%s %s", fld(pr, 4), fld(pr, 5));
                 np++;
             }
-            r = pick("Disk: partition for Auxo", "This partition is formatted: everything on it is deleted.", &pp, &np, 0, 0, NULL);
+            r = pick("Disk: partition for Auxo", "Pick the partition Auxo goes on. It is formatted, so everything on it is deleted. Other partitions on this disk (like Windows) stay as they are. It needs at least 20 GB.", &pp, &np, 0, 0, NULL);
             if (r < 0) { free(pp); continue; }
             snprintf(cfg.root_part, sizeof cfg.root_part, "%s", pp[r].key);
             if (efi) {
                 int st = 0;
                 for (int i = 0; i < np; i++)
                     if (strstr(pp[i].info, "vfat")) { st = i; break; }
-                r = pick("Disk: EFI partition", "The small FAT32 partition the PC boots from (shared with other systems).",
+                r = pick("Disk: EFI partition", "Pick the EFI partition: the small FAT32 partition the PC boots from. If Windows or another Linux is on this disk, use the one they already use; Auxo adds itself next to them.",
                          &pp, &np, st, 0, NULL);
                 if (r < 0) { free(pp); continue; }
                 snprintf(cfg.efi_part, sizeof cfg.efi_part, "%s", pp[r].key);
@@ -1336,7 +1445,7 @@ static int disk_page(void) {
                       {"ext4", "ext4", "simple and proven", 0, 0, 0}, {"xfs", "xfs", "fast with big files", 0, 0, 0}};
         int nfs = 3;
         Item *fp = fs;
-        r = pick("Disk: filesystem", NULL, &fp, &nfs, !strcmp(cfg.filesystem, "ext4") ? 1 : !strcmp(cfg.filesystem, "xfs") ? 2 : 0, 0, NULL);
+        r = pick("Disk: filesystem", "How files are stored on the disk. If you are not sure, keep btrfs: it compresses your files and gives you an undo button for updates.", &fp, &nfs, !strcmp(cfg.filesystem, "ext4") ? 1 : !strcmp(cfg.filesystem, "xfs") ? 2 : 0, 0, NULL);
         if (r < 0) continue;
         snprintf(cfg.filesystem, sizeof cfg.filesystem, "%s", fs[r].key);
         if (strcmp(cfg.filesystem, "btrfs")) set_extra("snapshots", 0);
@@ -1365,7 +1474,7 @@ static int desktop_page(void) {
         (void)local;
         while (start < n && it[start].off) start++;
         if (start >= n) start = n - 1;
-        int r = pick("Desktop", online ? "It downloads during the install (a few hundred MB)."
+        int r = pick("Desktop", online ? "Pick the desktop you want to use every day. It downloads during the install (a few hundred MB). You can switch to another desktop later in Auxo Settings, so this choice is not forever."
                                        : "You're offline: connect (W) to install a desktop, or get a text console now.",
                      &it, &n, start, 0, NULL);
         if (r < 0) { free(it); return -1; }
@@ -1373,7 +1482,7 @@ static int desktop_page(void) {
         free(it);
         online = !strcmp(sysval("online"), "1");
         if (strcmp(cfg.desktop, "hyprland")) return 0;
-        if (choose("style", "Desktop: layout", "How the Auxo Shell sits on your screen (switch any time: auxo-tweak style).",
+        if (choose("style", "Desktop: layout", "Pick how the Auxo Shell sits on your screen. This only changes the bar, menu and window buttons; your apps are the same in every layout. Switch any time in Settings, Desktop.",
                    2, 3, cfg.style, sizeof cfg.style, 0, NULL) >= 0)
             return 0;
     }
@@ -1384,9 +1493,9 @@ static void accent_moved(Item *it) {
         if (!strcmp(fld(&recs[i], 0), "acc") && !strcmp(fld(&recs[i], 1), it->key)) set_accent_hex(fld(&recs[i], 2));
 }
 static int look_page(void) {
-    char before[16];
+    char before[64];
     snprintf(before, sizeof before, "%s", cfg.accent);
-    int r = choose("acc", "Look", "Pick an accent. It colours everything and picks the wallpaper's world.", 3, 4,
+    int r = choose("acc", "Look", "Pick an accent colour. It colours the whole desktop: the bar, buttons, the login screen, the boot menu and the wallpaper. The colours on this screen change as you move, so you can see it right away.", 3, 4,
                    cfg.accent, sizeof cfg.accent, 0, accent_moved);
     Item cur;
     snprintf(cur.key, sizeof cur.key, "%s", r < 0 ? before : cfg.accent);
@@ -1404,7 +1513,7 @@ static int graphics_page(void) {
             strcat(strcat(found, *found ? " · " : ""), fld(r, 2));
     }
     char intro[700];
-    snprintf(intro, sizeof intro, "Found: %s", *found ? found : "no graphics card (a VM?)");
+    snprintf(intro, sizeof intro, "Found: %s\nThe graphics driver makes games and the desktop run smoothly. Automatic picks the right one for this card.", *found ? found : "no graphics card (a virtual machine?)");
     int online = !strcmp(sysval("online"), "1");
     Item g[3] = {
         {"auto", "Automatic (recommended)", "", 0, 0, 0},
@@ -1426,9 +1535,9 @@ static int graphics_page(void) {
 
 static int system_page(void) {
     for (;;) {
-        if (choose("kern", "System: kernel", "The Linux kernel Auxo runs on.", 1, 2, cfg.kernel, sizeof cfg.kernel, 0, NULL) < 0)
+        if (choose("kern", "System: kernel", "The kernel is the core of the system that talks to your hardware. The default is right for almost every PC; you can install another one later.", 1, 2, cfg.kernel, sizeof cfg.kernel, 0, NULL) < 0)
             return -1;
-        if (choose("shell", "System: shell", "The shell your terminal starts.", 1, 2, cfg.shell, sizeof cfg.shell, 0, NULL) >= 0)
+        if (choose("shell", "System: shell", "The shell is the program that runs your commands in the terminal. All three work well; pick bash if you follow guides online, zsh if you want nicer suggestions.", 1, 2, cfg.shell, sizeof cfg.shell, 0, NULL) >= 0)
             return 0;
     }
 }
@@ -1477,7 +1586,7 @@ static int apps_page(void) {
             x->on = 1;
         }
     }
-    int r = pick("Apps", NULL, &it, &n, 1, MULTI | REPO, NULL);
+    int r = pick("Apps", "Extras and apps to install with Auxo. Space ticks or unticks one; / searches. Everything here can also be added later from the App Store, so only pick what you know you want.", &it, &n, 1, MULTI | REPO, NULL);
     if (r < 0) { free(it); return -1; }
     cfg.npackages = 0;
     for (int i = 0; i < n; i++) {
@@ -1566,7 +1675,7 @@ static int vpn_page(void) {
         if (!online) v[1].off = 1, snprintf(v[1].info, sizeof v[1].info, "needs internet: press W to connect");
         int nv = 3;
         Item *vp = v;
-        int r = pick("VPN", "Set up a VPN now? It's ready (and can connect by itself) on the first boot.", &vp, &nv,
+        int r = pick("VPN", "A VPN sends your traffic through an encrypted tunnel, so your internet provider and Wi-Fi networks can't see what you do. Set one up now and it is ready on the first boot, or skip this and add one later in Settings, VPN.", &vp, &nv,
                      !strcmp(cfg.vpn, "mullvad") ? 1 : !strcmp(cfg.vpn, "file") ? 2 : 0, 0, NULL);
         if (r < 0) return -1;
         snprintf(cfg.vpn, sizeof cfg.vpn, "%s", v[r].key);
@@ -1597,7 +1706,7 @@ static int review_page(void) {
             snprintf(extras + strlen(extras), sizeof extras - strlen(extras), "%s%s", i ? ", " : "", cfg.extras[i]);
         for (int i = 0; i < cfg.npackages; i++)
             snprintf(apps + strlen(apps), sizeof apps - strlen(apps), "%s%s", i ? ", " : "", cfg.packages[i]);
-        char desk[64];
+        char desk[160];
         snprintf(desk, sizeof desk, "%s%s%s%s", cfg.desktop, !strcmp(cfg.desktop, "hyprland") ? " (" : "",
                  !strcmp(cfg.desktop, "hyprland") ? cfg.style : "", !strcmp(cfg.desktop, "hyprland") ? " layout)" : "");
         char user[160];
@@ -1613,10 +1722,28 @@ static int review_page(void) {
             {"Boot", !strcmp(sysval("efi"), "1") ? "UEFI" : "BIOS (legacy)"},
         };
         int y = MY;
+        int rw = MW >= 110 ? MW - 64 : MW; /* wide: what happens next, on the right */
+        y += wrap(y, MX, rw, 3, col(K_TEXT, K_BG),
+                  "Check your choices. Press Esc to go back and change one. When you press Enter, Auxo asks once more, "
+                  "then starts installing.") + 1;
         for (size_t i = 0; i < sizeof rows / sizeof *rows && y < MY + MH - 2; i++) {
             put(y, MX, col(K_DIM, K_BG), rows[i][0], 12);
             int danger = i == 0 && !strcmp(cfg.mode, "erase");
-            y += wrap(y, MX + 13, MW - 13, 2, danger ? col(K_BRED, K_BG) | A_BOLD : col(K_WHITE, K_BG), rows[i][1]);
+            y += wrap(y, MX + 13, rw - 13, 2, danger ? col(K_BRED, K_BG) | A_BOLD : col(K_WHITE, K_BG), rows[i][1]);
+        }
+        if (rw != MW) {
+            int px = MX + rw + 4, pw = MW - rw - 4;
+            frame(MY - 1, px - 1, MH + 1, pw + 2, col(K_DARK, K_BG), "What happens next", col(K_DIM, K_BG));
+            const char *next[] = {
+                "1. The disk is prepared and Auxo is copied onto it. This is the part that can't be undone.",
+                "2. Your desktop, drivers and apps download and install. With a normal connection this takes 5 to 15 minutes.",
+                "3. Auxo sets up your account, the boot menu and the login screen in your accent colour.",
+                "4. When it says done, take out the USB stick and restart. You log in on the Auxo login screen with the "
+                "password you picked.",
+                "You can keep using this screen while it works; the progress and a log are shown the whole time."};
+            int yy = MY + 1;
+            for (size_t i = 0; i < sizeof next / sizeof *next && yy < MY + MH - 1; i++)
+                yy += wrap(yy, px + 1, pw - 2, MY + MH - 1 - yy, col(i == 4 ? K_DIM : K_TEXT, K_BG), next[i]) + 1;
         }
         if (strcmp(sysval("online"), "1") && strcmp(cfg.desktop, "none"))
             wrap(y + 1, MX, MW, 2, col(K_WARN, K_BG), "Offline: you get a text console; run sudo auxo-tweak desktop later. Press W to connect now.");
@@ -1647,14 +1774,15 @@ static int done_page(void) {
         put(MY, MX, col(K_OK, K_BG) | A_BOLD, "✓ Auxo is installed.", -1);
         int y = MY + 2;
         y += wrap(y, MX, tw, 3, col(K_WHITE, K_BG), "Take out the USB stick and reboot. I'll be on your new desktop to show you around.") + 1;
-        y += wrap(y, MX, tw, 5, col(K_ACC, K_BG), "First thing to try: open a terminal and type auxo-fetch. Then type axo, and I'll teach you the rest.") + 1;
+        y += wrap(y, MX, tw, 5, col(K_TEXT, K_BG), "First thing to try: open a terminal and type auxo-fetch. Then type axo, and I'll teach you the rest.") + 1;
         for (int i = 0; i < nnotes && y < MY + MH - 5; i++) y += wrap(y, MX, tw, 2, col(K_DIM, K_BG), notes[i]);
         y++;
         for (int i = 0; i < 3; i++) {
             int h = i == sel;
-            attr_t a = h ? col(K_BG, K_ACC) | A_BOLD : col(K_TEXT, K_BG);
+            attr_t a = h ? col(K_WHITE, K_DARK) | A_BOLD : col(K_TEXT, K_BG);
             if (h) fill(y + i, MX, 1, 30, a);
-            putf(y + i, MX + 1, a, "%s %s", h ? "▸" : " ", opts[i]);
+            if (h) put(y + i, MX, col(K_ACC, K_DARK) | A_BOLD, "▌", 1);
+            putf(y + i, MX + 2, a, "%s", opts[i]);
         }
         refresh();
         int k = key();
@@ -1751,9 +1879,9 @@ int main(int argc, char **argv) {
             cur_step = s;
             int r = 0;
             switch (s) {
-            case 1: r = choose("loc", "Language", NULL, 2, 1, cfg.locale, sizeof cfg.locale, SEARCH, NULL); break;
+            case 1: r = choose("loc", "Language", "The language for menus, apps and dates. Start typing to search (for example: german, español, japan). You can add more languages later.", 2, 1, cfg.locale, sizeof cfg.locale, SEARCH, NULL); break;
             case 2:
-                r = choose("kbd", "Keyboard", NULL, 2, 1, cfg.keyboard, sizeof cfg.keyboard, SEARCH, keyboard_moved);
+                r = choose("kbd", "Keyboard", "Your keyboard layout. The console switches to it as soon as you pick it, so you can test it on the next pages (try the password boxes). Type to search, for example: german, french, dvorak.", 2, 1, cfg.keyboard, sizeof cfg.keyboard, SEARCH, keyboard_moved);
                 if (r >= 0) {
                     for (int i = 0; i < nrecs; i++)
                         if (!strcmp(fld(&recs[i], 0), "kbd") && !strcmp(fld(&recs[i], 1), cfg.keyboard))
@@ -1765,7 +1893,7 @@ int main(int argc, char **argv) {
                     }
                 }
                 break;
-            case 3: r = choose("tz", "Time zone", NULL, 1, -1, cfg.timezone, sizeof cfg.timezone, SEARCH, NULL); break;
+            case 3: r = choose("tz", "Time zone", "Where you are, for the clock. Type your city or the nearest big city (london, new_york, tokyo, berlin). The clock sets itself from the internet after the install.", 1, -1, cfg.timezone, sizeof cfg.timezone, SEARCH, NULL); break;
             case 4: r = disk_page(); break;
             case 5: r = desktop_page(); break;
             case 6: r = look_page(); break;

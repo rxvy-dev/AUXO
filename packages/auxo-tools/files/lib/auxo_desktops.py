@@ -15,11 +15,14 @@ GUI_BASE = ["dbus", "elogind", "polkit", "NetworkManager", "pipewire", "wireplum
             "plymouth"]  # the boot splash (started from runit stage 1, never from the initramfs)
 GUI_SERVICES = ["dbus", "elogind", "NetworkManager"]
 
+# The graphical login screen (SDDM with Auxo's own theme). Its greeter runs on X11 (xorg-minimal),
+# which works on every graphics card, NVIDIA's driver too.
+LOGIN = ["sddm", "xorg-minimal"]
 COMMON_WM = [
     "Thunar", "thunar-archive-plugin", "gvfs", "pulseaudio-utils", "network-manager-applet",
     "blueman", "brightnessctl", "playerctl", "power-profiles-daemon", "font-awesome6", "papirus-icon-theme",
-    "breeze-gtk", "breeze-icons", "adwaita-icon-theme", "greetd", "tuigreet", "polkit-gnome",
-]
+    "breeze-gtk", "breeze-icons", "adwaita-icon-theme", "polkit-gnome",
+] + LOGIN
 WAYLAND_WM = ["Waybar", "wofi", "mako", "grim", "slurp", "wl-clipboard", "wf-recorder", "swappy", "cliphist", "rofimoji",
               "gammastep", "swww", "mpvpaper",
               "qt6-wayland", "qt5-wayland", "xdg-desktop-portal-gtk"]
@@ -29,6 +32,7 @@ AUXO_SHELL = ["quickshell", "qt6-svg", "qt6-declarative", "python3-Pillow", "upo
 # desktop widgets (auxo-widgets: GTK on the desktop layer) and VPNs (auxo-tweak vpn)
 WIDGETS_VPN = ["python3-gobject", "gtk-layer-shell", "playerctl", "wireguard-tools"]
 X11 = ["xorg-minimal", "xinit", "xorg-fonts", "xrandr", "xsetroot"]
+
 
 # Chrono (rxvy's own Wayland desktop) is built from source by auxo-tweak; these are the Void
 # packages its build needs (the list Chrono's scripts/install-deps.sh uses on Void) plus what it
@@ -42,7 +46,7 @@ CHRONO_BUILD = ["base-devel", "git", "cmake", "meson", "ninja", "pkg-config",
                 "qt6-base-devel", "qt6-declarative-devel", "qt6-wayland-devel", "qt6-svg", "layer-shell-qt-devel",
                 "wlroots0.20-devel"]
 CHRONO_RUNTIME = ["grim", "slurp", "wl-clipboard", "hwids", "foot", "xdg-desktop-portal-wlr",
-                  "xdg-desktop-portal-gtk", "brightnessctl", "playerctl", "qt6-wayland", "greetd", "tuigreet"]
+                  "xdg-desktop-portal-gtk", "brightnessctl", "playerctl", "qt6-wayland"] + LOGIN
 
 # Hyprland is not in Void's official repos; this community repo builds it for Void.
 # Hyprland is built by Auxo (packages/hyprland, .github/workflows/build-hyprland.yml) because the
@@ -71,18 +75,20 @@ DESKTOPS = {
         "packages": GUI_BASE + ["hyprland", "hyprpaper", "hypridle", "hyprlock", "xdg-desktop-portal-hyprland",
                                 "kitty"] + AUXO_SHELL + WAYLAND_WM + COMMON_WM + WIDGETS_VPN,
         "repo": HYPRLAND_REPO,
-        "dm": "greetd",
+        "dm": "sddm",
         "session": "hyprland",
         "cmd": "auxo-session hyprland",   # falls back to Sway when Hyprland can't start (no 3D)
+        "login": "/usr/share/wayland-sessions/auxo.desktop",   # the session the login screen starts
         "rice": "hyprland",
     },
     "sway": {
         "name": "Sway (Auxo rice)",
         "packages": GUI_BASE + ["sway", "swaybg", "swayidle", "swaylock", "xdg-desktop-portal-wlr",
                                 "foot"] + WAYLAND_WM + COMMON_WM + WIDGETS_VPN,
-        "dm": "greetd",
+        "dm": "sddm",
         "session": "sway",
         "cmd": "dbus-run-session sway",
+        "login": "/usr/share/wayland-sessions/auxo-sway.desktop",   # the session the login screen starts
         "rice": "sway",
     },
     "gnome": {
@@ -98,37 +104,41 @@ DESKTOPS = {
     "xfce": {
         "name": "Xfce",
         "packages": GUI_BASE + X11 + ["xfce4", "xfce4-plugins", "network-manager-applet", "pavucontrol",
-                                      "papirus-icon-theme", "greetd", "tuigreet"],
-        "dm": "greetd",
+                                      "papirus-icon-theme"] + LOGIN,
+        "dm": "sddm",
         "session": "xfce",
         "cmd": "startx /usr/bin/startxfce4",
+        "login": "/usr/share/xsessions/xfce.desktop",   # the session the login screen starts
         "rice": "xfce",              # applied through its own settings (auxo_theme.session_apply)
     },
     "cinnamon": {
         "name": "Cinnamon",
         "packages": GUI_BASE + X11 + ["cinnamon", "nemo", "gnome-terminal", "xed",
-                                      "papirus-icon-theme", "greetd", "tuigreet"],
-        "dm": "greetd",
+                                      "papirus-icon-theme"] + LOGIN,
+        "dm": "sddm",
         "session": "cinnamon",
         "cmd": "startx /usr/bin/dbus-run-session /usr/bin/cinnamon-session",   # PipeWire needs a D-Bus session
+        "login": "/usr/share/xsessions/auxo-cinnamon.desktop",   # the session the login screen starts
         "rice": "cinnamon",              # applied through its own settings (auxo_theme.session_apply)
     },
     "i3": {
         "name": "i3 (Auxo rice)",
         "packages": GUI_BASE + X11 + ["i3", "i3lock", "xss-lock", "polybar", "rofi", "picom", "dunst", "clipmenu", "rofimoji",
                                       "feh", "alacritty", "maim", "xclip"] + COMMON_WM,
-        "dm": "greetd",
+        "dm": "sddm",
         "session": "i3",
-        "cmd": "startx /usr/bin/dbus-run-session /usr/bin/i3",                 # PipeWire needs a D-Bus session
+        "cmd": "startx /usr/bin/dbus-run-session /usr/bin/i3",   # PipeWire needs a D-Bus session
+        "login": "/usr/share/xsessions/auxo-i3.desktop",   # the session the login screen starts
         "rice": "i3",
     },
     "chrono": {
         "name": "Chrono (rxvy's desktop)",
         "packages": GUI_BASE + CHRONO_BUILD + CHRONO_RUNTIME,
         "build": "chrono",            # built from source by auxo_chrono
-        "dm": "greetd",
+        "dm": "sddm",
         "session": "chrono",
-        "cmd": "chrono-session",      # sets up its own D-Bus session
+        "cmd": "chrono-session",   # sets up its own D-Bus session
+        "login": "/usr/share/wayland-sessions/auxo-chrono.desktop",   # the session the login screen starts
         "rice": "chrono",
     },
     "none": {

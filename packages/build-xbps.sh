@@ -35,6 +35,11 @@ install -m644 "$src"/share/fonts/auxo/*.txt "$d/usr/share/licenses/auxo-fonts/"
 install -d "$d/usr/share/icons/hicolor/scalable/apps"
 install -m644 "$src"/share/icons/hicolor/scalable/apps/*.svg "$d/usr/share/icons/hicolor/scalable/apps/"
 install -m644 "$src"/applications/*.desktop "$d/usr/share/applications/"
+# the Auxo login screen (SDDM theme) and the sessions it offers
+install -d "$d/usr/share/sddm/themes/auxo" "$d/usr/share/wayland-sessions" "$d/usr/share/xsessions"
+install -m644 "$src"/share/sddm/themes/auxo/* "$d/usr/share/sddm/themes/auxo/"
+install -m644 "$src"/share/sessions/wayland/*.desktop "$d/usr/share/wayland-sessions/"
+install -m644 "$src"/share/sessions/x11/*.desktop "$d/usr/share/xsessions/"
 # AUXO 5.5: the retro style's 16-colour icons and sounds (branding/gen-retro-icons.py, gen-retro-sounds.py)
 install -d "$d/usr/share/icons" "$d/usr/share/sounds"
 cp -a "$src/share/icons/Auxo-Retro" "$d/usr/share/icons/"

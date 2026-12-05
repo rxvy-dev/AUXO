@@ -1,7 +1,8 @@
-"""Bloodmoon: the AUXO 5 design language for Auxo's own apps (Settings, Welcome, App Store, Installer).
+"""Eclipse: the design language for Auxo's own apps (Settings, Welcome, App Store, Installer).
 
-Dark and sharp. Near-black surfaces, 1px lines, small square corners, pixel type everywhere
-(Pixelify Sans for the UI, Departure Mono for tags and code) and one loud accent. The accent
+Calm and readable. Dark surfaces, soft corners, Inter for every word (the pixel fonts are kept
+for the logo and the Shell), muted secondary text, and the accent only where it means something:
+the main button, what's selected, what's on. The accent
 is the same one the Auxo Shell paints with: ~/.config/auxo/palette.json (from your wallpaper,
 or your Auxo accent), so the apps and the desktop always match, and recolour live.
 
@@ -16,7 +17,8 @@ import glob
 import json
 import os
 
-FONT = "Pixelify Sans"
+FONT = "Inter"
+PIXEL = "Pixelify Sans"   # the Shell's pixel type (logo, Axo); the apps use Inter
 MONO = "Departure Mono"
 FONT_DIRS = ["/usr/share/fonts/auxo",
              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "share/fonts/auxo")]
@@ -83,6 +85,14 @@ def rgba(hex_color, a):
     return f"rgba({r},{g},{b},{a})"
 
 
+def mix(a, b, t):
+    """a → b by t (0..1), hex colours."""
+    ha, hb = a.lstrip("#"), b.lstrip("#")
+    ca = [int(ha[i:i + 2], 16) for i in (0, 2, 4)]
+    cb = [int(hb[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(ca, cb))
+
+
 _loaded = []
 
 
@@ -101,7 +111,7 @@ def load_fonts():
 
 
 def setup(app, size=10.5):
-    """Load the pixel fonts and make Pixelify Sans the app font."""
+    """Load Auxo's fonts and make Inter the app font."""
     from PyQt6.QtGui import QFont
     load_fonts()
     f = QFont(FONT)
@@ -112,97 +122,99 @@ def setup(app, size=10.5):
 
 
 def qss(c=None, accent=None):
-    """The shared Bloodmoon stylesheet."""
+    """The shared Eclipse stylesheet."""
     load_fonts()
     c = c or colors(accent)
-    a, a2, bg, bg2, bg3, line, fg, mut = (c["accent"], c["accent2"], c["bg"], c["bg2"], c["bg3"], c["line"],
-                                          c["fg"], c["muted"])
+    a, a2, bg, bg2, bg3, line, fg = (c["accent"], c["accent2"], c["bg"], c["bg2"], c["bg3"], c["line"], c["fg"])
+    mut = mix(c["muted"], fg, 0.22)          # secondary text, a little brighter than the Shell's
+    hov = mix(bg3, fg, 0.06)                 # hover on buttons and rows
+    line2 = mix(line, fg, 0.12)              # a line you can just see on hover
     on = c.get("accentFg", "#ffffff")
     return f"""
     QWidget {{ background: {bg}; color: {fg}; font-family: "{FONT}"; font-size: 10.5pt;
                selection-background-color: {a}; selection-color: {on}; }}
     QLabel {{ background: transparent; }}
-    QLabel#h1 {{ font-size: 22pt; font-weight: 700; letter-spacing: 1px; }}
-    QLabel#h2 {{ font-size: 13pt; font-weight: 700; margin-top: 10px; }}
-    QLabel#h3 {{ font-size: 11.5pt; font-weight: 600; }}
-    QLabel#sub, QLabel#muted, QLabel#hint, QLabel#reach {{ color: {mut}; }}
-    QLabel#hint, QLabel#reach {{ font-size: 9pt; }}
-    QLabel#tag {{ color: {a}; font-family: "{MONO}"; font-size: 9pt; letter-spacing: 2px; }}
+    QLabel#h1 {{ font-size: 19pt; font-weight: 600; margin-bottom: 2px; }}
+    QLabel#h2 {{ font-size: 12pt; font-weight: 600; margin-top: 14px; }}
+    QLabel#h3 {{ font-size: 11pt; font-weight: 600; }}
+    QLabel#sub {{ color: {mut}; font-size: 10.5pt; }}
+    QLabel#muted, QLabel#hint, QLabel#reach {{ color: {mut}; }}
+    QLabel#hint, QLabel#reach {{ font-size: 9.5pt; }}
+    QLabel#tag {{ color: {mut}; font-size: 9.5pt; }}
     QLabel#err, QLabel#bad {{ color: {c["urgent"]}; }}
     QLabel#ok {{ color: {OK}; }} QLabel#warn {{ color: {WARN}; }}
     QLabel#flash {{ color: {a}; }}
-    QFrame#card, QFrame#box, QFrame#appcard {{ background: {bg2}; border: 1px solid {line}; border-radius: 4px; }}
-    QFrame#card:hover, QFrame#appcard:hover {{ border-color: {rgba(a, 0.7)}; }}
-    QFrame#card[current="true"], QFrame#card[checked="true"] {{ border: 1px solid {a}; border-left: 4px solid {a};
-                                                               background: {rgba(a, 0.07)}; }}
+    QFrame#card, QFrame#box, QFrame#appcard {{ background: {bg2}; border: 1px solid {line}; border-radius: 10px; }}
+    QFrame#card:hover, QFrame#appcard:hover {{ border-color: {line2}; }}
+    QFrame#card[current="true"], QFrame#card[checked="true"] {{ border: 1px solid {a}; background: {rgba(a, 0.06)}; }}
     QFrame#card QLabel, QFrame#box QLabel, QFrame#appcard QLabel {{ background: transparent; border: none; }}
-    QFrame#danger {{ background: {rgba(c["urgent"], 0.08)}; border: 1px solid {rgba(c["urgent"], 0.6)}; border-radius: 4px; }}
+    QFrame#danger {{ background: {rgba(c["urgent"], 0.07)}; border: 1px solid {rgba(c["urgent"], 0.5)}; border-radius: 10px; }}
     QFrame#side, #side, #nav {{ background: {bg}; border: none; border-right: 1px solid {line}; }}
-    QPushButton {{ background: {bg3}; border: 1px solid {line}; border-radius: 3px; padding: 7px 16px; }}
-    QPushButton:hover {{ border-color: {a}; color: {fg}; }}
-    QPushButton:pressed {{ background: {rgba(a, 0.25)}; }}
-    QPushButton:disabled {{ color: {rgba(mut, 0.6)}; border-color: {rgba(line, 0.6)}; }}
+    QPushButton {{ background: {bg3}; border: 1px solid {line}; border-radius: 6px; padding: 7px 15px; }}
+    QPushButton:hover {{ background: {hov}; border-color: {line2}; }}
+    QPushButton:pressed {{ background: {bg2}; }}
+    QPushButton:disabled {{ color: {rgba(mut, 0.55)}; border-color: {rgba(line, 0.6)}; background: {bg2}; }}
     QPushButton:checked, QPushButton#primary, QPushButton#install {{ background: {a}; color: {on}; border: 1px solid {a};
-                                                                    font-weight: 700; }}
-    QPushButton#primary:hover, QPushButton#install:hover {{ background: {a2}; border-color: {a2}; }}
+                                                                    font-weight: 600; }}
+    QPushButton#primary:hover, QPushButton#install:hover {{ background: {mix(a, "#ffffff", 0.12)}; border-color: {mix(a, "#ffffff", 0.12)}; }}
     QPushButton#primary:disabled {{ background: {rgba(a, 0.3)}; color: {rgba(on, 0.6)}; }}
-    QPushButton#dangerbtn {{ background: {c["urgent"]}; color: #ffffff; border: none; font-weight: 700; }}
-    QPushButton#mood {{ padding: 2px; background: {bg2}; }}
-    QPushButton#mood:checked {{ background: {a}; border: 1px solid {a}; }}
+    QPushButton#dangerbtn {{ background: {c["urgent"]}; color: #ffffff; border: none; font-weight: 600; }}
+    QPushButton#mood {{ padding: 2px; background: {bg2}; border-radius: 8px; }}
+    QPushButton#mood:checked {{ background: {bg2}; border: 2px solid {a}; }}
     QPushButton#remove {{ color: {c["urgent"]}; }}
     QPushButton#link {{ background: transparent; border: none; color: {a}; padding: 2px; text-align: left; }}
     QPushButton#link:hover {{ text-decoration: underline; }}
-    QPushButton#nav {{ background: transparent; border: none; border-left: 3px solid transparent; border-radius: 0;
-                       padding: 9px 14px; text-align: left; }}
-    QPushButton#nav:hover {{ background: {bg2}; }}
-    QPushButton#nav:checked {{ background: {rgba(a, 0.12)}; color: {fg}; border-left: 3px solid {a}; }}
-    QListWidget#nav::item {{ padding: 7px 12px; margin: 1px 0; border-left: 3px solid transparent; color: {mut}; }}
-    QListWidget#nav::item:selected {{ background: {rgba(a, 0.12)}; color: {fg}; border-left: 3px solid {a}; }}
+    QPushButton#nav {{ background: transparent; border: none; border-radius: 6px; padding: 8px 12px; text-align: left; color: {mut}; }}
+    QPushButton#nav:hover {{ background: {bg2}; color: {fg}; }}
+    QPushButton#nav:checked {{ background: {bg3}; color: {fg}; font-weight: 600; }}
+    QListWidget#nav::item {{ padding: 8px 10px; margin: 1px 8px; border-radius: 6px; color: {mut}; }}
+    QListWidget#nav::item:selected {{ background: {bg3}; color: {fg}; }}
     QListWidget#nav::item:hover:!selected {{ background: {bg2}; color: {fg}; }}
     QListWidget#nav {{ outline: 0; }}
     QLineEdit, QComboBox, QSpinBox, QFontComboBox, QPlainTextEdit, QTextBrowser, QListWidget {{
-        background: {bg2}; border: 1px solid {line}; border-radius: 3px; padding: 6px 10px; }}
+        background: {bg2}; border: 1px solid {line}; border-radius: 6px; padding: 6px 10px; }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QListWidget:focus {{ border-color: {a}; }}
     QLineEdit[bad="true"] {{ border-color: {c["urgent"]}; }}
     QComboBox::drop-down {{ border: none; width: 22px; }}
-    QComboBox QAbstractItemView {{ background: {bg2}; border: 1px solid {a}; selection-background-color: {rgba(a, 0.3)};
-                                  selection-color: {fg}; outline: none; }}
+    QComboBox QAbstractItemView {{ background: {bg2}; border: 1px solid {line2}; selection-background-color: {bg3};
+                                  selection-color: {fg}; outline: none; padding: 4px; }}
     QListWidget {{ outline: none; }}
-    QListWidget::item {{ padding: 6px 10px; }}
-    QListWidget::item:selected {{ background: {rgba(a, 0.2)}; color: {fg}; border-left: 3px solid {a}; }}
+    QListWidget::item {{ padding: 6px 10px; border-radius: 4px; }}
+    QListWidget::item:selected {{ background: {bg3}; color: {fg}; }}
     QListWidget::item:hover {{ background: {bg3}; }}
     QPlainTextEdit, #log {{ font-family: "{MONO}"; font-size: 9.5pt; color: {mut}; }}
-    QSlider::groove:horizontal {{ height: 4px; background: {line}; }}
-    QSlider::sub-page:horizontal {{ background: {a}; }}
-    QSlider::handle:horizontal {{ background: {fg}; width: 10px; height: 16px; margin: -6px 0; border-radius: 0; }}
+    QSlider::groove:horizontal {{ height: 4px; background: {line}; border-radius: 2px; }}
+    QSlider::sub-page:horizontal {{ background: {a}; border-radius: 2px; }}
+    QSlider::handle:horizontal {{ background: {fg}; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
     QCheckBox, QRadioButton {{ spacing: 10px; background: transparent; }}
-    QCheckBox::indicator, QRadioButton::indicator {{ width: 14px; height: 14px; border: 2px solid {line}; background: {bg2};
-                                                    border-radius: 0; }}
+    QCheckBox::indicator, QRadioButton::indicator {{ width: 16px; height: 16px; border: 1px solid {line2}; background: {bg2};
+                                                    border-radius: 4px; }}
+    QRadioButton::indicator {{ border-radius: 8px; }}
     QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ background: {a}; border-color: {a}; }}
-    QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {a}; }}
-    QProgressBar {{ background: {bg3}; border: 1px solid {line}; border-radius: 0; height: 12px; text-align: center;
+    QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {mut}; }}
+    QProgressBar {{ background: {bg3}; border: none; border-radius: 4px; height: 8px; text-align: center;
                     color: transparent; }}
-    QProgressBar::chunk {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {a}, stop:1 {a2}); }}
+    QProgressBar::chunk {{ background: {a}; border-radius: 4px; }}
     QScrollArea {{ border: none; background: transparent; }}
     QScrollArea > QWidget > QWidget {{ background: transparent; }}
-    QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}
-    QScrollBar::handle:vertical {{ background: {line}; min-height: 30px; }}
-    QScrollBar::handle:vertical:hover {{ background: {a}; }}
+    QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+    QScrollBar::handle:vertical {{ background: {line}; min-height: 30px; border-radius: 3px; }}
+    QScrollBar::handle:vertical:hover {{ background: {line2}; }}
     QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
     QScrollBar:horizontal {{ height: 0; }}
-    QToolTip {{ background: {bg}; color: {fg}; border: 1px solid {a}; padding: 5px; }}
+    QToolTip {{ background: {bg2}; color: {fg}; border: 1px solid {line2}; padding: 6px 8px; border-radius: 6px; }}
     QToolButton {{ background: transparent; color: {mut}; border: none; }}
     QToolButton:hover {{ color: {fg}; }}
-    QMenu {{ background: {bg}; border: 1px solid {a}; padding: 4px; }}
-    QMenu::item {{ padding: 6px 18px; }}
-    QMenu::item:selected {{ background: {rgba(a, 0.2)}; }}
+    QMenu {{ background: {bg2}; border: 1px solid {line2}; padding: 4px; border-radius: 8px; }}
+    QMenu::item {{ padding: 6px 18px; border-radius: 4px; }}
+    QMenu::item:selected {{ background: {bg3}; }}
     """
 
 
 def tag(text):
-    """A small mono label in the accent: // SETTINGS"""
+    """A small, quiet label (once a "// SETTINGS" mono eyebrow; now plain muted text)."""
     from PyQt6.QtWidgets import QLabel
-    lab = QLabel("// " + text.upper())
+    lab = QLabel(text[:1].upper() + text[1:])
     lab.setObjectName("tag")
     return lab
 
@@ -358,8 +370,8 @@ def axo_says(text, mood="wave", size=84):
 def axo_qss(c=None):
     c = c or colors()
     return f"""
-    QFrame#bubble {{ background: {c['bg2']}; border: 1px solid {c['accent']}; border-radius: 10px;
-                     border-top-left-radius: 2px; }}
+    QFrame#bubble {{ background: {c['bg2']}; border: 1px solid {c['line']}; border-radius: 12px;
+                     border-top-left-radius: 4px; }}
     QLabel#bubbletext {{ color: {c['fg']}; font-size: 10.5pt; background: transparent; }}
     """
 

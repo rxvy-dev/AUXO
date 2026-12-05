@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Auxo (Sway)
+Comment=Sway, riced by Auxo
+Exec=auxo-session sway
+Type=Application
+DesktopNames=sway
+TryExec=sway

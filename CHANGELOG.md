@@ -1,5 +1,43 @@
 # Changelog
 
+## 5.6
+
+### A real login screen
+- **Auxo now logs you in with SDDM and its own login screen** instead of the text login
+  (greetd + tuigreet): the clock, your name and picture, a password box, the desktop to start
+  and Sleep / Restart / Shut down, on your accent's wallpaper in your accent colour.
+- **Fixed: some PCs (often laptops) started on a text login** (`auxo login:`) instead of the
+  login screen. A text login ran on the first console and the login screen on the 7th; when the
+  switch to the 7th didn't show, you were left on the text login. SDDM now has the first console
+  to itself (Ctrl+Alt+F2…F6 still have text logins for emergencies).
+- Existing installs move over on `auxo-update` (run it twice: the first run brings the new
+  tools, the second switches the login). Or right away: `sudo auxo-tweak login sddm`.
+  Prefer the text login? `sudo auxo-tweak login text`.
+- Health (Settings, or `auxo-tweak doctor`) spots and fixes a text login on the first console.
+
+### The installer
+- **More room and more words.** The console font is smaller on big screens (about 190 columns
+  on a 1080p screen instead of 137), and every page explains what it's asking.
+- Wide screens show an **"About this choice"** panel next to every list: what btrfs, ext4 and
+  xfs mean, what each desktop and layout is like, what the graphics and kernel options do.
+- Review shows **what happens next** and how long it takes.
+- A calmer look: a plain header with "Step 6 of 14", a grey highlight instead of a red bar, and
+  red only where something matters.
+
+### Apps
+- **Settings, the App Store and Welcome have a new look (Eclipse):** Inter instead of the pixel
+  font, soft corners, quieter colours and no more "// SECTION" labels. The pixel style stays in
+  the Shell and the logo.
+- The App Store: plain "Install" buttons, quiet source labels, and **Aether's own logo**.
+- Settings shows the version you're running (it said Bloodmoon in 5.5).
+
+### Wallpapers
+- **Nine new wallpapers**, drawn from code like all of Auxo's art:
+  - for work: **Slate**, **Contour** and **Paper** (light)
+  - for every day: **Ridge**, **Aurora** and **Dunes**
+  - for gaming: **Synthwave**, **Hexgrid** and **Nebula**
+- They're first in Settings → Look → Wallpaper.
+
 ## 5.5.3
 
 ### Fixed

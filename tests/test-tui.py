@@ -142,7 +142,7 @@ check("filesystem", t.wait_for("btrfs"))
 t.press("enter")
 s = t.text()
 shot(t, "desktop")
-check("desktops download during the install", "Hyprland" in s and "downloads during the install" in s)
+check("desktops download during the install", "Hyprland" in s and "downloads during" in s)
 t.press("enter")
 check("Hyprland → its layout (Auxo / Windows / Mac)", t.wait_for("Windows") and "Mac" in t.text())
 t.press("down", "down", "enter")                           # mac

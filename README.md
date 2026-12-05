@@ -22,7 +22,7 @@
 
 ---
 
-> **Auxo 5.5.3 moves from Arch to Void Linux.** Auxo 3.x (Arch-based, Calamares installer) is kept
+> **Auxo 5.6 moves from Arch to Void Linux.** Auxo 3.x (Arch-based, Calamares installer) is kept
 > on the [`arch`](../../tree/arch) branch.
 
 ## What it is
