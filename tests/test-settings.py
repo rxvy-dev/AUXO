@@ -251,6 +251,10 @@ check("Pixel scenes need no files", win.live_dn_row.isHidden() and win.live_vide
 win.live_apply.click(); wait_proc()
 check("A pixel scene runs auxo-wallpaper scene NAME", "scene snow" in log())
 
+# icons: Papirus or Auxo Mono
+win.icon_btns["mono"].click(); wait_proc()
+check("Icons: Auxo Mono is a choice (look set icons=mono)", "icons=mono" in log())
+
 # game overlay
 win.overlay_pos.setCurrentIndex(win.overlay_pos.findData("bottom-right"))
 win.overlay_box.setChecked(True); wait_proc()

@@ -256,6 +256,14 @@ check "the splash runs from runit, with a watchdog" "grep -q 'plymouthd --mode=b
 out=$(AUXO_DRY_RUN=1 "$T" bootanim on 2>&1)
 check "bootanim on: the Plymouth splash" "echo \"\$out\" | grep -q 'splash'"
 
+echo "▲ Auxo Mono icons"
+"$T" look set icons=mono --user alex >/dev/null 2>&1
+MONO="$ROOT/home/alex/.local/share/icons/Auxo-Mono"
+check "look icons mono writes the theme"        "test -f $MONO/index.theme && grep -q 'Inherits=Papirus-Dark' $MONO/index.theme"
+check "drawn in the accent, for apps and places" "test -f $MONO/scalable/apps/auxo-settings.svg && test -e $MONO/scalable/places/folder-music.svg && test -L $MONO/scalable/apps/kitty.svg && grep -q \"\$(python3 -c 'import sys; sys.path.insert(0,\"'$PKG/lib'\"); import auxo_palette, json; print(json.load(open(\"'$ROOT/home/alex/.config/auxo/palette.json'\"))[\"accent\"])')\" $MONO/scalable/apps/auxo-settings.svg"
+check "GTK and Qt use it"                       "grep -q 'gtk-icon-theme-name=Auxo-Mono' $ROOT/home/alex/.config/gtk-3.0/settings.ini && grep -q 'icon_theme=Auxo-Mono' $ROOT/home/alex/.config/qt6ct/qt6ct.conf"
+"$T" look set icons=papirus --user alex >/dev/null 2>&1
+check "back to Papirus removes it"              "! test -d $MONO"
 echo "▲ game overlay"
 mkdir -p "$ROOT/usr/share/applications"
 printf '[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam %%U\n' > "$ROOT/usr/share/applications/steam.desktop"

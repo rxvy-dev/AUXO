@@ -844,6 +844,29 @@ class Settings(QMainWindow):
         apps.toggled.connect(lambda v: self.set_look("apps", "on" if v else "off", now=True))
         lay.addWidget(apps)
 
+        self.section(lay, "Icons", auxo_look.REACH["icons"], keys="icon theme papirus mono line icons")
+        row = QHBoxLayout()
+        grp = QButtonGroup(self)
+        self.icon_btns = {}
+        for key, text in (("papirus", "Papirus"), ("mono", "Auxo Mono")):
+            b = QPushButton(text)
+            self.icon_btns[key] = b
+            b.setCheckable(True)
+            b.setChecked(self.look.get("icons", "papirus") == key)
+            b.setMinimumWidth(110)
+            b.clicked.connect(lambda _=False, key=key: self.set_look("icons", key, now=True))
+            grp.addButton(b)
+            row.addWidget(b)
+        row.addSpacing(16)
+        row.addWidget(self.mono_preview(), 0)
+        row.addStretch(1)
+        lay.addLayout(row)
+        hint = QLabel("Auxo Mono: Auxo's own line icons in your accent, drawn for the pixel look. Papirus fills in "
+                      "anything it doesn't have.")
+        hint.setObjectName("reach")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+
         self.section(lay, "Share your rice", "a small file with your accent and look", keys="export import backup")
         note = QLabel("Save your setup as a .auxorice file to share in the Auxo Discord, or import someone else's.")
         note.setObjectName("reach")
@@ -903,7 +926,7 @@ class Settings(QMainWindow):
             b.blockSignals(True)
             b.setChecked(self.look[k] == "on")
             b.blockSignals(False)
-        for d, b in ((self.mode_btns, "mode"), (self.bar_btns, "bar")):
+        for d, b in ((self.mode_btns, "mode"), (self.bar_btns, "bar"), (self.icon_btns, "icons")):
             for v, btn in d.items():
                 btn.setChecked(self.look[b] == v)
         self.size_spin.blockSignals(True)
@@ -2054,6 +2077,25 @@ class Settings(QMainWindow):
             undo(1)
             return
         self.run([*cmd, "on" if value else "off"], root=True, label=f"{title} {'on' if value else 'off'}", done=undo)
+
+    def mono_preview(self):
+        """A strip of Auxo Mono icons in your accent (drawn from the same SVGs the theme uses)."""
+        import tempfile
+        import auxo_mono
+        strip = QLabel()
+        d = tempfile.mkdtemp(prefix="auxo-mono-")
+        pm = QPixmap(8 * 30, 24)
+        pm.fill(QColor(0, 0, 0, 0))
+        p = QPainter(pm)
+        for i, g in enumerate(("folder", "terminal", "browser", "settings", "music", "games", "image", "trash")):
+            f = os.path.join(d, f"{g}.svg")
+            with open(f, "w") as fh:
+                fh.write(auxo_mono.svg(g, accent_hex()[0]))
+            p.drawPixmap(i * 30, 0, QIcon(f).pixmap(24, 24))
+        p.end()
+        shutil.rmtree(d, ignore_errors=True)
+        strip.setPixmap(pm)
+        return strip
 
     def apply_overlay(self):
         on = self.overlay_box.isChecked()

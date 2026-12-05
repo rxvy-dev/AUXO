@@ -623,6 +623,9 @@ def _q(s):
 
 
 def _icons(dark):
+    # AUXO 5.7: Auxo Mono when you picked it (auxo-tweak look icons mono)
+    if os.path.exists(os.path.expanduser("~/.local/share/icons/Auxo-Mono/index.theme")):
+        return "Auxo-Mono"
     # AUXO 5: Papirus with folders in your accent (written by auxo_apptheme), when there is one
     if dark and os.path.exists(os.path.expanduser("~/.local/share/icons/Auxo/index.theme")):
         return "Auxo"

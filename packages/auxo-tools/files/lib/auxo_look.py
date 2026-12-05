@@ -39,6 +39,7 @@ DEFAULTS = {
     "animations": "on",
     "bar": "top",                # top | bottom
     "apps": "on",                # on: every GTK/Qt app, icon and terminal in the Auxo colours (AUXO 5)
+    "icons": "papirus",          # papirus (Papirus, folders in your accent) | mono (Auxo Mono: line icons in your accent)
 }
 
 # what each value may be: (kind, choices-or-range)
@@ -57,6 +58,7 @@ RULES = {
     "animations": ("choice", ("on", "off")),
     "bar": ("choice", ("top", "bottom")),
     "apps": ("choice", ("on", "off")),
+    "icons": ("choice", ("papirus", "mono")),
 }
 
 # which desktops each setting reaches (shown by `auxo-tweak look` and the settings app)
@@ -75,12 +77,14 @@ REACH = {
     "animations": "every desktop",
     "bar": "Plasma, Xfce, Cinnamon, Chrono, Hyprland, Sway, i3",
     "apps": "GTK and Qt apps, icons, terminals (not Plasma)",
+    "icons": "GTK and Qt apps, the file manager, every desktop but Plasma",
 }
 
 LABELS = {
     "mode": "Light or dark", "wallpaper": "Wallpaper", "colors": "Colours from", "ui_font": "Interface font", "mono_font": "Terminal font",
     "font_size": "Font size", "gaps": "Gaps", "rounding": "Rounded corners", "border": "Window borders",
     "blur": "Blur", "transparency": "Transparency", "animations": "Animations", "bar": "Bar position", "apps": "Theme every app",
+    "icons": "Icons",
 }
 
 
@@ -279,6 +283,8 @@ def _icon_theme(home, look):
     import auxo_apptheme
     if auxo_apptheme.retro_icons(home, R):      # the retro style has its own 16-colour icons
         return auxo_apptheme.RETRO_ICONS
+    if look.get("icons") == "mono" and os.path.exists(R(f"{home}/.local/share/icons/Auxo-Mono/index.theme")):
+        return "Auxo-Mono"
     if look.get("apps", "on") == "on" and look["mode"] == "dark":
         return auxo_apptheme.icon_theme_name(home, R)
     return None
@@ -491,6 +497,13 @@ def write_user(home, look, accent, desktop=None):
     touched.append(".config/auxo/palette.json")
     import auxo_apptheme                      # and every other app, icon and terminal in the same colours
     touched += auxo_apptheme.write(home, pal, look, write_file, R, desktop)
+    import auxo_mono                          # Auxo Mono: Auxo's own line icons, in the accent
+    if look.get("icons") == "mono":
+        auxo_mono.write(home, pal["accent"], write_file, R)
+        touched.append(f".local/share/icons/{auxo_mono.THEME}")
+    elif os.path.isdir(R(f"{home}/.local/share/icons/{auxo_mono.THEME}")):
+        import shutil
+        shutil.rmtree(R(f"{home}/.local/share/icons/{auxo_mono.THEME}"))
     cfg = f"{home}/.config/auxo"
     for name, content in generate(look, accent).items():
         write_file(f"{cfg}/{name}", content)
