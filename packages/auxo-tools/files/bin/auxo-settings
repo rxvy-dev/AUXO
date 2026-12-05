@@ -1384,6 +1384,26 @@ class Settings(QMainWindow):
         grid.setColumnStretch(1, 1)
         lay.addLayout(grid)
 
+        self.section(lay, "Game overlay", "FPS and frame time, CPU and GPU temperature and load, RAM and VRAM, the clock "
+                     "and the battery, in your accent. It starts with games from Steam, Lutris and Heroic; Right Shift + F12 "
+                     "hides it in a game.", keys="mangohud fps hud frame time temperature overlay")
+        row = QHBoxLayout()
+        self.overlay_box = QCheckBox("Show the overlay in games")
+        self.overlay_box.setChecked(c.get("OVERLAY", "off") not in ("off", ""))
+        self.overlay_pos = QComboBox()
+        for key, text in (("top-left", "Top left"), ("top-right", "Top right"),
+                          ("bottom-left", "Bottom left"), ("bottom-right", "Bottom right")):
+            self.overlay_pos.addItem(text, key)
+        self.overlay_pos.setCurrentIndex(max(0, self.overlay_pos.findData(c.get("OVERLAY", "top-left"))))
+        self.overlay_box.toggled.connect(lambda v: self.apply_overlay())
+        self.overlay_pos.currentIndexChanged.connect(lambda _i: self.overlay_box.isChecked() and self.apply_overlay())
+        row.addWidget(self.overlay_box)
+        row.addSpacing(16)
+        row.addWidget(QLabel("Corner"))
+        row.addWidget(self.overlay_pos)
+        row.addStretch(1)
+        lay.addLayout(row)
+
         self.section(lay, "Services", keys="bluetooth printer printing cups ssh remote power")
         sg = QGridLayout()
         sg.setHorizontalSpacing(24)
@@ -2034,6 +2054,11 @@ class Settings(QMainWindow):
             undo(1)
             return
         self.run([*cmd, "on" if value else "off"], root=True, label=f"{title} {'on' if value else 'off'}", done=undo)
+
+    def apply_overlay(self):
+        on = self.overlay_box.isChecked()
+        args = ["overlay", "on", "--position", self.overlay_pos.currentData()] if on else ["overlay", "off"]
+        self.run(args, root=True, label=f"Game overlay {'on' if on else 'off'}")
 
     def install_apps(self):
         picked = [b.property("bundle") for b in self.app_boxes if b.isChecked()]

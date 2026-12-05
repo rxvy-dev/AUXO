@@ -25,6 +25,8 @@ Run with no arguments for the interactive menu, or use a sub-command:
   auxo-tweak vpn [mullvad [ACCOUNT]|proton|import FILE|on|off]   Mullvad, Proton VPN or any WireGuard/OpenVPN file
   auxo-tweak snapshots on|off|status  btrfs time-travel: snapper + bootable snapshots in GRUB
   auxo-tweak gaming on|off|status     Steam, GameMode, MangoHud, gamescope + low-latency tweaks
+  auxo-tweak overlay on|off|status [--position top-left|top-right|bottom-left|bottom-right]
+                                      the game overlay: FPS, frame time, CPU/GPU, RAM/VRAM, clock, battery
   auxo-tweak flatpak on|status        Flatpak + Flathub
   auxo-tweak cleanup                  clear the package cache, orphans and old kernels
   auxo-tweak mirrors [--url URL]      pick a faster Void mirror
@@ -1781,6 +1783,38 @@ def cmd_gaming(args):
         log("gaming off" + ("" if args.purge else " (tweaks removed; games and tools kept — use --purge to remove GameMode/MangoHud/gamescope)"))
 
 
+def cmd_overlay(args):
+    """The game overlay (MangoHud in Auxo's look): installs MangoHud when it's missing, then writes each
+    user's config and the Steam / Lutris / Heroic menu entries that start games with it."""
+    import auxo_overlay
+    users = target_users(args)
+    if args.state == "status":
+        for u in users:
+            st = auxo_overlay.status(home_of(u))
+            print(f"  {u:<12}{'off' if st is None else ('on, your own MangoHud.conf' if st == 'custom' else 'on, ' + st)}")
+        print(f"  MangoHud    {'installed' if installed('MangoHud') else '-'}")
+        return
+    if args.state == "on":
+        if not installed("MangoHud"):
+            require_root()
+            xbps_install("MangoHud")
+        for u in users:
+            home = home_of(u)
+            for f in auxo_overlay.enable(home, auxo_theme.current(), args.position):
+                chown(f, u)
+            chown(f"{home}/.config/MangoHud", u)
+        if os.access(R("/etc"), os.W_OK):
+            write_conf({"OVERLAY": args.position})
+        log(f"game overlay on ({args.position}): starts with games from Steam, Lutris and Heroic; "
+            "anything else: mangohud GAME. Right Shift + F12 hides it")
+    else:
+        for u in users:
+            auxo_overlay.disable(home_of(u))
+        if os.access(R("/etc"), os.W_OK):
+            write_conf({"OVERLAY": "off"})
+        log("game overlay off")
+
+
 # ── interactive menu (whiptail, from the newt package) ─────────────────
 def wt(*a):
     r = subprocess.run(["whiptail", "--title", "auxo-tweak", *a], stderr=subprocess.PIPE, text=True)
@@ -1799,7 +1833,7 @@ def menu():
                     "shell", "Login shell", "drivers", "GPU drivers", "nvidia", "NVIDIA driver",
                     "scheduler", "CPU scheduler (sched-ext)", "power", "Power profile",
                     "firewall", "Firewall", "dns", "DNS servers", "snapshots", "Btrfs snapshots",
-                    "gaming", "Gaming mode", "flatpak", "Flatpak + Flathub", "cleanup", "Free up disk space",
+                    "gaming", "Gaming mode", "overlay", "Game overlay (FPS, temps)", "flatpak", "Flatpak + Flathub", "cleanup", "Free up disk space",
                     "mirrors", "Faster mirror", "apps", "Install app bundles", "update", "Update everything (auxo-update)", "quit", "Exit")
         if choice in (None, "quit"):
             return
@@ -1817,6 +1851,7 @@ def menu():
             "dns": ("DNS", [[k, ", ".join(v[:2])] for k, v in DNS.items()] + [["auto", "from your network"]]),
             "snapshots": ("Snapshots", [["on", "enable"], ["off", "disable"], ["status", "show"]]),
             "gaming": ("Gaming mode", [["on", ""], ["off", ""], ["status", ""]]),
+            "overlay": ("Game overlay", [["on", "FPS, temps, RAM, clock"], ["off", ""], ["status", ""]]),
             "flatpak": ("Flatpak", [["on", ""], ["status", ""]]),
             "apps": ("App bundles", [[k, v[0][:50]] for k, v in APP_BUNDLES.items()]),
         }
@@ -1923,6 +1958,10 @@ def main():
     s = sub.add_parser("gaming"); s.add_argument("state", choices=["on", "off", "status"]); s.add_argument("--user")
     s.add_argument("--no-steam", action="store_true"); s.add_argument("--purge", action="store_true")
     s.set_defaults(fn=cmd_gaming)
+    s = sub.add_parser("overlay", help="the game overlay: FPS, frame time, CPU/GPU, RAM/VRAM, clock, battery")
+    s.add_argument("state", choices=["on", "off", "status"]); s.add_argument("--user")
+    s.add_argument("--position", choices=["top-left", "top-right", "bottom-left", "bottom-right"], default="top-left")
+    s.set_defaults(fn=cmd_overlay)
     s = sub.add_parser("service"); s.add_argument("name", choices=list(SERVICES)); s.add_argument("state", choices=["on", "off"])
     s.set_defaults(fn=cmd_service)
     s = sub.add_parser("login", help="the login screen: sddm (graphical, Auxo's theme), text, or status")

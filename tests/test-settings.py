@@ -251,6 +251,11 @@ check("Pixel scenes need no files", win.live_dn_row.isHidden() and win.live_vide
 win.live_apply.click(); wait_proc()
 check("A pixel scene runs auxo-wallpaper scene NAME", "scene snow" in log())
 
+# game overlay
+win.overlay_pos.setCurrentIndex(win.overlay_pos.findData("bottom-right"))
+win.overlay_box.setChecked(True); wait_proc()
+check("Game overlay: on, in the corner you pick", "root overlay on --position bottom-right" in log())
+
 # Axo (auxo-axo): where he lives and what he does
 from PyQt6.QtWidgets import QComboBox  # noqa: E402
 axo_page = win.pages.widget(9)

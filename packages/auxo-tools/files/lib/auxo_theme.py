@@ -476,6 +476,8 @@ def apply_user(user, accent, autostart=True, desktop=None):
     os.symlink(auxo_look.wallpaper(look, accent), link)
     # gaps, corners, fonts, transparency, bar position … for every desktop that reads files
     auxo_look.write_user(home, look, accent, desktop or read_conf().get("DESKTOP"))
+    import auxo_overlay
+    auxo_overlay.refresh(home, accent)     # the game overlay follows the accent too
     if os.path.isdir(R(f"{home}/.config/mako")):
         write_file(f"{home}/.config/mako/config", mako_config(accent, look))
     if os.path.isdir(R(f"{home}/.config/dunst")):

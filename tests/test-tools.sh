@@ -256,6 +256,20 @@ check "the splash runs from runit, with a watchdog" "grep -q 'plymouthd --mode=b
 out=$(AUXO_DRY_RUN=1 "$T" bootanim on 2>&1)
 check "bootanim on: the Plymouth splash" "echo \"\$out\" | grep -q 'splash'"
 
+echo "▲ game overlay"
+mkdir -p "$ROOT/usr/share/applications"
+printf '[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam %%U\n' > "$ROOT/usr/share/applications/steam.desktop"
+out=$("$T" overlay on --user alex --position top-right 2>&1)
+MH="$ROOT/home/alex/.config/MangoHud/MangoHud.conf"
+check "overlay on installs MangoHud"           "echo \"\$out\" | grep -q 'xbps-install -y MangoHud'"
+check "all four stat groups, in Auxo's look"   "for k in fps frametime cpu_temp gpu_temp ram vram time battery 'position=top-right' 'round_corners=0' PixelifySans; do grep -q \"\$k\" $MH || exit 1; done"
+check "Steam starts games with it"             "grep -q '^Exec=env MANGOHUD=1 /usr/bin/steam %U' $ROOT/home/alex/.local/share/applications/steam.desktop"
+check "status"                                  "\"$T\" overlay status --user alex | grep -q 'on, top-right'"
+"$T" accent ember --user alex >/dev/null 2>&1
+check "follows the accent"                     "grep -q 'accent=ember' $MH"
+"$T" overlay off --user alex >/dev/null 2>&1
+check "overlay off removes it"                 "! test -f $MH && ! test -f $ROOT/home/alex/.local/share/applications/steam.desktop && grep -q 'OVERLAY=\"off\"' $ROOT/etc/auxo/auxo.conf"
+unmark MangoHud
 echo "▲ gaming"
 out=$(AUXO_TEST_GPU="1002:744c AMD RX 7900" "$T" gaming on --user alex 2>&1)
 check "nonfree + multilib repos enabled"     "( for r in nonfree multilib multilib-nonfree; do [ -e $ROOT/var/db/xbps/.auxo-test/void-repo-\$r ] || exit 1; done )"
