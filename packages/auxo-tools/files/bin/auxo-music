@@ -12,9 +12,9 @@ import sys
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 import auxo_music as M  # noqa: E402
 import auxo_ui as U  # noqa: E402
-from PyQt6.QtCore import (QByteArray, QObject, QRectF, QSize, Qt, QTimer, QUrl, pyqtClassInfo,  # noqa: E402
-                          pyqtProperty, pyqtSignal, pyqtSlot)
-from PyQt6.QtGui import QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPixmap, QShortcut  # noqa: E402
+from PyQt6.QtCore import (QByteArray, QObject, QSize, Qt, QTimer, QUrl, pyqtClassInfo,  # noqa: E402
+                          pyqtProperty, pyqtSlot)
+from PyQt6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPixmap, QShortcut  # noqa: E402
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit,  # noqa: E402
                              QListWidget, QListWidgetItem, QPushButton, QSlider, QStackedWidget, QVBoxLayout,
                              QWidget)

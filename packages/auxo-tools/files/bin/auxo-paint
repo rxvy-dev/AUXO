@@ -13,7 +13,7 @@ import sys
 
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 import auxo_ui as U  # noqa: E402
-from PyQt6.QtCore import QPoint, QRect, QSize, Qt, pyqtSignal  # noqa: E402
+from PyQt6.QtCore import QPoint, QRect, Qt, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QColor, QIcon, QImage, QKeySequence, QPainter, QPen, QShortcut  # noqa: E402
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QColorDialog, QComboBox, QFileDialog,  # noqa: E402
                              QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QScrollArea,

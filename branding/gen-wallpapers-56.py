@@ -124,7 +124,7 @@ def paper():
     """Light mode: warm off-white with big, soft overlapping shapes."""
     img = vgrad([(0, "#f1eee9"), (1, "#e4e0d8")])
     layer = Image.new("L", (W, H), 0)
-    d = ImageDraw.Draw(layer)
+    ImageDraw.Draw(layer)
     shapes = [((-300, 700, 1500, 2300), 90), ((1400, -500, 3200, 1100), 70), ((900, 900, 2300, 2300), 55)]
     out = img.copy()
     for box, a in shapes:

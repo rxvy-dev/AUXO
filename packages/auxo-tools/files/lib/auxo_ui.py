@@ -125,7 +125,7 @@ def qss(c=None, accent=None):
     """The shared Eclipse stylesheet."""
     load_fonts()
     c = c or colors(accent)
-    a, a2, bg, bg2, bg3, line, fg = (c["accent"], c["accent2"], c["bg"], c["bg2"], c["bg3"], c["line"], c["fg"])
+    a, bg, bg2, bg3, line, fg = (c["accent"], c["bg"], c["bg2"], c["bg3"], c["line"], c["fg"])
     mut = mix(c["muted"], fg, 0.22)          # secondary text, a little brighter than the Shell's
     hov = mix(bg3, fg, 0.06)                 # hover on buttons and rows
     line2 = mix(line, fg, 0.12)              # a line you can just see on hover
