@@ -91,6 +91,8 @@ class InstallConfig:
     efi_part: str = ""             # manual mode, UEFI only
     format_efi: bool = False       # manual mode: format the EFI partition (only if it's new)
     filesystem: str = "btrfs"
+    encrypt: bool = False          # erase mode: LUKS2 for everything but /boot; a password at every start
+    encrypt_password: str = ""     # empty = the login password
     desktop: str = "hyprland"      # what the live session runs, so it installs offline
     style: str = "auxo"            # Hyprland only: a key of STYLES (the Auxo Shell layout)
     accent: str = "blood"
@@ -113,7 +115,7 @@ class InstallConfig:
     def to_dict(self, redact=True):
         d = asdict(self)
         if redact:
-            for k in ("password", "root_password", "vpn_account"):
+            for k in ("password", "root_password", "vpn_account", "encrypt_password"):
                 d[k] = "•" * 8 if d[k] else ""
         return d
 
@@ -165,6 +167,8 @@ def validate(cfg, efi=True):
     bad = [p for p in cfg.packages if not PACKAGE_RE.match(str(p))]
     if bad:
         errs.append(f"Not a package name: {', '.join(map(str, bad))}.")
+    if cfg.encrypt and cfg.mode != "erase":
+        errs.append("Encryption needs 'Erase the whole disk' (it makes its own partitions).")
     if cfg.filesystem not in FILESYSTEMS:
         errs.append(f"Unknown filesystem {cfg.filesystem}.")
     return errs

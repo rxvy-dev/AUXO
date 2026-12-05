@@ -16,6 +16,8 @@ from .config import STYLES, ONLINE_EXTRAS
 from .disks import part_path
 
 TARGET = "/mnt/target"
+CRYPT_NAME = "auxo_root"                 # /dev/mapper/auxo_root: the unlocked disk
+CRYPT_DEV = f"/dev/mapper/{CRYPT_NAME}"
 BTRFS_OPTS = "noatime,compress=zstd:1"
 SUBVOLS = [("@", ""), ("@home", "home"), ("@log", "var/log"), ("@cache", "var/cache"), ("@snapshots", ".snapshots")]
 USER_GROUPS = ["wheel", "audio", "video", "input", "storage", "network", "lp", "scanner", "plugdev",
@@ -111,11 +113,29 @@ def _fstab(cfg, layout):
             opts = "defaults,noatime"
             passno = 0 if cfg.filesystem == "xfs" else 1   # like Void's installer: no fsck pass for xfs
             lines.append(f"UUID={root_uuid} / {cfg.filesystem} {opts} 0 {passno}")
+        if layout.get("boot"):
+            lines.append(f"UUID={ctx.uuid(layout['boot'])} /boot ext4 defaults,noatime 0 2")
         if layout.get("efi"):
             lines.append(f"UUID={ctx.uuid(layout['efi'])} /boot/efi vfat defaults,umask=0077 0 2")
         lines.append("tmpfs /tmp tmpfs defaults,nosuid,nodev 0 0")
         return [Write(f"{ctx.target}/etc/fstab", "\n".join(lines) + "\n")]
     return Py(fn, "write /etc/fstab (by UUID)")
+
+
+def _crypt(layout):
+    """Encrypted install: crypttab, dracut's crypt module and the kernel line that unlocks the disk."""
+    def fn(ctx):
+        luks = ctx.uuid(layout["luks"])
+        T = ctx.target
+        acts = [Write(f"{T}/etc/crypttab", "# written by the Auxo installer\n"
+                      f"{CRYPT_NAME} UUID={luks} none luks,discard\n", mode=0o600),
+                Write(f"{T}/etc/dracut.conf.d/20-auxo-crypt.conf",
+                      "# written by the Auxo installer: unlock the encrypted disk at boot\n"
+                      'add_dracutmodules+=" crypt "\ninstall_items+=" /etc/crypttab "\n'),
+                Cmd(["sed", "-i", "-E", f's/^(GRUB_CMDLINE_LINUX_DEFAULT="[^"]*)"/\\1 rd.luks.uuid={luks} rd.luks.allow-discards"/',
+                     f"{T}/etc/default/grub"])]
+        return acts
+    return Py(fn, "unlock the encrypted disk at boot (crypttab, dracut, GRUB)")
 
 
 def _locale(cfg):
@@ -279,14 +299,22 @@ def build_plan(cfg, env):
         packages = []
 
     # 1 ── partitions
+    encrypt = cfg.encrypt and cfg.mode == "erase"
     if cfg.mode == "erase":
         d = cfg.disk
-        layout = {"root": part_path(d, 2), "efi": part_path(d, 1) if env.efi else None}
         first = (["-n1:0:+1G", "-t1:ef00", "-c1:EFI"] if env.efi else ["-n1:0:+1M", "-t1:ef02", "-c1:BIOS"])
+        if encrypt:
+            # EFI (or BIOS boot), a plain /boot (so GRUB needn't unlock anything: one password, fast boot), LUKS2
+            layout = {"luks": part_path(d, 3), "root": CRYPT_DEV, "boot": part_path(d, 2),
+                      "efi": part_path(d, 1) if env.efi else None}
+            parts = [*first, "-n2:0:+1G", "-t2:8300", "-c2:Boot", "-n3:0:0", "-t3:8309", "-c3:Auxo"]
+        else:
+            layout = {"root": part_path(d, 2), "efi": part_path(d, 1) if env.efi else None}
+            parts = [*first, "-n2:0:0", "-t2:8300", "-c2:Auxo"]
         steps.append(Step("partition", f"Partitioning {d}", [
             Cmd(["wipefs", "-af", d]),
             Cmd(["sgdisk", "--zap-all", d]),
-            Cmd(["sgdisk", *first, "-n2:0:0", "-t2:8300", "-c2:Auxo", d]),
+            Cmd(["sgdisk", *parts, d]),
             Cmd(["partprobe", d], soft=True),
             Cmd(["udevadm", "settle"], soft=True),
         ]))
@@ -300,7 +328,19 @@ def build_plan(cfg, env):
     mk = {"btrfs": ["mkfs.btrfs", "-f", "-L", "Auxo", root],
           "ext4": ["mkfs.ext4", "-F", "-L", "Auxo", root],
           "xfs": ["mkfs.xfs", "-f", "-L", "Auxo", root]}[cfg.filesystem]
-    acts = [Cmd(["wipefs", "-af", root]), Cmd(mk)]
+    acts = []
+    if encrypt:
+        # LUKS2 with PBKDF2 (any GRUB can read it if /boot ever moves inside); the password goes in on stdin
+        key = (cfg.encrypt_password or cfg.password)
+        acts += [Cmd(["wipefs", "-af", layout["luks"]]),
+                 Cmd(["cryptsetup", "luksFormat", "--type", "luks2", "--pbkdf", "pbkdf2", "--batch-mode",
+                      "--label", "Auxo", "--key-file", "-", layout["luks"]], input=key, desc="encrypt the disk (LUKS2)"),
+                 Cmd(["cryptsetup", "open", "--allow-discards", "--key-file", "-", layout["luks"], CRYPT_NAME],
+                     input=key, desc="unlock it"),
+                 Cmd(["mkfs.ext4", "-F", "-L", "Boot", layout["boot"]])]
+    else:
+        acts.append(Cmd(["wipefs", "-af", root]))
+    acts.append(Cmd(mk))
     if format_efi:
         acts.append(Cmd(["mkfs.vfat", "-F32", "-n", "EFI", layout["efi"]]))
     steps.append(Step("format", "Creating filesystems", acts))
@@ -321,6 +361,8 @@ def build_plan(cfg, env):
                  Cmd(["btrfs", "property", "set", f"{T}/boot", "compression", "none"], soft=True)]
     else:
         acts += [Cmd(["mount", root, T])]
+    if layout.get("boot"):
+        acts += [Cmd(["mkdir", "-p", f"{T}/boot"]), Cmd(["mount", layout["boot"], f"{T}/boot"])]
     if layout.get("efi"):
         acts += [Cmd(["mkdir", "-p", f"{T}/boot/efi"]), Cmd(["mount", layout["efi"], f"{T}/boot/efi"])]
     steps.append(Step("mount", "Mounting", acts))
@@ -421,7 +463,8 @@ def build_plan(cfg, env):
         steps.append(Step("vpn", "Setting up the VPN", [_vpn(cfg, T)]))
 
     # 9 ── boot
-    acts = [Cmd(chroot(T, "dracut", "--regenerate-all", "--force"))]
+    acts = [_crypt(layout)] if encrypt else []
+    acts += [Cmd(chroot(T, "dracut", "--regenerate-all", "--force"))]
     if env.efi:
         tgt = "i386-efi" if env.efi_bits == 32 else "x86_64-efi"
         acts += [Cmd(chroot(T, "grub-install", f"--target={tgt}", "--efi-directory=/boot/efi",
@@ -446,6 +489,7 @@ def build_plan(cfg, env):
         Cmd(["cp", "/tmp/auxo-install.log", f"{T}/var/log/auxo-install.log"], soft=True),
         Cmd(["sync"]),
         Cmd(["umount", "-R", T], soft=True),
+        *([Cmd(["cryptsetup", "close", CRYPT_NAME], soft=True)] if encrypt else []),
     ]))
     return steps, notes
 
@@ -456,6 +500,8 @@ def describe(cfg, env):
         disk = f"ERASE {cfg.disk} — everything on it is deleted"
     else:
         disk = f"{cfg.root_part} as /" + (f", {cfg.efi_part} as EFI" if env.efi else "")
+    if cfg.encrypt and cfg.mode == "erase":
+        disk += " · encrypted (a password at every start)"
     return [("Disk", disk), ("Filesystem", cfg.filesystem), ("Desktop", cfg.desktop + (f" ({STYLES[cfg.style][0]} style)"
                                                                   if cfg.desktop == "hyprland" else "")), ("Accent", cfg.accent),
             ("Kernel", cfg.kernel), ("Shell", cfg.shell), ("User", f"{cfg.username} ({cfg.fullname or '-'})"),

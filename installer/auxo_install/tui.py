@@ -466,6 +466,11 @@ class TUI:
                     self.cfg.mode, self.cfg.disk = "erase", choice
                 self.cfg.filesystem = self.menu("Filesystem", [(k, k, v.split("—", 1)[1].strip(), True)
                                                                for k, v in FILESYSTEMS.items()], self.cfg.filesystem)
+                if self.cfg.mode == "erase":
+                    enc = self.menu("Encryption", [("no", "Don't encrypt", "the PC starts without a disk password", True),
+                                                   ("yes", "Encrypt the disk", "a password every time the PC starts", True)],
+                                    "yes" if self.cfg.encrypt else "no")
+                    self.cfg.encrypt = enc == "yes"
                 return
             except Back:
                 continue

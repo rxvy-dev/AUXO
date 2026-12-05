@@ -595,6 +595,28 @@ class DiskPage(Page):
         self.fs.buttonToggled.connect(lambda b, on: on and setattr(self.cfg, "filesystem", b.property("key")))
         self.after = label("", "hint", wrap=True)
         self.lay.addWidget(self.after)
+        # encryption (erase mode): off by default
+        self.crypt_box = QFrame()
+        cv = QVBoxLayout(self.crypt_box)
+        cv.setContentsMargins(0, 6, 0, 0)
+        self.encrypt = QCheckBox("Encrypt the disk  —  asks for a password every time the PC starts")
+        self.encrypt.setChecked(self.cfg.encrypt)
+        cv.addWidget(self.encrypt)
+        row = QHBoxLayout()
+        self.crypt_pw = QLineEdit(self.cfg.encrypt_password)
+        self.crypt_pw.setEchoMode(QLineEdit.EchoMode.Password)
+        self.crypt_pw.setPlaceholderText("Disk password (empty: the same as your login password)")
+        self.crypt_pw2 = QLineEdit(self.cfg.encrypt_password)
+        self.crypt_pw2.setEchoMode(QLineEdit.EchoMode.Password)
+        self.crypt_pw2.setPlaceholderText("Again")
+        row.addWidget(self.crypt_pw, 2)
+        row.addWidget(self.crypt_pw2, 1)
+        cv.addLayout(row)
+        cv.addWidget(label("If you lose this password, nobody can get your files back. Not even Auxo.", "hint", wrap=True))
+        self.encrypt.toggled.connect(self.crypt_changed)
+        self.crypt_pw.textChanged.connect(self.crypt_changed)
+        self.lay.addWidget(self.crypt_box)
+        self.crypt_changed()
         first = next((d["path"] for d in self.disks if d["usable"]), None)
         self.choose(self.cfg.disk if self.cfg.mode == "erase" and self.cfg.disk else first or "manual")
 
@@ -608,6 +630,9 @@ class DiskPage(Page):
         else:
             self.cfg.mode, self.cfg.disk = "erase", key
         self.parts_box.setVisible(key == "manual")
+        if hasattr(self, "crypt_box"):
+            self.crypt_box.setVisible(key != "manual")
+            self.crypt_changed()
         accent = ACCENTS.get(self.cfg.accent, ACCENTS["violet"])[0]
         for d in self.disks:
             self.cards[d["path"]].bar.set_disk(d, after=d["path"] == key, efi=self.env.efi, accent=accent)
@@ -620,6 +645,13 @@ class DiskPage(Page):
             self.after.setText("")
             self.manual_changed()
 
+    def crypt_changed(self, *_a):
+        on = self.encrypt.isChecked() and self.cfg.mode == "erase"
+        self.cfg.encrypt = on
+        self.cfg.encrypt_password = self.crypt_pw.text() if on else ""
+        for w in (self.crypt_pw, self.crypt_pw2):
+            w.setVisible(self.encrypt.isChecked())
+
     def manual_changed(self, *_a):
         self.win.problem.setText("") if hasattr(self.win, "problem") else None
         self.cfg.root_part = self.root_part.currentData() or ""
@@ -630,6 +662,8 @@ class DiskPage(Page):
     def problems(self):
         errs = [e for e in validate(InstallConfig(**{**self.cfg.__dict__, "username": "x", "password": "x"}),
                                     self.env.efi)]
+        if self.cfg.encrypt and self.crypt_pw.text() != self.crypt_pw2.text():
+            errs.append("The disk passwords don't match.")
         return errs
 
 

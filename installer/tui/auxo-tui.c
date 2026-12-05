@@ -108,6 +108,8 @@ static struct {
     char filesystem[8], desktop[64], style[64], accent[64], kernel[64], shell[64];
     char fullname[64], username[33], password[128], password2[128], root_password[128], hostname[64];
     char birthday[8]; /* MM-DD, optional */
+    int encrypt; /* erase mode: LUKS2, a password at every start */
+    char encrypt_password[128], encrypt_password2[128]; /* empty = the login password */
     char gpu[8]; /* auto | nvidia | open */
     char vpn[8], vpn_account[40], vpn_country[32], vpn_file[256]; /* vpn: "" | mullvad | file */
     int vpn_autoconnect;
@@ -605,6 +607,11 @@ static const char *HELP[][2] = {
              "Pick it if you know you want it, or for an old or very small disk."},
     {"xfs", "A filesystem built for big files and big disks, often used on servers. Good for video work and "
             "large game libraries. No snapshots, and it can't be made smaller later."},
+    {"plain", "The disk isn't encrypted: the PC starts straight to the login screen.\n\nYour files are still "
+              "protected by your password while Auxo is running, but someone who takes the disk out can read it."},
+    {"crypt", "Everything on the disk except the small boot partition is encrypted (LUKS2). The PC asks for the "
+              "disk password every time it starts, before the login screen.\n\nPick it for a laptop you carry around. "
+              "If you lose the password, nobody can get your files back."},
     /* desktops */
     {"hyprland", "Auxo's own desktop: Hyprland with the Auxo Shell. Windows tile next to each other automatically, "
                  "with smooth animations, and there's a launcher, a control center, widgets and Axo on the desktop.\n\n"
@@ -1034,6 +1041,62 @@ static int account(void) {
     }
 }
 
+/* the disk password (encrypted install); returns 0, or -1 for back */
+static int crypt_password(void) {
+    Field f[] = {
+        {"Disk password", "empty: the same as your login password", cfg.encrypt_password, sizeof cfg.encrypt_password, 1},
+        {"Disk password again", "", cfg.encrypt_password2, sizeof cfg.encrypt_password2, 1},
+    };
+    int nf = 2, at = 0;
+    const char *err = "";
+    for (;;) {
+        page("Disk: password", "↑↓ Tab field|Enter next|Esc back");
+        int y = MY;
+        wrap(y, MX, MW, 3, col(K_TEXT, K_BG), "The PC asks for this every time it starts, before the login screen. "
+             "Leave it empty to use your login password. If you lose it, nobody can get your files back.");
+        y += 4;
+        for (int i = 0; i < nf; i++) {
+            int h = i == at;
+            put(y, MX, col(h ? K_ACC : K_TEXT, K_BG) | (h ? A_BOLD : 0), f[i].label, -1);
+            int bw = 44;
+            fill(y + 1, MX, 1, bw, col(K_WHITE, h ? K_DARK : K_BG));
+            char shown[160];
+            size_t l = strlen(f[i].buf);
+            if (l > sizeof shown - 1) l = sizeof shown - 1;
+            memset(shown, '*', l);
+            shown[l] = 0;
+            putf(y + 1, MX + 1, col(K_WHITE, h ? K_DARK : K_BG), "%s%s", shown, h ? "█" : "");
+            if (*f[i].hint) put(y + 1, MX + bw + 2, col(K_DIM, K_BG), f[i].hint, MW - bw - 2);
+            y += 3;
+        }
+        if (*err) wrap(y, MX, MW, 2, col(K_BRED, K_BG) | A_BOLD, err);
+        refresh();
+        int k = key();
+        if (k == ERR || k == KEY_RESIZE) continue;
+        Field *c = &f[at];
+        size_t l = strlen(c->buf);
+        if (k == 27) return -1;
+        if (k == KEY_UP || k == KEY_BTAB) { at = (at + nf - 1) % nf; continue; }
+        if (k == KEY_DOWN || k == '\t') { at = (at + 1) % nf; continue; }
+        if (k == KEY_BACKSPACE || k == 127 || k == 8) {
+            if (l) c->buf[l - 1] = 0;
+        } else if (k >= 32 && k < 127 && l < c->size - 1) {
+            c->buf[l] = (char)k;
+            c->buf[l + 1] = 0;
+        } else if (k == '\n' || k == KEY_ENTER || k == '\r') {
+            if (at < nf - 1) { at++; continue; }
+            if (strcmp(cfg.encrypt_password, cfg.encrypt_password2)) {
+                err = "The disk passwords don't match.";
+                cfg.encrypt_password[0] = cfg.encrypt_password2[0] = 0;
+                at = 0;
+                continue;
+            }
+            return 0;
+        }
+        err = "";
+    }
+}
+
 /* a yes/no box over the page; returns 1 for yes */
 static int ask(const char *title, const char *text, const char *yes, const char *no, int danger) {
     int choice = 0;
@@ -1079,7 +1142,7 @@ static int write_config(const char *path) {
         {"filesystem", cfg.filesystem}, {"desktop", cfg.desktop}, {"style", cfg.style}, {"accent", cfg.accent},
         {"kernel", cfg.kernel}, {"shell", cfg.shell}, {"fullname", cfg.fullname}, {"username", cfg.username},
         {"password", cfg.password}, {"root_password", cfg.root_password}, {"hostname", cfg.hostname},
-        {"birthday", cfg.birthday}, {"vpn", cfg.vpn}, {"vpn_account", cfg.vpn_account}, {"vpn_country", cfg.vpn_country}, {"vpn_file", cfg.vpn_file},
+        {"birthday", cfg.birthday}, {"encrypt_password", cfg.encrypt ? cfg.encrypt_password : ""}, {"vpn", cfg.vpn}, {"vpn_account", cfg.vpn_account}, {"vpn_country", cfg.vpn_country}, {"vpn_file", cfg.vpn_file},
     };
     fputs("{\n", f);
     for (size_t i = 0; i < sizeof s / sizeof *s; i++) {
@@ -1087,6 +1150,7 @@ static int write_config(const char *path) {
         jstr(f, s[i].v);
         fputs(",\n", f);
     }
+    fprintf(f, "  \"encrypt\": %s,\n", cfg.encrypt ? "true" : "false");
     fprintf(f, "  \"vpn_autoconnect\": %s,\n", cfg.vpn_autoconnect ? "true" : "false");
     fprintf(f, "  \"format_efi\": %s,\n  \"extras\": [", cfg.format_efi ? "true" : "false");
     for (int i = 0; i < cfg.nextras; i++) {
@@ -1449,6 +1513,21 @@ static int disk_page(void) {
         if (r < 0) continue;
         snprintf(cfg.filesystem, sizeof cfg.filesystem, "%s", fs[r].key);
         if (strcmp(cfg.filesystem, "btrfs")) set_extra("snapshots", 0);
+        cfg.encrypt = 0;
+        if (!strcmp(cfg.mode, "erase")) {
+            Item enc[2] = {{"plain", "Don't encrypt", "the PC starts straight to the login screen", 0, 0, 0},
+                           {"crypt", "Encrypt the disk", "a password every time the PC starts", 0, 0, 0}};
+            int ne = 2;
+            Item *ep = enc;
+            r = pick("Disk: encryption", "Encrypt the disk so nobody can read it without a password, even if the PC "
+                     "or the disk is stolen. Good for laptops. The PC then asks for that password every time it starts.",
+                     &ep, &ne, 0, 0, NULL);
+            if (r < 0) continue;
+            if (r == 1) {
+                if (crypt_password() < 0) continue;
+                cfg.encrypt = 1;
+            }
+        }
         return 0;
     }
 }
@@ -1712,7 +1791,8 @@ static int review_page(void) {
         char user[160];
         snprintf(user, sizeof user, "%s%s%s%s", cfg.username, *cfg.fullname ? " (" : "", cfg.fullname, *cfg.fullname ? ")" : "");
         const char *rows[][2] = {
-            {"Disk", disk}, {"Filesystem", cfg.filesystem}, {"Desktop", desk}, {"Accent", cfg.accent},
+            {"Disk", disk}, {"Filesystem", cfg.filesystem},
+            {"Encryption", cfg.encrypt ? "on: a disk password at every start" : "off"}, {"Desktop", desk}, {"Accent", cfg.accent},
             {"Graphics", cfg.gpu}, {"Kernel", cfg.kernel}, {"Shell", cfg.shell}, {"User", user},
             {"Computer", cfg.hostname}, {"Root", *cfg.root_password ? "has a password" : "locked (use sudo)"},
             {"Keyboard", cfg.keyboard}, {"Language", cfg.locale}, {"Time zone", cfg.timezone},

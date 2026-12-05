@@ -24,7 +24,7 @@ os.environ.setdefault("AUXO_LIB", os.path.join(HERE, "packages/auxo-tools/files/
 
 from auxo_install.config import InstallConfig, validate, validate_user  # noqa: E402
 from auxo_install.disks import parse_lsblk, part_path, human  # noqa: E402
-from auxo_install.plan import build_plan, Env, Cmd, rsync_percent  # noqa: E402
+from auxo_install.plan import build_plan, describe, Env, Cmd, rsync_percent  # noqa: E402
 from auxo_install.runner import Context, execute, InstallError  # noqa: E402
 
 passed = failed = 0
@@ -335,6 +335,8 @@ def tui_walkthrough(shots_dir=None):
     send(DOWN); send(ENTER)                    # /dev/sda (2 TB)
     res["filesystem"] = "Filesystem" in text() and "btrfs" in text()
     send(ENTER)
+    res["encryption"] = "Encrypt the disk" in text()
+    send(ENTER)                                # don't encrypt (the default)
     res["desktop"] = "Desktop" in text() and "Hyprland" in text() and "needs internet" in text() and "installs offline" in text()
     res["styles listed"] = "Hyprland — Mac style" in text() and "Hyprland — Windows style" in text()
     snap("04-desktop")
@@ -418,7 +420,7 @@ try:
     r = tui_walkthrough(shots)
     labels = {"welcome": "welcome screen (dry-run badge)", "give": "welcome page: Auxo supports cancer research", "keyboard": "keyboard list", "search": "type-to-search filters",
               "language": "language page", "timezone": "time zone page", "disk": "disk list, small USB marked unusable",
-              "filesystem": "filesystem choice", "desktop": "desktops with 'needs internet' when offline",
+              "filesystem": "filesystem choice", "encryption": "encryption choice (off by default)", "desktop": "desktops with 'needs internet' when offline",
               "styles listed": "Hyprland Mac + Windows styles in the desktop list",
               "accent": "accent → kernel", "account": "account form", "mismatch": "password mismatch caught",
               "extras": "extras checklist", "review": "review shows the disk to erase", "confirm": "red confirmation dialog",
@@ -427,6 +429,33 @@ try:
         check(label, r.get(k, False))
 except ImportError:
     print("  (pyte not installed — skipping: pip install pyte)")
+
+print("▲ encrypted install")
+def _grub(T):
+    open(f"{T}/etc/default/grub", "w").write('GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n')
+cfg = InstallConfig(disk="/dev/nvme0n1", username="alex", password="pw", hostname="auxo", encrypt=True,
+                    encrypt_password="disk secret")
+T, steps, notes, lines = dry_run(cfg, Env(efi=True), prepare=_grub)
+argv = [a for s_ in steps for a in s_.actions if isinstance(a, Cmd)]
+check("encryption is off by default", InstallConfig().encrypt is False)
+check("three partitions: EFI, a plain /boot, LUKS", has(lines, "-n2:0:+1G") and has(lines, "-t3:8309"))
+lf = next((a for a in argv if "luksFormat" in a.argv), None)
+check("LUKS2 with the disk password on stdin (never in the log)", lf and "luks2" in lf.argv and lf.input == "disk secret"
+      and lf.argv[-1] == "/dev/nvme0n1p3" and not any("disk secret" in l for l in lines))
+check("root goes on the unlocked disk", has(lines, "/dev/mapper/auxo_root"))
+check("the separate /boot is mounted and in fstab", has(lines, "mount /dev/nvme0n1p2") and
+      "/boot ext4" in open(f"{T}/etc/fstab").read())
+check("crypttab + dracut crypt module", "auxo_root UUID=" in open(f"{T}/etc/crypttab").read()
+      and "crypt" in open(f"{T}/etc/dracut.conf.d/20-auxo-crypt.conf").read())
+check("GRUB unlocks it (rd.luks.uuid)", has(lines, "rd.luks.uuid=UUID-OF-nvme0n1p3"))
+check("it's closed at the end", has(lines, "cryptsetup close auxo_root"))
+plain_key = [a for s_ in build_plan(InstallConfig(disk="/dev/sda", username="a", password="pw", encrypt=True), Env())[0]
+             for a in s_.actions if isinstance(a, Cmd) and "luksFormat" in a.argv]
+check("empty disk password: the login password", plain_key and plain_key[0].input == "pw")
+check("manual mode can't encrypt", any("Erase" in e for e in validate(InstallConfig(mode="manual", root_part="/dev/sda2",
+      username="a", password="x", encrypt=True), efi=False)))
+check("the review says so", any("encrypted" in v for _k, v in describe(cfg, Env())))
+check("the disk password is redacted", cfg.to_dict()["encrypt_password"] != "disk secret")
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
