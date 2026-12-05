@@ -118,11 +118,27 @@ if os.environ.get("AUXO_MPRIS_CHILD") != "1" and shutil.which("dbus-run-session"
     r = subprocess.run(["dbus-run-session", sys.executable, __file__], env=dict(os.environ, AUXO_MPRIS_CHILD="1"),
                        capture_output=True, text=True, timeout=120)
     out = r.stdout
-    check("registers as an MPRIS player", "MPRIS-OK registered" in out)
-    check("says what's playing (title, artist as a list, length)", "MPRIS-OK metadata" in out)
-    check("media keys work (Pause over D-Bus)", "MPRIS-OK pause" in out)
+    if "MPRIS-NO-BUS" in out and "MPRIS-FAILED" not in out:
+        # this machine's Qt has no D-Bus support (or no session bus): nothing to test here
+        print("  (skipped: " + out.split("MPRIS-NO-BUS", 1)[1].splitlines()[0].strip() + ")")
+    else:
+        check("registers as an MPRIS player", "MPRIS-OK registered" in out)
+        check("says what's playing (title, artist as a list, length)", "MPRIS-OK metadata" in out)
+        check("media keys work (Pause over D-Bus)", "MPRIS-OK pause" in out)
+        if "MPRIS-OK pause" not in out:
+            print("  child output:\n" + "\n".join("    " + x for x in (out + r.stderr).splitlines()[-25:]))
 elif os.environ.get("AUXO_MPRIS_CHILD") == "1":
     res = {}
+    if not w.mpris:
+        try:
+            from PyQt6.QtDBus import QDBusConnection
+            why = "no session bus" if not QDBusConnection.sessionBus().isConnected() else "registration failed"
+        except ImportError as e:
+            why = f"no QtDBus: {e}"
+        print(f"MPRIS-NO-BUS {why}", flush=True)
+        if why == "registration failed":
+            print("MPRIS-FAILED", flush=True)
+        os._exit(0)
 
     def work():
         def call(*a):
@@ -130,18 +146,21 @@ elif os.environ.get("AUXO_MPRIS_CHILD") == "1":
                                    "/org/mpris/MediaPlayer2", "-m", *a], capture_output=True, text=True, timeout=10).stdout
         res["status"] = call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player", "PlaybackStatus")
         res["meta"] = call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player", "Metadata")
-        call("org.mpris.MediaPlayer2.Player.Pause")
+        res["pause"] = subprocess.run(["gdbus", "call", "--session", "-d", "org.mpris.MediaPlayer2.auxo-music", "-o",
+                                       "/org/mpris/MediaPlayer2", "-m", "org.mpris.MediaPlayer2.Player.Pause"],
+                                      capture_output=True, text=True, timeout=10).returncode
         time.sleep(0.6)
         QTimer.singleShot(0, app.quit)
     t = threading.Thread(target=work, daemon=True)
     QTimer.singleShot(700, t.start)
     app.exec()
-    if w.mpris and "Playing" in res.get("status", "") or "Paused" in res.get("status", ""):
+    # a machine without sound may never start playing: any status means it answered
+    if w.mpris and any(x in res.get("status", "") for x in ("Playing", "Paused", "Stopped")):
         print("MPRIS-OK registered")
     m = res.get("meta", "")
     if "xesam:title" in m and "xesam:artist': <['" in m:
         print("MPRIS-OK metadata")
-    if w.status() == "Paused":
+    if res.get("pause") == 0 and w.status() in ("Paused", "Stopped"):
         print("MPRIS-OK pause")
     os._exit(0)
 else:
