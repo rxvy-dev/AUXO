@@ -31,6 +31,7 @@ jobs:
         run: |
           pip install --quiet pyte PyQt6
           # Qt (offscreen) needs these for the GUI tests: Settings, installer, launcher, control center
+          sudo apt-get update -qq >/dev/null 2>&1 || true   # a stale package list made the install below fail once
           sudo apt-get install -y -qq libegl1 libxkbcommon0 libfontconfig1 libglib2.0-0t64 >/dev/null 2>&1 || sudo apt-get install -y -qq libegl1 libxkbcommon0 libfontconfig1 >/dev/null 2>&1 || true
           ./tests/test-tools.sh
           sudo apt-get install -y -qq libncurses-dev >/dev/null 2>&1 || true   # auxo-tui (C + ncurses)
