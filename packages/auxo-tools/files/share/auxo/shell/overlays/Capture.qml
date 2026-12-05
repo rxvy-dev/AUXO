@@ -16,7 +16,8 @@ Sheet {
     }
     Panel {
         anchors.centerIn: parent
-        width: 560; height: 260
+        title: "Screenshot"
+        width: 560; height: 290
         MouseArea { anchors.fill: parent }
         Column {
             anchors.centerIn: parent

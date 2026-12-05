@@ -164,8 +164,9 @@ color: "transparent"
 
     Panel {
         id: panel
+        title: "Launcher"
         width: Math.min(parent.width - 80, 760)
-        height: 520
+        height: 550
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Shell.launcher ? -20 : 10
         opacity: Shell.launcher ? 1 : 0
@@ -179,8 +180,8 @@ color: "transparent"
         Rectangle {
             id: searchBox
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 20 }
-height: 56; radius: Theme.radius
-            color: Theme.bg2; border.width: 1; border.color: input.activeFocus ? Theme.accent : Theme.line
+height: 52; radius: 0
+            color: Theme.bg2; border.width: Theme.stroke; border.color: input.activeFocus ? Theme.accent : Theme.line
             Icon { id: sicon; name: "search"; size: 24; color: Theme.muted
                    anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } }
             TextInput {
@@ -215,21 +216,23 @@ clip: true; spacing: 4
                 required property var modelData
                 required property int index
                 width: list.width; height: 54; radius: Theme.radius
-                color: index === win.current ? Theme.bg3 : rm.containsMouse ? Theme.bg2 : "transparent"
-                Rectangle { visible: index === win.current; width: 3; height: parent.height - 18; radius: 2; color: Theme.accent
-                            anchors { left: parent.left; leftMargin: 2; verticalCenter: parent.verticalCenter } }
+                // the chosen row is a solid block, like a selection on an old computer
+                color: index === win.current ? Theme.fg : rm.containsMouse ? Theme.bg2 : "transparent"
+                Rectangle { visible: index === win.current; width: 6; height: parent.height; color: Theme.accent }
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
                 Item {
                     id: ic; width: 36; height: 36
                     anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
 Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
                             source: modelData.app ? Quickshell.iconPath(modelData.app.icon, "application-x-executable") : "" }
-                    Icon { anchors.centerIn: parent; visible: !modelData.app; name: modelData.icon || "frame"; size: 24; color: Theme.fg }
+                    Icon { anchors.centerIn: parent; visible: !modelData.app; name: modelData.icon || "frame"; size: 24
+                           color: index === win.current ? Theme.bg : Theme.fg }
                 }
                 Column {
                     anchors { left: ic.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1 }
-                    PText { width: parent.width; text: modelData.s || ""; color: Theme.muted; font.pixelSize: Theme.textS }
+PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1; color: index === win.current ? Theme.bg : Theme.fg }
+                    PText { width: parent.width; text: modelData.s || ""; font.pixelSize: Theme.textS
+                            color: index === win.current ? Theme.alpha(Theme.bg, 0.7) : Theme.muted }
                 }
                 MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onEntered: win.current = index; onClicked: win.run(index) }
@@ -244,9 +247,9 @@ PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1 
             PText { id: appsTitle; text: "Apps"; color: Theme.muted; font.pixelSize: Theme.textS }
             GridView {
                 id: appGrid
-                anchors { top: appsTitle.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: hints.top; bottomMargin: 12 }
+                anchors { top: appsTitle.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: hints.top; bottomMargin: 16 }
                 clip: true
-                cellWidth: width / 6; cellHeight: 100
+                cellWidth: width / 6; cellHeight: height / Math.max(1, Math.floor(height / 96))
                 boundsBehavior: Flickable.StopAtBounds
                 // the ones you use most first, then every other app A to Z
                 model: { const r = Apps.recent.slice(0, 6), ids = r.map(a => a.id)
@@ -256,7 +259,8 @@ PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1 
                     width: appGrid.cellWidth; height: appGrid.cellHeight
                     Rectangle {
                         anchors { fill: parent; margins: 3 }
-                        radius: Theme.radius
+                        radius: 0
+                        border.width: am.containsMouse ? Theme.stroke : 0; border.color: Theme.line
                         color: am.containsMouse ? Theme.bg3 : "transparent"
                         Behavior on color { ColorAnimation { duration: Theme.fast } }
                         Image { id: ai; width: 40; height: 40; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 14 }
@@ -277,7 +281,7 @@ PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1 
                     Row {
                         required property var modelData
                         spacing: 8
-                        Rectangle { width: 22; height: 22; radius: 4; color: Theme.bg3
+                        Rectangle { width: 22; height: 22; color: Theme.bg3; border.width: Theme.stroke; border.color: Theme.line
                                     PText { anchors.centerIn: parent; text: modelData[0]; font.pixelSize: Theme.textS; color: Theme.fg } }
                         PText { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: Theme.muted; font.pixelSize: Theme.textS }
                     }

@@ -32,9 +32,13 @@ Singleton {
         return scene && m ? m[1] : ""
     }
 
-    // sizes: sharp, small corners; type sizes that land on the pixel font's grid
-    readonly property int radius: 6
-    readonly property int radiusBig: 10
+    // sizes: square pixel corners, solid 2px outlines, hard drop shadows (no blur, no glow);
+    // type sizes that land on the pixel font's grid
+    readonly property int radius: 0
+    readonly property int radiusBig: 0
+    readonly property int stroke: 2
+    readonly property int shadow: 6                 // how far the hard shadow sits down and right
+    readonly property color shadowColor: Qt.darker(accent, 1.7)   // a dark shade of the accent, solid
     readonly property int pad: 12
     readonly property int textS: 13
     readonly property int text: 15

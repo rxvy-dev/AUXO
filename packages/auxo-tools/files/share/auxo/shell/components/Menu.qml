@@ -16,7 +16,6 @@ PopupWindow {
     function openAt(item) { anchor.item = item; visible = true }
     Panel {
         anchors.fill: parent
-        accentEdge: false
         Column {
             id: col
             anchors { fill: parent; margins: 6 }

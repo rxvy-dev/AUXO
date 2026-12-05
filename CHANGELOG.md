@@ -2,7 +2,16 @@
 
 ## 5.6.1
 
-### Less noise, same pixel look
+### A sharper pixel look
+- **Square pixel panels everywhere in the shell:** solid 2px outlines and a hard drop shadow in
+  a dark shade of your accent, like windows on an old computer. No rounded corners, no glow.
+- **Title bars:** the launcher and the screenshot panel get a pixel title bar.
+- **Solid selections:** the chosen search result and power button are a solid block.
+- **Tiles in the control center are keys:** they sit on a hard shadow and press down when you
+  click them; "on" is solid accent.
+- **The island** is square with a hard shadow; its glow and wobble are gone.
+
+### Less noise
 - **The launcher (Super)** is just search and your apps now: the apps you use most, then every
   app A to Z. The clock, CPU meter and calendar that repeated the bar are gone, and so are the
   quick-action buttons that repeated the apps. A small line shows what else the box does

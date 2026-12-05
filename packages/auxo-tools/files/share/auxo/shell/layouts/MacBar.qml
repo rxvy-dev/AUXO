@@ -58,7 +58,7 @@ PanelWindow {
         // the logo menu (like the Apple menu)
         Item {
             width: 30; height: 22
-            Rectangle { anchors.fill: parent; radius: 5; color: lm.containsMouse ? Theme.alpha(Theme.fg, 0.14) : "transparent" }
+            Rectangle { anchors.fill: parent; radius: 0; color: lm.containsMouse ? Theme.alpha(Theme.fg, 0.14) : "transparent" }
             AuxoLogo { width: 15; height: 15; anchors.centerIn: parent }
             MouseArea {
                 id: lm; anchors.fill: parent; hoverEnabled: true
@@ -76,7 +76,7 @@ PanelWindow {
         // the focused app, bold
         Item {
             width: appText.implicitWidth + 18; height: 22
-            Rectangle { anchors.fill: parent; radius: 5; color: am.containsMouse ? Theme.alpha(Theme.fg, 0.14) : "transparent" }
+            Rectangle { anchors.fill: parent; radius: 0; color: am.containsMouse ? Theme.alpha(Theme.fg, 0.14) : "transparent" }
             Text { id: appText; anchors.centerIn: parent; text: bar.appName; color: Theme.fg
                    font { family: bar.sans; pixelSize: 13; weight: Font.Bold } }
             MouseArea { id: am; anchors.fill: parent; hoverEnabled: true
@@ -91,7 +91,7 @@ PanelWindow {
             Item {
                 required property var modelData
                 width: mt.implicitWidth + 18; height: 22
-                Rectangle { anchors.fill: parent; radius: 5; color: mm.containsMouse ? Theme.alpha(Theme.fg, 0.14) : "transparent" }
+                Rectangle { anchors.fill: parent; radius: 0; color: mm.containsMouse ? Theme.alpha(Theme.fg, 0.14) : "transparent" }
                 Text { id: mt; anchors.centerIn: parent; text: modelData.t; color: Theme.fg
                        font { family: bar.sans; pixelSize: 13; weight: Font.Medium } }
                 MouseArea { id: mm; anchors.fill: parent; hoverEnabled: true
@@ -114,10 +114,10 @@ PanelWindow {
             width: 18; height: 16; anchors.verticalCenter: parent.verticalCenter
             Column {
                 anchors.centerIn: parent; spacing: 3
-                Rectangle { width: 16; height: 6; radius: 3; color: "transparent"; border.color: Theme.fg; border.width: 1.4
-                            Rectangle { width: 4; height: 4; radius: 2; color: Theme.fg; x: 1; anchors.verticalCenter: parent.verticalCenter } }
-                Rectangle { width: 16; height: 6; radius: 3; color: "transparent"; border.color: Theme.fg; border.width: 1.4
-                            Rectangle { width: 4; height: 4; radius: 2; color: Theme.fg; x: 11; anchors.verticalCenter: parent.verticalCenter } }
+                Rectangle { width: 16; height: 6; radius: 0; color: "transparent"; border.color: Theme.fg; border.width: 1.4
+                            Rectangle { width: 4; height: 4; radius: 0; color: Theme.fg; x: 1; anchors.verticalCenter: parent.verticalCenter } }
+                Rectangle { width: 16; height: 6; radius: 0; color: "transparent"; border.color: Theme.fg; border.width: 1.4
+                            Rectangle { width: 4; height: 4; radius: 0; color: Theme.fg; x: 11; anchors.verticalCenter: parent.verticalCenter } }
             }
             MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleControl() }
         }

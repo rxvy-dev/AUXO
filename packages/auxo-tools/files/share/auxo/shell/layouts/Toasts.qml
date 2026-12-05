@@ -32,7 +32,6 @@ margins { right: 12; top: 10; bottom: 10 + (Config.layout === "windows" ? 50 : C
             Panel {
                 required property var modelData
                 width: col.width; height: card.implicitHeight + 8
-                accentEdge: true
                 NotifCard { id: card; anchors { fill: parent; margins: 4 }
 n: modelData; color: "transparent"; border.width: 0; compact: true }
                 Timer { interval: 5200; running: !hov.hovered; onTriggered: win.shown = win.shown.filter(x => x !== modelData) }

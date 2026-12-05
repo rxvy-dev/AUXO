@@ -14,11 +14,12 @@ Rectangle {
     signal rightClicked()
     implicitWidth: label ? 84 : 36
     implicitHeight: label ? 72 : 36
-    radius: Theme.radius
+    radius: 0
     color: active ? Theme.accent : mouse.containsMouse ? Theme.bg3 : "transparent"
+    border.width: mouse.containsMouse && !active ? Theme.stroke : 0
+    border.color: Theme.line
     Behavior on color { ColorAnimation { duration: Theme.fast } }
-    scale: mouse.pressed ? 0.92 : 1
-    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+    transform: Translate { y: mouse.pressed ? 2 : 0 }
 
     Column {
         anchors.centerIn: parent

@@ -32,20 +32,25 @@ Sheet {
             Keys.onEscapePressed: Shell.power = false
             Repeater {
                 model: o.items
-                Rectangle {
+                Item {
                     required property var modelData
                     required property int index
                     readonly property bool hot: o.current === index
-                    width: 128; height: 128; radius: Theme.radiusBig
-                    color: hot ? Theme.bg3 : Theme.bg2
-                    border.width: hot ? 2 : 1; border.color: hot ? Theme.accent : Theme.line
-                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    width: 128; height: 128
+                    Rectangle { x: Theme.shadow; y: Theme.shadow; width: parent.width; height: parent.height
+                                color: Theme.shadowColor }
+                    Rectangle {   // the chosen one is a solid block
+                        anchors.fill: parent
+                        color: hot ? Theme.fg : Theme.bg2
+                        border.width: Theme.stroke; border.color: hot ? Theme.fg : Theme.line
+                        Rectangle { visible: hot; width: parent.width; height: 6; color: Theme.accent }
+                    }
                     Column {
                         anchors.centerIn: parent; spacing: 14
                         Icon { anchors.horizontalCenter: parent.horizontalCenter; name: modelData.icon; size: 36
-                               color: Theme.fg }
+                               color: hot ? Theme.bg : Theme.fg }
                         PText { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t; font.pixelSize: Theme.text
-                                color: hot ? Theme.fg : Theme.muted }
+                                color: hot ? Theme.bg : Theme.muted }
                     }
                     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onEntered: o.current = index; onClicked: o.run(index) }

@@ -53,18 +53,11 @@ PanelWindow {
         notif: [500, Math.max(92, notifCard.implicitHeight + 20)], control: [560, Math.min(700, control.implicitHeight + 32)]
     })
 
-    // the glow behind the pill
-    Repeater {
-        model: 3
-        Rectangle {
-            anchors.centerIn: pill
-            width: pill.width + (index + 1) * 6; height: pill.height + (index + 1) * 6
-            radius: pill.radius + (index + 1) * 3
-            color: "transparent"
-            border.width: 2; border.color: Theme.accent
-            opacity: (win.mode === "idle" ? 0.05 : 0.11) / (index + 1)
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-        }
+    // a hard pixel shadow under the island
+    Rectangle {
+        x: pill.x + Theme.shadow; y: pill.y + Theme.shadow
+        width: pill.width; height: pill.height
+        color: Theme.shadowColor
     }
 
     Rectangle {
@@ -73,13 +66,13 @@ PanelWindow {
         y: 8
         width: win.sizes[win.mode][0]
         height: win.sizes[win.mode][1]
-        radius: win.mode === "idle" ? 10 : 16
+        radius: 0
         color: "#000000"
-        border.width: 1
-        border.color: win.mode === "idle" ? Theme.alpha(Theme.accent, 0.35) : Theme.line
+        border.width: Theme.stroke
+        border.color: Theme.line
         clip: true
-        Behavior on width { SpringAnimation { spring: 4.2; damping: 0.32; epsilon: 0.5; mass: 0.8 } }
-        Behavior on height { SpringAnimation { spring: 4.2; damping: 0.32; epsilon: 0.5; mass: 0.8 } }
+        Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
         Behavior on radius { NumberAnimation { duration: Theme.normal } }
         Behavior on border.color { ColorAnimation { duration: Theme.normal } }
 
@@ -102,8 +95,6 @@ PanelWindow {
                 id: launchLogo
                 width: 18; height: 18
                 anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                scale: lm.containsMouse ? 1.18 : 1
-                Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutBack } }
                 MouseArea { id: lm; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleLauncher() }
             }
@@ -114,7 +105,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 8
                 Rectangle {
-                    width: 22; height: 22; radius: 4; color: Theme.bg3; clip: true
+                    width: 22; height: 22; radius: 0; color: Theme.bg3; clip: true
                     anchors.verticalCenter: parent.verticalCenter
                     Image { anchors.fill: parent; source: Media.art; fillMode: Image.PreserveAspectCrop; smooth: false }
                 }
@@ -149,7 +140,7 @@ spacing: 12
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 100; height: 8; radius: 2; color: Theme.bg3
+                width: parent.width - 100; height: 8; radius: 0; color: Theme.bg3
                 Rectangle {
                     height: parent.height; radius: 2
                     width: parent.width * Math.min(1, win.osdKind === "brightness" ? Brightness.value : Audio.muted ? 0 : Audio.volume)
