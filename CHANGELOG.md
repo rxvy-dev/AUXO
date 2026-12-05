@@ -1,5 +1,45 @@
 # Changelog
 
+## 5.7 Aurora
+
+### Play
+- **Chess with Axo, rebuilt:** a real-looking board (walnut and maple, ebony, rosewood, marble or
+  a green tournament board) with turned Staunton pieces lit from one side, each casting a
+  shadow. Pieces slide and knock on the wood, there's a bar that shows who's ahead, a clock
+  (blitz or rapid), arrows and circles with the right mouse button, and you can click any move
+  to look back through the game. Save or copy the game as PGN, and see your record against each
+  level. The old pixel board and pieces are still in Settings.
+- **Axo Jump:** a pixel runner. Axo jumps bugs, and glitches once you get far.
+- **Minesweeper**, with Axo as the face button. Easy, Medium and Hard; best times are kept.
+
+### Axo
+- **Outfits:** a cap, beanie, crown, Santa hat, wizard hat, headphones, shades, bow tie or
+  scarf, all free in Settings → Axo. Or draw your own in Auxo Paint.
+- **Pets:** a cat, a drone, a slime or a baby Axo sits with him and follows him around.
+
+### New apps
+- **Auxo Music:** plays the music in your Music folder: albums with their covers, artists,
+  playlists and liked songs, a pixel visualizer, and it shows in the island and to Axo.
+- **Auxo Paint:** a pixel editor. Make a wallpaper (scaled up sharp to fit your screen) or an
+  outfit for Axo, drawn right on top of him.
+
+### Desktop
+- **Live wallpapers:** four animated pixel scenes: an aurora sky, rain on a city, a snowy peak
+  and a day-and-night sky that follows the clock. Settings → Look → Live wallpaper.
+- **Game overlay:** FPS and frame time, CPU and GPU temperature and load, RAM and VRAM, the clock
+  and the battery, in your accent, in games from Steam, Lutris and Heroic. Right Shift + F12
+  hides it. Settings → System → Game overlay, or `auxo-tweak overlay on`.
+- **Auxo Mono icons:** Auxo's own one-colour line icons in your accent, for apps, folders, files
+  and devices. A choice in Settings → Look → Icons; Papirus stays the default.
+
+### Install and boot
+- **Encrypted install:** tick "Encrypt the disk" (off by default). Everything but a small boot
+  partition is encrypted with LUKS2, and the PC asks for the password once at every start.
+- **Faster start:** new installs get an initramfs made for their own PC and a 2-second boot menu
+  (`sudo auxo-tweak fastboot on` does the same on an older install).
+- **Smaller ISO:** firmware for ARM boards and phones, which no PC loads, is left out.
+- `auxo-update` adds what the new apps need on older installs.
+
 ## 5.6.1
 
 ### A sharper pixel look

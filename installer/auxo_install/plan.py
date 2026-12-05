@@ -435,6 +435,8 @@ def build_plan(cfg, env):
         acts.append(tweak(T, "grub-theme", cfg.style))       # the boot menu matches the style
     if desktop != "none":
         acts.append(tweak(T, "bootanim", "on"))             # the Plymouth splash in your accent
+    # a faster start: an initramfs made for this PC (built in step 9) and a 2 s boot menu
+    acts.append(tweak(T, "fastboot", "on", "--no-initramfs", "--no-grub"))
     if "drivers" in extras:
         acts.append(tweak(T, "drivers", "--prune", "--no-initramfs"))
     if "nvidia" in extras:

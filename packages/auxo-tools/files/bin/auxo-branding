@@ -3,11 +3,11 @@
 # package on install and by auxo-update after updates (base-files owns these files).
 cat > /etc/os-release <<'OS'
 NAME="Auxo GNU/Linux"
-PRETTY_NAME="Auxo GNU/Linux 5.6 Eclipse"
+PRETTY_NAME="Auxo GNU/Linux 5.7 Aurora"
 ID=auxo
 ID_LIKE=void
-VERSION_ID="5.6"
-VERSION="5.6 Eclipse"
+VERSION_ID="5.7"
+VERSION="5.7 Aurora"
 VERSION_CODENAME=eclipse
 BUILD_ID=rolling
 ANSI_COLOR="38;2;225;29;46"

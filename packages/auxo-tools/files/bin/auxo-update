@@ -73,6 +73,19 @@ if [[ -L /etc/runit/runsvdir/default/greetd ]] && ! xbps-query sddm >/dev/null 2
   else note "couldn't switch to the new login screen; try later: sudo auxo-tweak login sddm"; fi
 fi
 
+# 5.7: what the new apps need (Auxo Music plays and reports what's on; the game overlay is MangoHud).
+# Only on installs with a desktop; a package that isn't there is skipped.
+if [[ ! "$(conf DESKTOP)" =~ ^(none|)$ ]]; then
+  need=()
+  for p in python3-pyqt6-multimedia python3-pyqt6-dbus python3-mutagen; do
+    xbps-query "$p" >/dev/null 2>&1 || need+=("$p")
+  done
+  if (( ${#need[@]} )); then
+    step "New in Auxo 5.7"
+    $SUDO xbps-install -y "${need[@]}" || note "couldn't install ${need[*]} (Auxo Music needs them)"
+  fi
+fi
+
 # keep Auxo's name in os-release if base-files was updated
 command -v auxo-branding >/dev/null && $SUDO auxo-branding >/dev/null 2>&1
 

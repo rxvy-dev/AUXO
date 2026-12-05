@@ -30,7 +30,7 @@
 
 #include "axo_pixel.h"
 
-#define VERSION "5.6 Eclipse"
+#define VERSION "5.7 Aurora"
 #define MAXF 8
 #define MAXW 200 /* the layout never grows past this on huge framebuffer consoles */
 #define MAXH 64

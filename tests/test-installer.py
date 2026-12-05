@@ -430,6 +430,9 @@ try:
 except ImportError:
     print("  (pyte not installed — skipping: pip install pyte)")
 
+_T, _s, _n, _fl = dry_run(InstallConfig(disk="/dev/sda", username="a", password="p", hostname="auxo"), Env(efi=True))
+check("fast boot: a small initramfs for this PC and a 2 s menu", has(_fl, "auxo-tweak fastboot on"))
+
 print("▲ encrypted install")
 def _grub(T):
     open(f"{T}/etc/default/grub", "w").write('GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n')

@@ -63,14 +63,14 @@ DESKTOP_INFO = {
 
 
 def release():
-    """The version and codename from os-release ("5.6 Eclipse"), for the header."""
+    """The version and codename from os-release ("5.7 Aurora"), for the header."""
     try:
         d = dict(l.rstrip().split("=", 1) for l in open("/etc/os-release") if "=" in l)
         if d.get("ID") == "auxo" and d.get("VERSION"):
             return d["VERSION"].strip('"')
     except OSError:
         pass
-    return "5.6 Eclipse"
+    return "5.7 Aurora"
 
 def conf():
     out = {}

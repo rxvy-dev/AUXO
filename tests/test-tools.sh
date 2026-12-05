@@ -256,6 +256,12 @@ check "the splash runs from runit, with a watchdog" "grep -q 'plymouthd --mode=b
 out=$(AUXO_DRY_RUN=1 "$T" bootanim on 2>&1)
 check "bootanim on: the Plymouth splash" "echo \"\$out\" | grep -q 'splash'"
 
+echo "▲ fast boot"
+"$T" fastboot on --no-initramfs --no-grub >/dev/null 2>&1
+check "fastboot on: hostonly + zstd initramfs"  "grep -q 'hostonly=\"yes\"' $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf && grep -q zstd $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf"
+check "…and a 2 s boot menu"                    "grep -q '^GRUB_TIMEOUT=2' $ROOT/etc/default/grub"
+"$T" fastboot off --no-initramfs --no-grub >/dev/null 2>&1
+check "fastboot off puts it back"               "! test -f $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf && grep -q '^GRUB_TIMEOUT=5' $ROOT/etc/default/grub"
 echo "▲ Auxo Mono icons"
 "$T" look set icons=mono --user alex >/dev/null 2>&1
 MONO="$ROOT/home/alex/.local/share/icons/Auxo-Mono"
@@ -403,6 +409,7 @@ check "package update repairs old installs"   "grep -q '^vt = 7' $ROOT/etc/greet
 "$T" login sddm --user alex >/dev/null 2>&1
 check "login sddm: back to the Auxo login screen" "enabled sddm && ! enabled greetd && ! enabled agetty-tty1 && grep -q 'LOGIN=\"sddm\"' $ROOT/etc/auxo/auxo.conf"
 check "auxo-update moves old installs to SDDM once" "grep -q 'auxo-tweak login sddm' $PKG/bin/auxo-update && grep -q 'conf LOGIN' $PKG/bin/auxo-update"
+check "auxo-update adds what 5.7's apps need" "grep -q python3-pyqt6-multimedia $PKG/bin/auxo-update"
 rm -f "$ROOT/usr/bin/tuigreet"; unmark greetd tuigreet
 
 echo "▲ sound (PipeWire)"

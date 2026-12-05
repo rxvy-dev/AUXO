@@ -43,6 +43,12 @@ for f in mellanox liquidio qed qlogic netronome cxgb3 cxgb4 bnx2x myri10ge* vxge
          hfi1_* "ql2*.bin*" "cbfw*.bin*" "ct2fw*.bin*" "ctfw*.bin*" "phanfw.bin*" ixp4xx intel/ice; do
   rm -rf "${fw:?}"/$f
 done
+# 2b. AUXO 5.7: firmware for ARM boards and phones (Snapdragon, i.MX, Rockchip, Amlogic, MediaTek
+#     Chromebook chips, Mali/PowerVR) and server-only parts. An x86-64 PC never loads these.
+for f in qcom arm imx meson rockchip nxp dpaa2 inside-secure powervr vpu amphion cnm "s5p-*" "qat_*" \
+         mrvl/prestera "mediatek/mt81*" "mediatek/mt83*" "mediatek/mt86*" "mediatek/mt88*" "mediatek/mt89*"; do
+  rm -rf "${fw:?}"/$f
+done
 # 3. Docs and man pages for other languages (English stays; man works as normal)
 rm -rf "$ROOTFS"/usr/share/doc/* "$ROOTFS"/usr/share/gtk-doc
 for d in "$ROOTFS"/usr/share/man/*/; do
