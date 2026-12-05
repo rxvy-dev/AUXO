@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Auxo Paint
+GenericName=Pixel art editor
+Comment=Draw pixel-art wallpapers and outfits for Axo
+Exec=auxo-paint %f
+Icon=auxo-paint
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;
+Keywords=paint;pixel;art;draw;wallpaper;axo;outfit;sprite;

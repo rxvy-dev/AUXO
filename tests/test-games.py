@@ -160,9 +160,44 @@ check("Minesweeper shows the board, the counter and Axo", not w.grab().isNull() 
       and not w.face.icon().isNull())
 w.pick.setCurrentIndex(w.pick.findData("hard"))
 check("Hard is 30×16", w.game.w == 30 and w.game.h == 16)
-for name in ("auxo-jump", "auxo-mines"):
+print("▲ Auxo Paint")
+P = load("auxo-paint")
+bindir = tempfile.mkdtemp()
+calls = os.path.join(bindir, "calls")
+for tool in ("auxo-axo", "auxo-tweak"):
+    open(os.path.join(bindir, tool), "w").write(f'#!/bin/sh\necho "{tool} $*" >> {calls}\n')
+    os.chmod(os.path.join(bindir, tool), 0o755)
+os.environ["PATH"] = bindir + ":" + os.environ["PATH"]
+from PyQt6.QtGui import QColor  # noqa: E402
+po = P.Paint(outfit=True)
+po.canvas.img.setPixelColor(A.OX + 4, A.OY - 1, QColor("#00ff00"))
+saved = po.save()
+data = json.load(open(saved))
+check("an outfit saves where auxo-axo reads it, relative to Axo", data["pixels"] == [[4, -1, "#00ff00"]]
+      and saved == os.path.expanduser("~/.config/auxo/axo-outfit.json"))
+check("…and Axo puts it on", "auxo-axo outfit custom" in open(calls).read())
+check("drawing it again: the outfit loads back", P.Paint(outfit=True).outfit_pixels() == [[4, -1, "#00ff00"]])
+os.environ["AUXO_PAINT_NAME"] = "test-wall"
+pw = P.Paint()
+pw.canvas.img.setPixelColor(0, 0, QColor("#ff0000"))
+path = pw.save(set_wallpaper=True)
+from PyQt6.QtGui import QImage  # noqa: E402
+big = QImage(path)
+sw, sh = P.screen_size()
+check("a wallpaper is scaled up with whole pixels to cover the screen", big.width() >= sw and big.height() >= sh
+      and big.width() % 320 == 0 and big.pixelColor(1, 1).name() == "#ff0000")
+check("…the small original is kept to edit again, and it's set as the wallpaper",
+      os.path.exists(path.replace(".png", ".small.png")) and f"auxo-tweak wallpaper {path}" in open(calls).read())
+pw.canvas.snapshot()
+pw.canvas.img.setPixelColor(5, 5, QColor("#00ff00"))
+pw.canvas.undo()
+check("undo", pw.canvas.img.pixelColor(5, 5).name() != "#00ff00")
+pw.canvas.color = QColor("#123456")
+pw.canvas.fill(P.QPoint(100, 100) if hasattr(P, "QPoint") else __import__("PyQt6.QtCore").QtCore.QPoint(100, 100))
+check("fill fills the area", pw.canvas.img.pixelColor(200, 150).name() == "#123456")
+for name in ("auxo-jump", "auxo-mines", "auxo-paint"):
     desk = open(f"{PKG}/applications/{name}.desktop").read()
-    check(f"{name}: in Games, with its own icon", f"Exec={name}" in desk and "Game;" in desk
+    check(f"{name}: in the menu, with its own icon", f"Exec={name}" in desk and ("Game;" in desk or "Graphics;" in desk)
           and os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/{name}.svg"))
 
 print(f"\n{passed} passed, {failed} failed", flush=True)

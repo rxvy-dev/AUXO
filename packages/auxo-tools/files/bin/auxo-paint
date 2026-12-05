@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""auxo-paint — Auxo Paint: draw pixel-art wallpapers, and outfits for Axo.
+
+  auxo-paint                 a new wallpaper (320×180 pixels; it's scaled up crisp to your screen)
+  auxo-paint --outfit        draw an outfit on Axo; Save puts it on him
+  auxo-paint FILE.png        open a picture
+
+  B pencil · E eraser · G fill · I colour picker · Ctrl+Z undo · Ctrl+Y redo · +/- zoom · H grid
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_ui as U  # noqa: E402
+from PyQt6.QtCore import QPoint, QRect, QSize, Qt, pyqtSignal  # noqa: E402
+from PyQt6.QtGui import QColor, QIcon, QImage, QKeySequence, QPainter, QPen, QShortcut  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QButtonGroup, QColorDialog, QComboBox, QFileDialog,  # noqa: E402
+                             QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QScrollArea,
+                             QVBoxLayout, QWidget)
+
+SIZES = {"Small · 160×90": (160, 90), "Medium · 320×180": (320, 180), "Large · 480×270": (480, 270)}
+# a palette that suits pixel art: darks, greys, warm and cool ramps, the Auxo red
+PALETTE = ["#000000", "#1a1820", "#3a3640", "#6b6573", "#a8a2b0", "#ffffff", "#5c1018", "#a8142a", "#e11d2e",
+           "#ff5a3c", "#ff9a3c", "#ffd23c", "#fff3a0", "#2d6a3a", "#3ddc84", "#a8f0b0", "#0e3a5c", "#1f6fb3",
+           "#5ea8ff", "#a8d8ff", "#3a1f5c", "#7a3fb3", "#c084fc", "#ff8fc6", "#5c3a24", "#a8683a", "#e0a878"]
+OUTFIT_FILE = os.path.expanduser("~/.config/auxo/axo-outfit.json")
+WALL_DIR = os.path.expanduser("~/Pictures/Wallpapers")
+
+
+def screen_size():
+    s = QApplication.primaryScreen()
+    if s:
+        g = s.geometry()
+        return int(g.width() * s.devicePixelRatio()), int(g.height() * s.devicePixelRatio())
+    return 2560, 1440
+
+
+class Canvas(QWidget):
+    """The picture, zoomed with whole pixels, with a grid and (for outfits) Axo underneath."""
+    edited = pyqtSignal()
+    picked = pyqtSignal(QColor)
+
+    def __init__(self, w, h, under=None):
+        super().__init__()
+        self.img = QImage(w, h, QImage.Format.Format_ARGB32)
+        self.img.fill(QColor(0, 0, 0, 0) if under is not None else QColor("#1a1820"))
+        self.under = under            # Axo's picture to draw on (outfit mode)
+        self.zoom = 4
+        self.grid = True
+        self.tool = "pencil"
+        self.color = QColor("#e11d2e")
+        self.undo_stack, self.redo_stack = [], []
+        self.drawing = False
+        self.last = None
+        self.fit()
+
+    def fit(self):
+        self.setFixedSize(self.img.width() * self.zoom, self.img.height() * self.zoom)
+        self.update()
+
+    def set_zoom(self, z):
+        self.zoom = max(1, min(48, z))
+        self.fit()
+
+    def cell(self, pos):
+        x, y = int(pos.x() // self.zoom), int(pos.y() // self.zoom)
+        return QPoint(x, y) if 0 <= x < self.img.width() and 0 <= y < self.img.height() else None
+
+    def snapshot(self):
+        self.undo_stack.append(self.img.copy())
+        self.undo_stack = self.undo_stack[-80:]
+        self.redo_stack.clear()
+
+    def undo(self):
+        if self.undo_stack:
+            self.redo_stack.append(self.img.copy())
+            self.img = self.undo_stack.pop()
+            self.update()
+            self.edited.emit()
+
+    def redo(self):
+        if self.redo_stack:
+            self.undo_stack.append(self.img.copy())
+            self.img = self.redo_stack.pop()
+            self.update()
+            self.edited.emit()
+
+    def put(self, p):
+        if self.tool == "eraser":
+            self.img.setPixelColor(p, QColor(0, 0, 0, 0) if self.under is not None else QColor("#1a1820"))
+        else:
+            self.img.setPixelColor(p, self.color)
+
+    def line(self, a, b):
+        """Every pixel from a to b (Bresenham), so fast strokes don't leave gaps."""
+        x0, y0, x1, y1 = a.x(), a.y(), b.x(), b.y()
+        dx, dy = abs(x1 - x0), -abs(y1 - y0)
+        sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
+        err = dx + dy
+        while True:
+            self.put(QPoint(x0, y0))
+            if x0 == x1 and y0 == y1:
+                break
+            e2 = 2 * err
+            if e2 >= dy:
+                err += dy
+                x0 += sx
+            if e2 <= dx:
+                err += dx
+                y0 += sy
+
+    def fill(self, p):
+        target = self.img.pixel(p)
+        new = self.color.rgba()
+        if target == new:
+            return
+        todo = [(p.x(), p.y())]
+        w, h = self.img.width(), self.img.height()
+        while todo:
+            x, y = todo.pop()
+            if 0 <= x < w and 0 <= y < h and self.img.pixel(x, y) == target:
+                self.img.setPixel(x, y, new)
+                todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+
+    def mousePressEvent(self, e):
+        p = self.cell(e.position())
+        if not p:
+            return
+        if self.tool == "picker" or e.button() == Qt.MouseButton.RightButton:
+            c = self.img.pixelColor(p)
+            if c.alpha():
+                self.picked.emit(c)
+            return
+        self.snapshot()
+        if self.tool == "fill":
+            self.fill(p)
+        else:
+            self.put(p)
+            self.drawing, self.last = True, p
+        self.update()
+        self.edited.emit()
+
+    def mouseMoveEvent(self, e):
+        if self.drawing:
+            p = self.cell(e.position())
+            if p:
+                self.line(self.last, p)
+                self.last = p
+                self.update()
+
+    def mouseReleaseEvent(self, _e):
+        if self.drawing:
+            self.drawing = False
+            self.edited.emit()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        z = self.zoom
+        w, h = self.img.width(), self.img.height()
+        for y in range(0, h, 2):                      # a checkerboard where it's see-through
+            for x in range(0, w, 2):
+                p.fillRect(x * z, y * z, 2 * z, 2 * z, QColor("#24222a" if (x + y) % 4 else "#2c2a32"))
+        if self.under is not None:
+            p.setOpacity(0.55)
+            p.drawImage(QRect(0, 0, w * z, h * z), self.under)
+            p.setOpacity(1)
+        p.drawImage(QRect(0, 0, w * z, h * z), self.img)
+        if self.grid and z >= 6:
+            p.setPen(QPen(QColor(255, 255, 255, 28), 1))
+            for x in range(w + 1):
+                p.drawLine(x * z, 0, x * z, h * z)
+            for y in range(h + 1):
+                p.drawLine(0, y * z, w * z, y * z)
+        p.end()
+
+
+class Paint(QWidget):
+    def __init__(self, outfit=False, path=None):
+        super().__init__()
+        self.outfit = outfit
+        self.path = None
+        self.setWindowIcon(QIcon.fromTheme("auxo-paint"))
+        self.resize(1200, 780)
+        c = U.colors()
+        self.setStyleSheet(U.qss(c) + f"""
+            QPushButton#swatch {{ border: 2px solid {c["line"]}; padding: 0; border-radius: 0; }}
+            QPushButton#swatch:checked {{ border: 2px solid {c["fg"]}; }}
+            QPushButton#tool {{ border-radius: 0; padding: 8px 10px; text-align: left; }}
+            QLabel#title {{ font-family: "{U.PIXEL}"; font-size: 18pt; }}""")
+        if outfit:
+            import auxo_axo_art as A
+            import auxo_games as G
+            under, _n = G.axo_image("idle", 0, c["accent"], c["accent2"])
+            self.canvas = Canvas(A.W, A.H, under=under)
+            self.canvas.set_zoom(22)
+            self.load_outfit()
+        else:
+            self.canvas = Canvas(320, 180)
+            self.canvas.set_zoom(3)
+            if path:
+                self.open(path)
+        self.canvas.picked.connect(self.set_color)
+        self.canvas.edited.connect(self.update_title)
+        self.build()
+        self.update_title()
+
+    def build(self):
+        root = QHBoxLayout(self)
+        side = QVBoxLayout()
+        title = QLabel("Axo outfit" if self.outfit else "Paint")
+        title.setObjectName("title")
+        side.addWidget(title)
+        hint = QLabel("Draw on Axo. The faint robot is only a guide: what you draw is what he wears, and it "
+                      "moves with him." if self.outfit else
+                      "Draw small: when you save, the picture is scaled up with crisp pixels to your screen.")
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        side.addWidget(hint)
+        self.tools = QButtonGroup(self)
+        for key, text, sc in (("pencil", "Pencil", "B"), ("eraser", "Eraser", "E"), ("fill", "Fill", "G"),
+                              ("picker", "Colour picker", "I")):
+            b = QPushButton(f"{text}    {sc}")
+            b.setObjectName("tool")
+            b.setCheckable(True)
+            b.setChecked(key == "pencil")
+            b.clicked.connect(lambda _c=False, k=key: self.set_tool(k))
+            self.tools.addButton(b)
+            side.addWidget(b)
+            QShortcut(QKeySequence(sc), self, activated=lambda k=key, b=b: (b.setChecked(True), self.set_tool(k)))
+        side.addSpacing(8)
+        grid = QGridLayout()
+        grid.setSpacing(4)
+        self.swatches = QButtonGroup(self)
+        for i, h in enumerate(PALETTE):
+            b = QPushButton()
+            b.setObjectName("swatch")
+            b.setCheckable(True)
+            b.setFixedSize(28, 28)
+            b.setStyleSheet(f"background: {h};")
+            b.clicked.connect(lambda _c=False, h=h: self.set_color(QColor(h)))
+            self.swatches.addButton(b)
+            grid.addWidget(b, i // 6, i % 6)
+        side.addLayout(grid)
+        more = QPushButton("More colours…")
+        more.clicked.connect(self.choose_color)
+        side.addWidget(more)
+        self.current = QLabel()
+        self.current.setFixedHeight(28)
+        side.addWidget(self.current)
+        side.addStretch(1)
+        if not self.outfit:
+            self.size_box = QComboBox()
+            for name in SIZES:
+                self.size_box.addItem(name)
+            self.size_box.setCurrentIndex(1)
+            self.size_box.activated.connect(self.new_size)
+            side.addWidget(QLabel("Canvas size", objectName="muted"))
+            side.addWidget(self.size_box)
+            openb = QPushButton("Open a picture…")
+            openb.clicked.connect(lambda: self.open())
+            side.addWidget(openb)
+        save = QPushButton("Save and wear it" if self.outfit else "Save")
+        save.setObjectName("primary")
+        save.clicked.connect(self.save)
+        side.addWidget(save)
+        if not self.outfit:
+            setw = QPushButton("Save and set as wallpaper")
+            setw.clicked.connect(lambda: self.save(set_wallpaper=True))
+            side.addWidget(setw)
+        else:
+            clear = QPushButton("Take the outfit off")
+            clear.clicked.connect(self.take_off)
+            side.addWidget(clear)
+        holder = QWidget()
+        holder.setLayout(side)
+        holder.setFixedWidth(240)
+        root.addWidget(holder)
+        scroll = QScrollArea()
+        scroll.setWidget(self.canvas)
+        scroll.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        root.addWidget(scroll, 1)
+        QShortcut(QKeySequence("Ctrl+Z"), self, activated=self.canvas.undo)
+        QShortcut(QKeySequence("Ctrl+Y"), self, activated=self.canvas.redo)
+        QShortcut(QKeySequence("Ctrl+Shift+Z"), self, activated=self.canvas.redo)
+        QShortcut(QKeySequence("+"), self, activated=lambda: self.canvas.set_zoom(self.canvas.zoom + 1))
+        QShortcut(QKeySequence("="), self, activated=lambda: self.canvas.set_zoom(self.canvas.zoom + 1))
+        QShortcut(QKeySequence("-"), self, activated=lambda: self.canvas.set_zoom(self.canvas.zoom - 1))
+        QShortcut(QKeySequence("H"), self, activated=self.toggle_grid)
+        QShortcut(QKeySequence("Ctrl+S"), self, activated=self.save)
+        self.set_color(self.canvas.color)
+
+    def toggle_grid(self):
+        self.canvas.grid = not self.canvas.grid
+        self.canvas.update()
+
+    def set_tool(self, k):
+        self.canvas.tool = k
+
+    def set_color(self, c):
+        self.canvas.color = QColor(c)
+        self.current.setStyleSheet(f"background: {QColor(c).name()}; border: 2px solid {U.colors()['line']};")
+        self.current.setToolTip(QColor(c).name())
+
+    def choose_color(self):
+        c = QColorDialog.getColor(self.canvas.color, self, "Pick a colour")
+        if c.isValid():
+            self.set_color(c)
+
+    def update_title(self):
+        name = os.path.basename(self.path) if self.path else ("Axo's outfit" if self.outfit else "New wallpaper")
+        self.setWindowTitle(f"{name} — Auxo Paint")
+
+    def new_size(self, _i=None):
+        w, h = SIZES[self.size_box.currentText()]
+        self.canvas.snapshot()
+        img = QImage(w, h, QImage.Format.Format_ARGB32)
+        img.fill(QColor("#1a1820"))
+        p = QPainter(img)
+        p.drawImage(0, 0, self.canvas.img)
+        p.end()
+        self.canvas.img = img
+        self.canvas.set_zoom(max(1, min(1100 // w, 700 // h)))
+
+    def open(self, path=None):
+        if not path:
+            path, _f = QFileDialog.getOpenFileName(self, "Open a picture", os.path.expanduser("~/Pictures"),
+                                                   "Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.webp)")
+        if not path:
+            return
+        img = QImage(path)
+        if img.isNull():
+            return
+        if img.width() > 480 or img.height() > 270:   # a big photo: shrink it to pixel-art size
+            img = img.scaled(320, 180, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self.canvas.snapshot()
+        self.canvas.img = img.convertToFormat(QImage.Format.Format_ARGB32)
+        self.canvas.set_zoom(max(1, min(1100 // img.width(), 700 // img.height())))
+        self.path = path
+        self.update_title()
+
+    # ── outfits ──
+    def load_outfit(self):
+        import auxo_axo_art as A
+        try:
+            data = json.load(open(OUTFIT_FILE))
+        except (OSError, ValueError):
+            return
+        for x, y, h in data.get("pixels", []):
+            px, py = A.OX + x, A.OY + y
+            if 0 <= px < A.W and 0 <= py < A.H:
+                self.canvas.img.setPixelColor(px, py, QColor(h))
+
+    def outfit_pixels(self):
+        """The drawn pixels, relative to Axo's body (how auxo-axo wants them)."""
+        import auxo_axo_art as A
+        out = []
+        img = self.canvas.img
+        for y in range(img.height()):
+            for x in range(img.width()):
+                c = img.pixelColor(x, y)
+                if c.alpha() > 0:
+                    out.append([x - A.OX, y - A.OY, c.name()])
+        return out
+
+    def take_off(self):
+        import subprocess
+        subprocess.run(["auxo-axo", "outfit", "none"], check=False)
+        QMessageBox.information(self, "Axo", "Outfit off. Your drawing is still saved here for next time.")
+
+    # ── saving ──
+    def save(self, set_wallpaper=False):
+        import subprocess
+        if self.outfit:
+            pixels = self.outfit_pixels()
+            os.makedirs(os.path.dirname(OUTFIT_FILE), exist_ok=True)
+            with open(OUTFIT_FILE, "w") as f:
+                json.dump({"pixels": pixels}, f)
+            if pixels:
+                subprocess.run(["auxo-axo", "outfit", "custom"], check=False)
+                subprocess.run(["auxo-axo", "say", "Ooh, new outfit! How do I look?", "happy"], check=False)
+            return OUTFIT_FILE
+        if not self.path or not self.path.startswith(WALL_DIR):
+            name, ok = QInputDialog.getText(self, "Save", "Name:", text="my-wallpaper") if not os.environ.get(
+                "AUXO_PAINT_NAME") else (os.environ["AUXO_PAINT_NAME"], True)
+            if not ok or not name.strip():
+                return None
+            os.makedirs(WALL_DIR, exist_ok=True)
+            self.path = os.path.join(WALL_DIR, name.strip().replace("/", "-") + ".png")
+        sw, sh = screen_size()
+        img = self.canvas.img
+        k = max(1, -(-sw // img.width()), -(-sh // img.height()))       # whole pixels, big enough to cover the screen
+        big = img.scaled(img.width() * k, img.height() * k, Qt.AspectRatioMode.IgnoreAspectRatio,
+                         Qt.TransformationMode.FastTransformation)     # whole-pixel scaling: crisp
+        big.save(self.path)
+        img.save(os.path.splitext(self.path)[0] + ".small.png")       # the small original, to edit again
+        self.update_title()
+        if set_wallpaper:
+            subprocess.run(["auxo-tweak", "wallpaper", self.path], check=False)
+        return self.path
+
+
+def main():
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__.strip())
+        return 0
+    app = QApplication(sys.argv)
+    app.setApplicationName("Auxo Paint")
+    app.setDesktopFileName("auxo-paint")
+    U.setup(app)
+    files = [a for a in sys.argv[1:] if not a.startswith("-")]
+    w = Paint(outfit="--outfit" in sys.argv, path=files[0] if files else None)
+    w.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
