@@ -1,0 +1,650 @@
+#!/usr/bin/env python3
+"""auxo-music — Auxo Music: plays the songs in your Music folder, with a pixel visualizer.
+What's playing shows in the island, media keys work, and Axo dances (it speaks MPRIS).
+
+  auxo-music [FILE …]       open the library (and play these files)
+  Space play/pause · ←/→ seek · Ctrl+←/→ previous/next · Ctrl+F search
+"""
+import os
+import random
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_music as M  # noqa: E402
+import auxo_ui as U  # noqa: E402
+from PyQt6.QtCore import (QByteArray, QObject, QRectF, QSize, Qt, QTimer, QUrl, pyqtClassInfo,  # noqa: E402
+                          pyqtProperty, pyqtSignal, pyqtSlot)
+from PyQt6.QtGui import QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPixmap, QShortcut  # noqa: E402
+from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit,  # noqa: E402
+                             QListWidget, QListWidgetItem, QPushButton, QSlider, QStackedWidget, QVBoxLayout,
+                             QWidget)
+
+try:
+    from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+except ImportError:                                  # python3-pyqt6-multimedia missing
+    QMediaPlayer = None
+try:
+    from PyQt6.QtMultimedia import QAudioBufferOutput
+except ImportError:                                  # Qt older than 6.8: the visualizer just pulses
+    QAudioBufferOutput = None
+
+
+def cover_pixmap(song, size):
+    """The song's cover (embedded, or cover.jpg next to it), or a pixel note on the accent."""
+    pm = QPixmap()
+    data = M.cover_bytes(song["path"]) if song else None
+    if data:
+        pm.loadFromData(QByteArray(data))
+    elif song and M.folder_cover(song["path"]):
+        pm.load(M.folder_cover(song["path"]))
+    if pm.isNull():
+        c = U.colors()
+        pm = QPixmap(16, 16)
+        pm.fill(QColor(c["bg3"]))
+        p = QPainter(pm)
+        for x, y, w, h in ((9, 3, 1, 8), (10, 3, 3, 1), (12, 4, 1, 1), (6, 9, 3, 3), (5, 10, 1, 1)):
+            p.fillRect(x, y, w, h, QColor(c["accent"]))
+        p.end()
+        return pm.scaled(size, size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
+    return pm.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                     Qt.TransformationMode.SmoothTransformation).copy(0, 0, size, size)
+
+
+class Visualizer(QWidget):
+    """Pixel bars in the accent: tall blocks with a peak cap that falls slowly."""
+    def __init__(self, bars=32):
+        super().__init__()
+        self.n = bars
+        self.levels = [0.0] * bars
+        self.peaks = [0.0] * bars
+        self.setMinimumHeight(120)
+
+    def feed(self, levels):
+        for i, v in enumerate(levels[:self.n]):
+            self.levels[i] = max(v, self.levels[i] * 0.78)
+            self.peaks[i] = max(self.levels[i], self.peaks[i] - 0.015)
+        self.update()
+
+    def decay(self):
+        self.feed([0.0] * self.n)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        c = U.colors()
+        cell = 6
+        cols = self.n
+        bw = max(cell, self.width() // cols)
+        rows = self.height() // cell
+        x0 = (self.width() - bw * cols) // 2
+        for i in range(cols):
+            h = int(self.levels[i] * rows)
+            for r in range(rows):
+                y = self.height() - (r + 1) * cell
+                on = r < h
+                col = QColor(c["accent"]) if on else QColor(c["bg3"])
+                if on and r > rows * 0.75:
+                    col = QColor(c["accent2"])
+                p.fillRect(x0 + i * bw + 1, y + 1, bw - 2, cell - 2, col)
+            pk = int(self.peaks[i] * rows)
+            if pk:
+                p.fillRect(x0 + i * bw + 1, self.height() - pk * cell + 1, bw - 2, cell - 2, QColor(c["fg"]))
+        p.end()
+
+
+# ── MPRIS: so the island, media keys, playerctl and Axo know what's playing ──────────────────
+def mpris_setup(win):
+    try:
+        from PyQt6.QtDBus import QDBusAbstractAdaptor, QDBusConnection, QDBusMessage, QDBusObjectPath, QDBusVariant
+    except ImportError:
+        return None
+    bus = QDBusConnection.sessionBus()
+    if not bus.isConnected():
+        return None
+
+    @pyqtClassInfo("D-Bus Interface", "org.mpris.MediaPlayer2")
+    class Root(QDBusAbstractAdaptor):
+        @pyqtProperty(str)
+        def Identity(self):
+            return "Auxo Music"
+
+        @pyqtProperty(str)
+        def DesktopEntry(self):
+            return "auxo-music"
+
+        @pyqtProperty(bool)
+        def CanQuit(self):
+            return True
+
+        @pyqtProperty(bool)
+        def CanRaise(self):
+            return True
+
+        @pyqtProperty(bool)
+        def HasTrackList(self):
+            return False
+
+        @pyqtSlot()
+        def Raise(self):
+            win.showNormal()
+            win.raise_()
+            win.activateWindow()
+
+        @pyqtSlot()
+        def Quit(self):
+            win.close()
+
+    @pyqtClassInfo("D-Bus Interface", "org.mpris.MediaPlayer2.Player")
+    class Player(QDBusAbstractAdaptor):
+        @pyqtProperty(str)
+        def PlaybackStatus(self):
+            return win.status()
+
+        @pyqtProperty("QVariantMap")
+        def Metadata(self):
+            return win.metadata()
+
+        @pyqtProperty(float)
+        def Volume(self):
+            return win.audio.volume() if win.audio else 0.0
+
+        @pyqtProperty(bool)
+        def CanGoNext(self):
+            return True
+
+        @pyqtProperty(bool)
+        def CanGoPrevious(self):
+            return True
+
+        @pyqtProperty(bool)
+        def CanPlay(self):
+            return True
+
+        @pyqtProperty(bool)
+        def CanPause(self):
+            return True
+
+        @pyqtProperty(bool)
+        def CanSeek(self):
+            return True
+
+        @pyqtProperty(bool)
+        def CanControl(self):
+            return True
+
+        @pyqtSlot()
+        def PlayPause(self):
+            win.toggle()
+
+        @pyqtSlot()
+        def Play(self):
+            win.play()
+
+        @pyqtSlot()
+        def Pause(self):
+            win.pause()
+
+        @pyqtSlot()
+        def Stop(self):
+            win.pause()
+
+        @pyqtSlot()
+        def Next(self):
+            win.next()
+
+        @pyqtSlot()
+        def Previous(self):
+            win.prev()
+
+    holder = QObject()
+    Root(holder)
+    Player(holder)
+    bus.registerObject("/org/mpris/MediaPlayer2", holder)
+    if not bus.registerService("org.mpris.MediaPlayer2.auxo-music"):
+        return None
+
+    def changed():
+        msg = QDBusMessage.createSignal("/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "PropertiesChanged")
+        msg.setArguments(["org.mpris.MediaPlayer2.Player",
+                          {"PlaybackStatus": QDBusVariant(win.status()), "Metadata": QDBusVariant(win.metadata())}, []])
+        bus.send(msg)
+    holder.changed = changed
+    holder.path = QDBusObjectPath
+    return holder
+
+
+class Music(QWidget):
+    def __init__(self, files=()):
+        super().__init__()
+        self.setWindowTitle("Auxo Music")
+        self.setWindowIcon(QIcon.fromTheme("auxo-music"))
+        self.resize(1100, 720)
+        self.lib = M.Library()
+        self.queue, self.pos, self.current = [], -1, None
+        self.shuffle, self.repeat = False, False
+        self.player = self.audio = None
+        if QMediaPlayer is not None:
+            self.player = QMediaPlayer(self)
+            self.audio = QAudioOutput(self)
+            self.audio.setVolume(float(self.lib.state.get("volume", 0.8)))
+            self.player.setAudioOutput(self.audio)
+            self.player.mediaStatusChanged.connect(self.on_status)
+            self.player.positionChanged.connect(self.on_position)
+            self.player.playbackStateChanged.connect(lambda _s: self.on_state())
+            if QAudioBufferOutput is not None:
+                self.buf = QAudioBufferOutput(self)
+                self.player.setAudioBufferOutput(self.buf)
+                self.buf.audioBufferReceived.connect(self.on_buffer)
+        self.build()
+        self.restyle()
+        U.watch(self, self.restyle)
+        self.mpris = mpris_setup(self)
+        self.pulse = QTimer(self)                     # no audio buffers (older Qt): a gentle pulse
+        self.pulse.timeout.connect(self.fake_pulse)
+        self.pulse.start(60)
+        QTimer.singleShot(0, lambda: self.load(files))
+
+    # ── layout ──
+    def build(self):
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        side = QFrame()
+        side.setObjectName("side")
+        side.setFixedWidth(210)
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(14, 20, 14, 14)
+        title = QLabel("Music")
+        title.setObjectName("brandname")
+        sl.addWidget(title)
+        sl.addSpacing(10)
+        self.nav = QListWidget()
+        self.nav.setObjectName("nav")
+        for name in ("Now playing", "Albums", "Artists", "Songs", "Liked songs"):
+            self.nav.addItem(name)
+        self.nav.currentRowChanged.connect(self.show_page)
+        sl.addWidget(self.nav)
+        sl.addWidget(QLabel("Playlists", objectName="muted"))
+        self.pls = QListWidget()
+        self.pls.setObjectName("nav")
+        self.pls.itemClicked.connect(lambda it: self.show_list(it.text(), self.lib.playlist(it.text())))
+        sl.addWidget(self.pls, 1)
+        root.addWidget(side)
+
+        main = QVBoxLayout()
+        main.setContentsMargins(20, 18, 20, 12)
+        top = QHBoxLayout()
+        self.heading = QLabel("Albums")
+        self.heading.setObjectName("h1")
+        top.addWidget(self.heading, 1)
+        self.search = QLineEdit(placeholderText="Search songs, artists, albums")
+        self.search.setFixedWidth(300)
+        self.search.textChanged.connect(self.on_search)
+        top.addWidget(self.search)
+        main.addLayout(top)
+        self.pages = QStackedWidget()
+        # now playing: big cover, title, the visualizer
+        now = QWidget()
+        nl = QHBoxLayout(now)
+        self.big = QLabel()
+        self.big.setFixedSize(300, 300)
+        nl.addWidget(self.big, 0, Qt.AlignmentFlag.AlignTop)
+        col = QVBoxLayout()
+        self.np_title = QLabel("Nothing playing")
+        self.np_title.setObjectName("bigtitle")
+        self.np_title.setWordWrap(True)
+        self.np_sub = QLabel("Pick a song from your library")
+        self.np_sub.setObjectName("sub")
+        self.viz = Visualizer()
+        col.addWidget(self.np_title)
+        col.addWidget(self.np_sub)
+        col.addSpacing(16)
+        col.addWidget(self.viz, 1)
+        nl.addLayout(col, 1)
+        self.pages.addWidget(now)
+        # albums: a grid of covers
+        self.grid = QListWidget()
+        self.grid.setViewMode(QListWidget.ViewMode.IconMode)
+        self.grid.setIconSize(QSize(150, 150))
+        self.grid.setGridSize(QSize(176, 214))
+        self.grid.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.grid.setMovement(QListWidget.Movement.Static)
+        self.grid.setWordWrap(True)
+        self.grid.itemActivated.connect(self.open_album)
+        self.grid.itemClicked.connect(self.open_album)
+        self.pages.addWidget(self.grid)
+        # songs (any list)
+        self.list = QListWidget()
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.list.itemDoubleClicked.connect(self.play_item)
+        self.list.itemActivated.connect(self.play_item)
+        self.pages.addWidget(self.list)
+        main.addWidget(self.pages, 1)
+
+        # the player bar
+        bar = QFrame()
+        bar.setObjectName("playerbar")
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 10, 12, 10)
+        self.mini = QLabel()
+        self.mini.setFixedSize(52, 52)
+        bl.addWidget(self.mini)
+        info = QVBoxLayout()
+        self.t_title = QLabel("—")
+        self.t_title.setObjectName("h3")
+        self.t_sub = QLabel("")
+        self.t_sub.setObjectName("muted")
+        info.addWidget(self.t_title)
+        info.addWidget(self.t_sub)
+        bl.addLayout(info, 2)
+        ctl = QVBoxLayout()
+        btns = QHBoxLayout()
+        btns.addStretch(1)
+        self.b_shuffle = self.button("Shuffle", lambda: self.set_shuffle(not self.shuffle), checkable=True)
+        self.b_prev = self.button("◀◀", self.prev)
+        self.b_play = self.button("Play", self.toggle)
+        self.b_play.setObjectName("primary")
+        self.b_play.setFixedWidth(84)
+        self.b_next = self.button("▶▶", self.next)
+        self.b_repeat = self.button("Repeat", lambda: self.set_repeat(not self.repeat), checkable=True)
+        self.b_like = self.button("♥", self.like_current, checkable=True)
+        for b in (self.b_shuffle, self.b_prev, self.b_play, self.b_next, self.b_repeat, self.b_like):
+            btns.addWidget(b)
+        btns.addStretch(1)
+        ctl.addLayout(btns)
+        seek = QHBoxLayout()
+        self.t_pos = QLabel("0:00")
+        self.t_pos.setObjectName("muted")
+        self.seek = QSlider(Qt.Orientation.Horizontal)
+        self.seek.sliderMoved.connect(lambda v: self.player and self.player.setPosition(v))
+        self.t_len = QLabel("0:00")
+        self.t_len.setObjectName("muted")
+        seek.addWidget(self.t_pos)
+        seek.addWidget(self.seek, 1)
+        seek.addWidget(self.t_len)
+        ctl.addLayout(seek)
+        bl.addLayout(ctl, 4)
+        self.vol = QSlider(Qt.Orientation.Horizontal)
+        self.vol.setRange(0, 100)
+        self.vol.setFixedWidth(110)
+        self.vol.setValue(int(float(self.lib.state.get("volume", 0.8)) * 100))
+        self.vol.valueChanged.connect(self.set_volume)
+        bl.addWidget(QLabel("Volume", objectName="muted"))
+        bl.addWidget(self.vol)
+        main.addWidget(bar)
+        holder = QWidget()
+        holder.setLayout(main)
+        root.addWidget(holder, 1)
+
+        QShortcut(QKeySequence("Space"), self, activated=self.toggle)
+        QShortcut(QKeySequence("Ctrl+Right"), self, activated=self.next)
+        QShortcut(QKeySequence("Ctrl+Left"), self, activated=self.prev)
+        QShortcut(QKeySequence("Right"), self, activated=lambda: self.nudge(5000))
+        QShortcut(QKeySequence("Left"), self, activated=lambda: self.nudge(-5000))
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=self.search.setFocus)
+
+    def button(self, text, fn, checkable=False):
+        b = QPushButton(text)
+        b.setCheckable(checkable)
+        b.clicked.connect(lambda _c=False: fn())
+        return b
+
+    def restyle(self):
+        c = U.colors()
+        self.setStyleSheet(U.qss(c) + f"""
+            QFrame#side {{ background: {c["bg"]}; border-right: 1px solid {c["line"]}; }}
+            QLabel#brandname {{ font-family: "{U.PIXEL}"; font-size: 18pt; }}
+            QLabel#bigtitle {{ font-family: "{U.PIXEL}"; font-size: 26pt; }}
+            QFrame#playerbar {{ background: {c["bg2"]}; border: 2px solid {c["line"]}; }}
+            QListWidget {{ border: none; background: transparent; }}
+            QListWidget::item {{ padding: 8px 10px; }}
+        """)
+
+    # ── library ──
+    def load(self, files):
+        self.lib.scan()
+        self.pls.clear()
+        self.pls.addItems(self.lib.playlists())
+        self.nav.setCurrentRow(1 if self.lib.songs else 0)
+        if not self.lib.songs:
+            self.np_sub.setText(f"No music in {self.lib.root} yet. Put some songs there and open Auxo Music again.")
+        if files:
+            songs = [M.read_tags(os.path.abspath(f)) for f in files if os.path.isfile(f)]
+            if songs:
+                self.play_list(songs, 0)
+
+    def show_page(self, row):
+        name = self.nav.item(row).text() if row >= 0 else ""
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.heading.setText(name)
+        if name == "Now playing":
+            self.pages.setCurrentIndex(0)
+        elif name == "Albums":
+            self.grid.clear()
+            for album, artist, songs in self.lib.albums():
+                it = QListWidgetItem(QIcon(cover_pixmap(songs[0], 150)), f"{album}\n{artist}")
+                it.setData(Qt.ItemDataRole.UserRole, songs)
+                self.grid.addItem(it)
+            self.pages.setCurrentIndex(1)
+        elif name == "Artists":
+            self.fill([s for _a, songs in self.lib.artists() for s in songs], group="artist")
+        elif name == "Songs":
+            self.fill(self.lib.songs)
+        elif name == "Liked songs":
+            self.fill(self.lib.playlist("Liked songs"))
+
+    def fill(self, songs, group=None):
+        self.list.clear()
+        last = None
+        for s in songs:
+            if group and s[group] != last:
+                head = QListWidgetItem(s[group])
+                head.setFlags(Qt.ItemFlag.NoItemFlags)
+                f = head.font()
+                f.setBold(True)
+                head.setFont(f)
+                self.list.addItem(head)
+                last = s[group]
+            it = QListWidgetItem(f"{s['title']}    ·    {s['artist']}  —  {s['album']}"
+                                 + (f"    {M.fmt_time(s['length'])}" if s["length"] else ""))
+            it.setData(Qt.ItemDataRole.UserRole, s)
+            self.list.addItem(it)
+        self.list_songs = songs
+        self.pages.setCurrentIndex(2)
+
+    def show_list(self, title, songs):
+        self.heading.setText(title)
+        self.fill(songs)
+
+    def open_album(self, it):
+        songs = it.data(Qt.ItemDataRole.UserRole)
+        self.heading.setText(it.text().split("\n")[0])
+        self.fill(songs)
+
+    def on_search(self, text):
+        q = text.strip().lower()
+        if not q:
+            self.show_page(self.nav.currentRow())
+            return
+        self.heading.setText(f"“{text}”")
+        self.fill([s for s in self.lib.songs if q in f"{s['title']} {s['artist']} {s['album']}".lower()])
+
+    # ── playing ──
+    def play_item(self, it):
+        s = it.data(Qt.ItemDataRole.UserRole)
+        if not s:
+            return
+        songs = [self.list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.list.count())]
+        songs = [x for x in songs if x]
+        self.play_list(songs, songs.index(s))
+
+    def play_list(self, songs, i):
+        self.queue = list(songs)
+        if self.shuffle:
+            first = self.queue.pop(i)
+            random.shuffle(self.queue)
+            self.queue.insert(0, first)
+            i = 0
+        self.start(i)
+
+    def start(self, i):
+        if not (0 <= i < len(self.queue)):
+            return
+        self.pos, self.current = i, self.queue[i]
+        s = self.current
+        self.t_title.setText(s["title"])
+        self.t_sub.setText(f"{s['artist']} — {s['album']}")
+        self.np_title.setText(s["title"])
+        self.np_sub.setText(f"{s['artist']} · {s['album']}")
+        self.big.setPixmap(cover_pixmap(s, 300))
+        self.mini.setPixmap(cover_pixmap(s, 52))
+        self.b_like.setChecked(s["path"] in self.lib.state["liked"])
+        self.setWindowTitle(f"{s['title']} — Auxo Music")
+        if self.player:
+            self.player.setSource(QUrl.fromLocalFile(s["path"]))
+            self.player.play()
+        self.lib.state["last"] = s["path"]
+        self.lib.save()
+        self.announce()
+
+    def status(self):
+        if not self.player or not self.current:
+            return "Stopped"
+        st = self.player.playbackState()
+        return "Playing" if st == QMediaPlayer.PlaybackState.PlayingState else "Paused"
+
+    def metadata(self):
+        s = self.current
+        if not s:
+            return {}
+        from PyQt6.QtCore import QMetaType
+        from PyQt6.QtDBus import QDBusArgument, QDBusObjectPath
+        artists = QDBusArgument()                    # a string list ("as"), as MPRIS wants it
+        artists.add([s["artist"]], QMetaType.Type.QStringList.value)
+        meta = {"mpris:trackid": QDBusObjectPath(f"/org/auxo/music/track/{abs(hash(s['path'])) % 10**9}"),
+                "xesam:title": s["title"], "xesam:artist": artists, "xesam:album": s["album"],
+                "xesam:url": QUrl.fromLocalFile(s["path"]).toString()}
+        if self.player and self.player.duration() > 0:
+            length = QDBusArgument()
+            length.add(self.player.duration() * 1000, QMetaType.Type.LongLong.value)   # microseconds ("x")
+            meta["mpris:length"] = length
+        return meta
+
+    def announce(self):
+        if self.mpris:
+            self.mpris.changed()
+
+    def play(self):
+        if self.player and self.current:
+            self.player.play()
+        elif self.lib.songs:
+            self.play_list(self.lib.songs, 0)
+
+    def pause(self):
+        if self.player:
+            self.player.pause()
+
+    def toggle(self):
+        if self.status() == "Playing":
+            self.pause()
+        else:
+            self.play()
+
+    def next(self):
+        if not self.queue:
+            return
+        nxt = self.pos + 1
+        if nxt >= len(self.queue):
+            if not self.repeat:
+                return
+            nxt = 0
+        self.start(nxt)
+
+    def prev(self):
+        if self.player and self.player.position() > 3000:
+            self.player.setPosition(0)
+        elif self.pos > 0:
+            self.start(self.pos - 1)
+
+    def nudge(self, ms):
+        if self.player:
+            self.player.setPosition(max(0, self.player.position() + ms))
+
+    def set_shuffle(self, on):
+        self.shuffle = on
+        self.b_shuffle.setChecked(on)
+
+    def set_repeat(self, on):
+        self.repeat = on
+        self.b_repeat.setChecked(on)
+
+    def like_current(self):
+        if self.current:
+            self.b_like.setChecked(self.lib.like(self.current))
+
+    def set_volume(self, v):
+        if self.audio:
+            self.audio.setVolume(v / 100)
+        self.lib.state["volume"] = v / 100
+        self.lib.save()
+
+    def on_status(self, st):
+        if st == QMediaPlayer.MediaStatus.EndOfMedia:
+            self.next()
+
+    def on_position(self, ms):
+        dur = self.player.duration()
+        self.seek.setRange(0, max(0, dur))
+        if not self.seek.isSliderDown():
+            self.seek.setValue(ms)
+        self.t_pos.setText(M.fmt_time(ms / 1000))
+        self.t_len.setText(M.fmt_time(dur / 1000))
+
+    def on_state(self):
+        self.b_play.setText("Pause" if self.status() == "Playing" else "Play")
+        self.announce()
+
+    def on_buffer(self, buf):
+        """Real audio → the visualizer bars."""
+        try:
+            fmt = buf.format()
+            data = bytes(buf.constData().asstring(buf.byteCount()))
+            ch = max(1, fmt.channelCount())
+            import array
+            from PyQt6.QtMultimedia import QAudioFormat
+            if fmt.sampleFormat() == QAudioFormat.SampleFormat.Float:
+                a = array.array("f", data)
+                mono = a[::ch]
+            else:
+                a = array.array("h", data[: len(data) // 2 * 2])
+                mono = [v / 32768 for v in a[::ch]]
+            self.viz.feed(M.bands(list(mono), self.viz.n))
+            self.last_buffer = True
+        except Exception:  # noqa: BLE001
+            pass
+
+    def fake_pulse(self):
+        if getattr(self, "last_buffer", False) or QAudioBufferOutput is not None and self.status() == "Playing":
+            return
+        if self.status() == "Playing":
+            self.viz.feed([random.random() ** 2 * (1 - i / self.viz.n * 0.6) for i in range(self.viz.n)])
+        else:
+            self.viz.decay()
+
+
+def main():
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__.strip())
+        return 0
+    app = QApplication(sys.argv)
+    app.setApplicationName("Auxo Music")
+    app.setDesktopFileName("auxo-music")
+    U.setup(app)
+    w = Music([a for a in sys.argv[1:] if not a.startswith("-")])
+    w.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

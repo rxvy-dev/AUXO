@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Auxo Music
+GenericName=Music player
+Comment=Play the songs in your Music folder, with a pixel visualizer
+Exec=auxo-music %F
+Icon=auxo-music
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/mp4;audio/x-wav;audio/aac;
+Keywords=music;player;songs;mp3;flac;playlist;
