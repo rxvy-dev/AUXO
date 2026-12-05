@@ -145,18 +145,26 @@ elif os.environ.get("AUXO_MPRIS_CHILD") == "1":
 
     def work():
         def call(*a):
-            return subprocess.run(["gdbus", "call", "--session", "-d", "org.mpris.MediaPlayer2.auxo-music", "-o",
-                                   "/org/mpris/MediaPlayer2", "-m", *a], capture_output=True, text=True, timeout=10).stdout
-        res["status"] = call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player", "PlaybackStatus")
-        res["meta"] = call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player", "Metadata")
-        res["pause"] = subprocess.run(["gdbus", "call", "--session", "-d", "org.mpris.MediaPlayer2.auxo-music", "-o",
-                                       "/org/mpris/MediaPlayer2", "-m", "org.mpris.MediaPlayer2.Player.Pause"],
-                                      capture_output=True, text=True, timeout=10).returncode
-        time.sleep(0.6)
-        QTimer.singleShot(0, app.quit)
+            r = subprocess.run(["gdbus", "call", "--session", "-d", "org.mpris.MediaPlayer2.auxo-music", "-o",
+                                "/org/mpris/MediaPlayer2", "-m", *a], capture_output=True, text=True, timeout=10)
+            res.setdefault("errors", []).append(r.stderr.strip())
+            return r
+        try:
+            res["status"] = call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player",
+                                 "PlaybackStatus").stdout
+            res["meta"] = call("org.freedesktop.DBus.Properties.Get", "org.mpris.MediaPlayer2.Player", "Metadata").stdout
+            res["pause"] = call("org.mpris.MediaPlayer2.Player.Pause").returncode
+            time.sleep(0.6)
+        except Exception as e:  # noqa: BLE001 — reported below
+            res["exception"] = repr(e)
+        res["done"] = True
     t = threading.Thread(target=work, daemon=True)
     QTimer.singleShot(700, t.start)
+    quitter = QTimer()                      # quit from the GUI thread once the calls are done
+    quitter.timeout.connect(lambda: res.get("done") and app.quit())
+    quitter.start(100)
     app.exec()
+    print("MPRIS-DEBUG", {k: v for k, v in res.items() if k != "meta"}, "status:", w.status(), flush=True)
     # a machine without sound may never start playing: any status means it answered
     if w.mpris and any(x in res.get("status", "") for x in ("Playing", "Paused", "Stopped")):
         print("MPRIS-OK registered")
