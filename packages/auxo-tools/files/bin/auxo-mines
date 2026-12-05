@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""auxo-mines — Minesweeper with Axo. Find every mine without opening one.
+
+  auxo-mines [easy|medium|hard]
+  Left-click opens, right-click flags, click a number to open around it (when its flags are placed).
+  F2 or click Axo: new game.
+"""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_games as G  # noqa: E402
+import auxo_ui as U  # noqa: E402
+from PyQt6.QtCore import QRectF, QSize, Qt, QTimer, pyqtSignal  # noqa: E402
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QLabel, QLayout, QPushButton,  # noqa: E402
+                             QVBoxLayout, QWidget)
+
+NUM = {1: "#5ea8ff", 2: "#3ddc84", 3: "#ff5a5a", 4: "#c084fc", 5: "#ffb020", 6: "#22d3ee", 7: "#ecebee", 8: "#8a8590"}
+
+
+class Board(QWidget):
+    changed = pyqtSignal()
+
+    def __init__(self, game):
+        super().__init__()
+        self.game, self.cell, self.press = game, 30, None
+        c = U.colors()
+        self.c = c
+        self.setMouseTracking(True)
+        self.setFixedSize(self.sizeHint())
+
+    def sizeHint(self):
+        return QSize(self.game.w * self.cell, self.game.h * self.cell)
+
+    def at(self, e):
+        x, y = int(e.position().x() // self.cell), int(e.position().y() // self.cell)
+        return (x, y) if 0 <= x < self.game.w and 0 <= y < self.game.h else None
+
+    def mousePressEvent(self, e):
+        self.press = (self.at(e), e.button())
+        self.changed.emit()
+        self.update()
+
+    def mouseReleaseEvent(self, e):
+        cell, btn = self.press or (None, None)
+        self.press = None
+        here = self.at(e)
+        if cell and cell == here:
+            x, y = cell
+            if btn == Qt.MouseButton.RightButton:
+                self.game.flag(x, y)
+            elif btn == Qt.MouseButton.MiddleButton or self.game.opened[y][x]:
+                self.game.chord(x, y)
+            else:
+                self.game.open(x, y)
+        self.changed.emit()
+        self.update()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        g, s, c = self.game, self.cell, self.c
+        f = QFont(U.PIXEL)
+        f.setPixelSize(int(s * 0.62))
+        f.setBold(True)
+        p.setFont(f)
+        pressed = self.press[0] if self.press and self.press[1] == Qt.MouseButton.LeftButton else None
+        for y in range(g.h):
+            for x in range(g.w):
+                r = QRectF(x * s, y * s, s, s)
+                opened = g.opened[y][x] or (g.state == "lost" and g.mine[y][x])
+                if opened or (x, y) == pressed and not g.flagged[y][x]:
+                    p.fillRect(r, QColor(c["bg"]))
+                    p.setPen(QColor(c["bg3"]))
+                    p.drawRect(r.adjusted(0, 0, -1, -1))
+                    if g.mine[y][x] and opened:
+                        if g.boom == (x, y):
+                            p.fillRect(r.adjusted(1, 1, -1, -1), QColor(c["accent"]))
+                        u = s / 10                           # a pixel mine
+                        p.fillRect(QRectF(x * s + 3 * u, y * s + 3 * u, 4 * u, 4 * u), QColor("#0c0b0e"))
+                        p.fillRect(QRectF(x * s + 2 * u, y * s + 4 * u, 6 * u, 2 * u), QColor("#0c0b0e"))
+                        p.fillRect(QRectF(x * s + 4 * u, y * s + 2 * u, 2 * u, 6 * u), QColor("#0c0b0e"))
+                        p.fillRect(QRectF(x * s + 4 * u, y * s + 4 * u, u, u), QColor("#ffffff"))
+                    elif g.opened[y][x]:
+                        n = g.count(x, y)
+                        if n:
+                            p.setPen(QColor(NUM[n]))
+                            p.drawText(r, Qt.AlignmentFlag.AlignCenter, str(n))
+                else:                                        # a raised pixel key
+                    p.fillRect(r, QColor(U.mix(c["bg3"], "#ffffff", 0.08)))
+                    p.fillRect(QRectF(r.x(), r.y(), s, 2), QColor(U.mix(c["bg3"], "#ffffff", 0.28)))
+                    p.fillRect(QRectF(r.x(), r.y(), 2, s), QColor(U.mix(c["bg3"], "#ffffff", 0.28)))
+                    p.fillRect(QRectF(r.x(), r.bottom() - 2, s, 2), QColor("#000000"))
+                    p.fillRect(QRectF(r.right() - 2, r.y(), 2, s), QColor("#000000"))
+                    if g.flagged[y][x]:
+                        u = s / 10                           # a pixel flag in the accent
+                        p.fillRect(QRectF(x * s + 4 * u, y * s + 2 * u, u, 6 * u), QColor(c["fg"]))
+                        p.fillRect(QRectF(x * s + 5 * u, y * s + 2 * u, 3 * u, 2.5 * u), QColor(c["accent"]))
+                        p.fillRect(QRectF(x * s + 3 * u, y * s + 7.5 * u, 4 * u, u), QColor(c["fg"]))
+                        if g.state == "lost" and not g.mine[y][x]:
+                            p.setPen(QColor("#ffffff"))
+                            p.drawLine(int(r.x() + 4), int(r.y() + 4), int(r.right() - 4), int(r.bottom() - 4))
+        p.end()
+
+
+class Mines(QWidget):
+    def __init__(self, level="easy"):
+        super().__init__()
+        self.setWindowTitle("Minesweeper")
+        self.setWindowIcon(QIcon.fromTheme("auxo-mines"))
+        self.setStyleSheet(U.qss())
+        self.level = level if level in G.LEVELS else "easy"
+        v = QVBoxLayout(self)
+        v.setContentsMargins(16, 16, 16, 16)
+        v.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)   # the window fits the board
+        top = QHBoxLayout()
+        self.left = QLabel()
+        self.left.setObjectName("count")
+        self.face = QPushButton()
+        self.face.setFixedSize(56, 56)
+        self.face.setIconSize(QSize(44, 48))
+        self.face.setToolTip("New game (F2)")
+        self.face.clicked.connect(self.new)
+        self.clock = QLabel()
+        self.clock.setObjectName("count")
+        self.clock.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        top.addWidget(self.left, 1)
+        top.addWidget(self.face)
+        top.addWidget(self.clock, 1)
+        v.addLayout(top)
+        self.says = QLabel()
+        self.says.setObjectName("says")
+        self.says.setWordWrap(True)
+        self.says.setMinimumWidth(260)
+        v.addWidget(self.says)
+        self.holder = QVBoxLayout()
+        v.addLayout(self.holder, 1)
+        bottom = QHBoxLayout()
+        self.pick = QComboBox()
+        for k, name in G.LEVEL_NAMES.items():
+            w, h, m = G.LEVELS[k]
+            self.pick.addItem(f"{name}  ·  {w}×{h}, {m} mines", k)
+        self.pick.setCurrentIndex(self.pick.findData(self.level))
+        self.pick.currentIndexChanged.connect(lambda _i: self.new())
+        self.bestl = QLabel()
+        self.bestl.setObjectName("muted")
+        bottom.addWidget(self.pick)
+        bottom.addStretch(1)
+        bottom.addWidget(self.bestl)
+        v.addLayout(bottom)
+        c = U.colors()
+        self.setStyleSheet(U.qss() + f"""
+            QLabel#count {{ font-family: "{U.PIXEL}"; font-size: 22pt; color: {c["accent"]}; }}
+            QLabel#says {{ font-family: "{U.PIXEL}"; font-size: 11pt; padding: 6px 2px; }}
+            QPushButton {{ border-radius: 0; }}""")
+        self.board = None
+        self.t0 = None
+        self.ticker = QTimer(self)
+        self.ticker.timeout.connect(self.refresh)
+        self.ticker.start(250)
+        self.new()
+
+    def new(self):
+        self.level = self.pick.currentData() or "easy"
+        w, h, m = G.LEVELS[self.level]
+        self.game = G.Mines(w, h, m)
+        if self.board:
+            self.board.setParent(None)
+        self.board = Board(self.game)
+        self.board.changed.connect(self.refresh)
+        self.holder.addWidget(self.board, 0, Qt.AlignmentFlag.AlignCenter)
+        self.t0, self.ended = None, False
+        self.say(G.line(G.MINE_LINES, "start"))
+        self.refresh()
+        self.adjustSize()
+
+    def say(self, text):
+        self.says.setText("Axo: " + text)
+
+    def axo(self, mood):
+        img, _n = G.axo_image(mood, 0, U.colors()["accent"], U.colors()["accent2"])
+        self.face.setIcon(QIcon(QPixmap.fromImage(img).scaled(44, 48)))
+
+    def refresh(self):
+        g = self.game
+        if g.placed and self.t0 is None:
+            self.t0 = time.time()
+        secs = 0 if self.t0 is None else int((self.t1 if self.ended else time.time()) - self.t0)
+        if g.state != "play" and not self.ended:
+            self.ended, self.t1 = True, time.time()
+            secs = int(self.t1 - self.t0) if self.t0 else 0
+            if g.state == "won":
+                new = G.record("mines", self.level, secs, lower=True)
+                self.say(G.line(G.MINE_LINES, "best" if new else "won"))
+            else:
+                self.say(G.line(G.MINE_LINES, "lost"))
+        self.left.setText(f"{g.flags_left():03d}")
+        self.clock.setText(f"{min(secs, 999):03d}")
+        pressing = self.board and self.board.press is not None and g.state == "play"
+        self.axo({"won": "celebrate", "lost": "oops"}.get(g.state, "think" if pressing else "idle"))
+        b = G.best("mines", self.level)
+        self.bestl.setText(f"Best: {b} s" if b is not None else "No best time yet")
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key.Key_F2:
+            self.new()
+        elif e.key() == Qt.Key.Key_Escape:
+            self.close()
+
+
+def main():
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__.strip())
+        return 0
+    app = QApplication(sys.argv)
+    app.setApplicationName("Minesweeper")
+    app.setDesktopFileName("auxo-mines")
+    U.setup(app)
+    w = Mines(next((a for a in sys.argv[1:] if a in G.LEVELS), "easy"))
+    w.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

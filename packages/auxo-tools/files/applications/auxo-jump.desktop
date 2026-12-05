@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Axo Jump
+GenericName=Runner game
+Comment=Run with Axo and jump over bugs and glitches
+Exec=auxo-jump
+Icon=auxo-jump
+Terminal=false
+Categories=Game;ArcadeGame;
+Keywords=jump;runner;game;axo;arcade;

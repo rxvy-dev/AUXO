@@ -19,6 +19,10 @@ Singleton {
     readonly property int w: s.w || 22
     readonly property int h: s.h || 24
     readonly property var windows: s.windows || []
+    readonly property string pet: s.pet && s.pet !== "none" && s.petFrames ? s.pet : ""   // his friend, if he has one
+    readonly property int petFrames: s.petFrames || 0
+    readonly property int pw: s.pw || 12
+    readonly property int ph: s.ph || 10
     readonly property string file: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/auxo/axo.json"
 
     function ask(q) { Quickshell.execDetached(["auxo-axo", "ask", q]) }

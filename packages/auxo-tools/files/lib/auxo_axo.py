@@ -13,7 +13,8 @@ import re
 
 CONFIG = ".config/auxo/axo.json"
 MODES = ("corner", "walk", "bar", "off")          # where he lives (Settings → Axo)
-DEFAULTS = {"mode": "corner", "talk": True, "ai": False, "aether": True, "tips": True, "corner": "bottom-right"}
+DEFAULTS = {"mode": "corner", "talk": True, "ai": False, "aether": True, "tips": True, "corner": "bottom-right",
+            "outfit": "none", "pet": "none"}
 CORNERS = ("bottom-right", "bottom-left", "top-right", "top-left")
 
 UPDATERS = {"xbps-install", "xbps-remove", "auxo-update", "flatpak", "xbps-src"}

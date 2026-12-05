@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""auxo-jump — Axo Jump: Axo runs, you jump. Bugs on the ground, glitches in the air.
+
+  auxo-jump            play (Space, Up or click to jump, twice for a double jump; P pause; Esc quit)
+"""
+import math
+import os
+import random
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_games as G  # noqa: E402
+import auxo_ui as U  # noqa: E402
+from PyQt6.QtCore import QElapsedTimer, QRectF, Qt, QTimer  # noqa: E402
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter  # noqa: E402
+from PyQt6.QtWidgets import QApplication, QWidget  # noqa: E402
+
+BUG = ["..k..k....", "...kk.....", ".gggggg...", "gGgGgGgg..", "gggggggggk", "gGgGgGgg..", ".gggggg...",
+       "k.k.k.k...", "..........", ".........."]
+BUGPAL = {"g": "#3ddc84", "G": "#1f8f50", "k": "#0c0b0e"}
+
+
+def axo_config():
+    try:
+        import auxo_axo
+        return auxo_axo.load_config(os.path.expanduser("~"))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+class JumpView(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Axo Jump")
+        self.setWindowIcon(QIcon.fromTheme("auxo-jump"))
+        self.setMinimumSize(640, 360)
+        self.resize(1280, 720)
+        self.game = G.Jump()
+        c = U.colors()
+        self.acc, self.acc2 = c["accent"], c["accent2"]
+        self.outfit = axo_config().get("outfit", "none")
+        if self.outfit == "custom":
+            self.outfit = "none"
+        self.frames = {m: [G.axo_image(m, i, self.acc, self.acc2, self.outfit)[0] for i in range(6)]
+                       for m in ("walk", "happy", "oops", "wave")}
+        self.best = G.best("jump") or 0
+        self.say = G.line(G.JUMP_LINES, "start")
+        self.say_until = time.time() + 6
+        self.paused = False
+        self.next_milestone = 100
+        self.stars = [(random.random(), random.random() * 0.6, random.random()) for _ in range(70)]
+        self.clock = QElapsedTimer()
+        self.clock.start()
+        self.last = 0
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(16)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    # ── input ──
+    def keyPressEvent(self, e):
+        k = e.key()
+        if k in (Qt.Key.Key_Space, Qt.Key.Key_Up, Qt.Key.Key_W):
+            self.press()
+        elif k == Qt.Key.Key_P and self.game.state == "run":
+            self.paused = not self.paused
+        elif k in (Qt.Key.Key_R, Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.game.state == "over":
+            self.restart()
+        elif k == Qt.Key.Key_Escape:
+            self.close()
+
+    def mousePressEvent(self, _e):
+        self.press()
+
+    def press(self):
+        if self.game.state == "over":
+            self.restart()
+        elif not self.paused:
+            self.game.jump()
+
+    def restart(self):
+        self.game.reset()
+        self.next_milestone = 100
+        self.game.jump()
+
+    def talk(self, text, secs=4):
+        self.say, self.say_until = text, time.time() + secs
+
+    # ── the loop ──
+    def tick(self):
+        now = self.clock.elapsed() / 1000
+        dt, self.last = now - self.last, now
+        if not self.paused and self.game.step(dt) == "hit":
+            score = self.game.score
+            if score > self.best and G.record("jump", "best", score):
+                self.best = score
+                self.talk(G.line(G.JUMP_LINES, "best"), 6)
+            else:
+                self.talk(G.line(G.JUMP_LINES, "over"), 6)
+        if self.game.state == "run" and self.game.score >= self.next_milestone:
+            self.talk(G.line(G.JUMP_LINES, "milestone", n=self.next_milestone), 2.5)
+            self.next_milestone *= 2
+        self.update()
+
+    # ── drawing (a 320×180 world, scaled up with whole pixels) ──
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor("#050407"))
+        s = max(1, min(self.width() // G.Jump.W, self.height() // G.Jump.H))
+        ox, oy = (self.width() - G.Jump.W * s) // 2, (self.height() - G.Jump.H * s) // 2
+        p.translate(ox, oy)
+        p.scale(s, s)
+        g = self.game
+        t = g.dist
+        # sky
+        for i in range(18):
+            c = QColor(self.acc).darker(900 - i * 30)
+            p.fillRect(0, i * 10, G.Jump.W, 10, c)
+        for x, y, b in self.stars:
+            sx = (x * G.Jump.W - t * 0.05 * b) % G.Jump.W
+            p.fillRect(QRectF(int(sx), int(y * G.Jump.H), 1, 1), QColor(255, 255, 255, int(90 + 140 * b)))
+        # two rows of peaks, the far one slower
+        for layer, (speed, base, height, col) in enumerate(((0.15, 120, 50, QColor(self.acc).darker(500)),
+                                                            (0.4, 140, 34, QColor(self.acc).darker(350)))):
+            for x in range(G.Jump.W):
+                wx = x + t * speed
+                h = height * (0.5 + 0.35 * math.sin(wx / (37 + layer * 11)) + 0.15 * math.sin(wx / 9.0))
+                p.fillRect(x, int(base - h), 1, int(h) + 40, col)
+        # ground
+        p.fillRect(0, G.Jump.GROUND, G.Jump.W, G.Jump.H - G.Jump.GROUND, QColor("#0c0b0e"))
+        p.fillRect(0, G.Jump.GROUND, G.Jump.W, 1, QColor(self.acc))
+        for x in range(0, G.Jump.W + 8, 8):
+            gx = int(x - t % 8)
+            p.fillRect(gx, G.Jump.GROUND + 4, 3, 1, QColor(self.acc).darker(250))
+        # obstacles
+        for x, y, w, h, kind in g.obstacles:
+            if kind == "bug":
+                for j, row in enumerate(BUG[:h]):
+                    for i, ch in enumerate(row[:w]):
+                        if ch in BUGPAL:
+                            p.fillRect(int(x) + i, int(y) + j, 1, 1, QColor(BUGPAL[ch]))
+            else:   # a glitch: blocks that flicker between the accent and cyan
+                for j in range(h):
+                    for i in range(w):
+                        r = (i * 7 + j * 13 + int(g.t * 12)) % 5
+                        if r:
+                            p.fillRect(int(x) + i, int(y) + j, 1, 1, QColor(self.acc if r % 2 else "#22d3ee"))
+        # Axo
+        mood = "oops" if g.state == "over" else "happy" if g.y < G.Jump.GROUND - G.Jump.AXO_H - 1 else \
+            "wave" if g.state == "ready" else "walk"
+        fr = self.frames[mood]
+        n = {"walk": 4, "happy": 4, "oops": 4, "wave": 4}[mood]
+        img = fr[int(g.t * 10 if g.state == "run" else time.time() * 4) % n]
+        p.drawImage(40 - 3, int(g.y) - 5, img)
+        p.resetTransform()
+        # text, in real pixels so it stays sharp
+        f = QFont(U.PIXEL)
+        f.setPixelSize(max(14, s * 8))
+        p.setFont(f)
+        p.setPen(QColor("#ffffff"))
+        p.drawText(QRectF(ox, oy + s * 4, G.Jump.W * s - s * 6, s * 12), Qt.AlignmentFlag.AlignRight,
+                   f"{g.score:05d}   BEST {self.best:05d}")
+        if time.time() < self.say_until and self.say:
+            f.setPixelSize(max(12, s * 6))
+            p.setFont(f)
+            r = QRectF(ox + s * 6, oy + s * 4, min(s * 180, p.fontMetrics().horizontalAdvance(self.say) + s * 6), s * 14)
+            p.fillRect(r.adjusted(-s * 2, -s * 1, s * 2, s * 1), QColor(12, 11, 14, 220))
+            p.setPen(QColor(self.acc))
+            p.drawRect(r.adjusted(-s * 2, -s * 1, s * 2, s * 1))
+            p.setPen(QColor("#ffffff"))
+            p.drawText(r, Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, self.say)
+        if g.state != "run" or self.paused:
+            f.setPixelSize(max(16, s * 10))
+            p.setFont(f)
+            p.setPen(QColor("#ffffff"))
+            msg = ("PAUSED" if self.paused else "PRESS SPACE TO RUN" if g.state == "ready"
+                   else f"GAME OVER  ·  {g.score}  ·  SPACE TO GO AGAIN")
+            p.drawText(QRectF(ox, oy + s * 60, G.Jump.W * s, s * 20), Qt.AlignmentFlag.AlignCenter, msg)
+        p.end()
+
+
+def main():
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__.strip())
+        return 0
+    app = QApplication(sys.argv)
+    app.setApplicationName("Axo Jump")
+    app.setDesktopFileName("auxo-jump")
+    U.setup(app)
+    w = JumpView()
+    w.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

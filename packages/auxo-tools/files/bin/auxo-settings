@@ -9,6 +9,7 @@ import html
 import json
 import os
 import subprocess
+import shutil
 import pwd
 import re
 import shlex
@@ -1885,6 +1886,31 @@ class Settings(QMainWindow):
         row.addWidget(QLabel("Which corner"))
         row.addWidget(corner)
         lay.addLayout(row)
+
+        self.section(lay, "Outfit and pet", keys="axo outfit hat cap crown santa wizard headphones pet cat drone slime baby")
+        import auxo_axo_art
+        orow = QHBoxLayout()
+        outfit = QComboBox()
+        for key, (label, _a) in auxo_axo_art.OUTFITS.items():
+            outfit.addItem(label, key)
+        if os.path.exists(os.path.expanduser("~/.config/auxo/axo-outfit.json")):
+            outfit.addItem("My own (from Auxo Paint)", "custom")
+        outfit.setCurrentIndex(max(0, outfit.findData(cfg.get("outfit", "none"))))
+        outfit.currentIndexChanged.connect(lambda _i: axo("outfit", outfit.currentData(), label="Axo's outfit"))
+        pet = QComboBox()
+        for key, (label, _a) in auxo_axo_art.PETS.items():
+            pet.addItem(label, key)
+        pet.setCurrentIndex(max(0, pet.findData(cfg.get("pet", "none"))))
+        pet.currentIndexChanged.connect(lambda _i: axo("pet", pet.currentData(), label="Axo's pet"))
+        draw = QPushButton("Draw an outfit…")
+        draw.setToolTip("Opens Auxo Paint with Axo to draw on")
+        draw.clicked.connect(lambda: subprocess.Popen(["auxo-paint", "--outfit"]) if shutil.which("auxo-paint") else None)
+        orow.addWidget(QLabel("Outfit"))
+        orow.addWidget(outfit, 1)
+        orow.addWidget(QLabel("Pet"))
+        orow.addWidget(pet, 1)
+        orow.addWidget(draw)
+        lay.addLayout(orow)
 
         self.section(lay, "What he does", keys="axo talk tips speech bubbles aether builds errors code ai")
         grid = QGridLayout()

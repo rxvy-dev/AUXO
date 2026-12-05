@@ -66,6 +66,14 @@ Scope {
                     onClicked: e => e.button === Qt.RightButton ? Axo.poke() : Shell.toggleLauncher("?")
                 }
             }
+            PetSprite {   // his pet sits beside him, on the inside of the corner
+                visible: Axo.mode !== "bar" && Axo.pet !== ""
+                px: cw.px
+                flip: cw.isRight
+                x: cw.isRight ? sprite.x - width - 2 * cw.px : sprite.x + sprite.width + 2 * cw.px
+                y: sprite.y + sprite.height - height - 2 * cw.px
+                opacity: sprite.opacity
+            }
             AxoBubble {
                 id: bubble
                 tail: cw.corner
@@ -118,6 +126,15 @@ Scope {
                     onTriggered: if (Math.random() < 0.7) ww.wander() }
             onPerchesChanged: if (perchId && !perch) wander()      // his window closed or moved away
 
+            PetSprite {   // his pet trots along behind him
+                visible: Axo.pet !== ""
+                px: ww.px
+                flip: walker.flip
+                x: walker.flip ? walker.x + walker.width : walker.x - width
+                y: walker.y + walker.height - height
+                opacity: walker.opacity
+                Behavior on x { NumberAnimation { duration: 2900; easing.type: Easing.InOutQuad } }
+            }
             AxoSprite {
                 id: walker
                 px: ww.px

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Minesweeper
+GenericName=Puzzle game
+Comment=Find every mine without opening one, with Axo
+Exec=auxo-mines
+Icon=auxo-mines
+Terminal=false
+Categories=Game;LogicGame;
+Keywords=minesweeper;mines;puzzle;game;axo;

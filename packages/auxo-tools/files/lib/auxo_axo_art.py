@@ -60,6 +60,11 @@ def body(face="idle", arms="down", flicker=False):
     return HEAD + FACES[face] + NECK + ARMS[arms] + (TAIL_FLICKER if flicker else TAIL)
 
 
+class Frame(list):
+    """A frame's rows, plus where Axo's body sits in it (so an outfit can follow him)."""
+    origin = (OX, OY)
+
+
 def frame(face="idle", arms="down", dx=0, dy=0, flicker=False, extras=()):
     """One frame. extras: (x, y, rows) drawn on top, in frame coordinates."""
     c = _canvas()
@@ -75,7 +80,9 @@ def frame(face="idle", arms="down", dx=0, dy=0, flicker=False, extras=()):
         _put(c, bx + 2, by + 5, ["dddd....dddd", "dddd....dddd"])
     for x, y, rows in extras:
         _put(c, x, y, rows)
-    return ["".join(r) for r in c]
+    out = Frame("".join(r) for r in c)
+    out.origin = (bx, by)
+    return out
 
 
 Z = ["wwww", "..w.", ".w..", "wwww"]
@@ -128,6 +135,107 @@ def strips():
     }
 
 
+# ── outfits: drawn on top of every frame, relative to Axo's body (its top-left pixel) ──────────
+# (x, y, rows); the head's top edge is row 2, the visor rows 4-7, the neck rows 8-11.
+OUTFITS = {
+    "none": ("No outfit", []),
+    "cap": ("Cap", [(2, 0, ["...RRRRRRR.......",
+                             "..RRRRRRRRRR.....",
+                             "..rrrrrrrrrrrrrr."])]),
+    "beanie": ("Beanie", [(2, -2, [".......ww......",
+                                    "......wwww.....",
+                                    "....RRRRRRR....",
+                                    "...RRRRRRRRR...",
+                                    "..RaRaRaRaRaR.."])]),
+    "crown": ("Crown", [(4, -1, ["y..y..y..y",
+                                  "yyyyyyyyyy",
+                                  "yRyyayyRyy"])]),
+    "santa": ("Santa hat", [(2, -4, ["............w",
+                                      "..........RR.",
+                                      "........RRR..",
+                                      "......RRRRR..",
+                                      "...RRRRRRRR..",
+                                      "..wwwwwwwwwww"])]),
+    "wizard": ("Wizard hat", [(3, -5, [".....a.....",
+                                        "....aaa....",
+                                        "....aya....",
+                                        "...aaaaa...",
+                                        "..aaaaaaa..",
+                                        ".aaaaaaaaa.",
+                                        "yyyyyyyyyyy"])]),
+    "headphones": ("Headphones", [(0, 0, ["....rrrrrrrrr....",
+                                          "...r.........r...",
+                                          "..r...........r..",
+                                          "..r...........r.."]),
+                                  (0, 4, ["RR", "RR", "RR"]), (15, 4, ["RR", "RR", "RR"])]),
+    "shades": ("Sunglasses", [(3, 5, ["waaaa..waaaa"]), (3, 6, [".aaa....aaa."])]),
+    "bowtie": ("Bow tie", [(6, 10, ["aa..aa", "aaRRaa", "aa..aa"])]),
+    "scarf": ("Scarf", [(2, 9, ["RRRRRRRRRRRRRR"]), (3, 10, ["rRrRrRrRrRrR"]), (11, 11, ["RR", "Rr", "RR"])]),
+}
+CUSTOM = "custom"   # drawn in Auxo Paint: ~/.config/auxo/axo-outfit.json {"pixels": [[x, y, "#rrggbb"], ...]}
+
+
+def outfit_pixels(name, pal, custom=None):
+    """The outfit as [(x, y, rgba)] relative to Axo's body."""
+    if name == CUSTOM:
+        out = []
+        for x, y, h in (custom or {}).get("pixels", []):
+            h = str(h).lstrip("#")
+            if len(h) == 6 and isinstance(x, int) and isinstance(y, int):
+                out.append((x, y, tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)))
+        return out
+    out = []
+    for ox, oy, rows in OUTFITS.get(name, OUTFITS["none"])[1]:
+        for j, row in enumerate(rows):
+            for i, ch in enumerate(row):
+                if ch != "." and ch in pal:
+                    out.append((ox + i, oy + j, pal[ch]))
+    return out
+
+
+# ── pets: a small friend next to Axo, 12×10 pixels, a few frames each ───────────────────────────
+PW, PH = 12, 10
+PETS = {
+    "none": ("No pet", []),
+    "cat": ("Cat", [
+        ["............", "............", "..d.d.......", "..ddd.......", "..dkd.....d.", "..ddddddddd.",
+         "...ddddddd..", "...ddddddd..", "...d.d.d.d..", "............"],
+        ["............", "............", "..d.d.......", "..ddd.....d.", "..dkd....d..", "..ddddddddd.",
+         "...ddddddd..", "...ddddddd..", "...d.d.d.d..", "............"],
+        ["............", "............", "..d.d.......", "..ddd.......", "..dgd.....d.", "..ddddddddd.",
+         "...ddddddd..", "...ddddddd..", "...d.d.d.d..", "............"],
+        ["............", "............", "..d.d.....d.", "..ddd....d..", "..dkd....d..", "..ddddddddd.",
+         "...ddddddd..", "...ddddddd..", "...d.d.d.d..", "............"]]),
+    "drone": ("Drone", [
+        ["............", ".gggg..gggg.", "....d..d....", "...dddddd...", "..ddkkkkdd..", "..ddkRkkdd..",
+         "...dddddd...", "....d..d....", "............", "............"],
+        ["............", "..gg....gg..", "....d..d....", "...dddddd...", "..ddkkkkdd..", "..ddkkkkdd..",
+         "...dddddd...", "....d..d....", "............", "............"],
+        ["............", "............", ".gggg..gggg.", "....d..d....", "...dddddd...", "..ddkkkkdd..",
+         "..ddkRkkdd..", "...dddddd...", "....d..d....", "............"],
+        ["............", "............", "..gg....gg..", "....d..d....", "...dddddd...", "..ddkkkkdd..",
+         "..ddkkkkdd..", "...dddddd...", "....d..d....", "............"]]),
+    "slime": ("Slime", [
+        ["............", "............", "............", "....aaaa....", "...aaaaaa...", "..aawaawaa..",
+         "..aaaaaaaa..", "..aaaaaaaa..", ".aaaaaaaaaa.", "............"],
+        ["............", "............", "............", "............", "...aaaaaa...", "..aawaawaa..",
+         ".aaaaaaaaaa.", ".aaaaaaaaaa.", "aaaaaaaaaaaa", "............"],
+        ["............", "............", "....aaaa....", "...aaaaaa...", "..aaaaaaaa..", "..aawaawaa..",
+         "..aaaaaaaa..", "...aaaaaa...", "..aaaaaaaa..", "............"],
+        ["............", "............", "............", "....aaaa....", "...aaaaaa...", "..aawaawaa..",
+         "..aaaaaaaa..", "..aaaaaaaa..", ".aaaaaaaaaa.", "............"]]),
+    "baby": ("Baby Axo", [
+        ["......R.....", "......d.....", "...dddddd...", "..dkRkkRkd..", "..dkkkkkkd..", "...dddddd...",
+         "....dRdd....", "....dddd....", ".....RR.....", "............"],
+        ["............", "......R.....", "......d.....", "...dddddd...", "..dkRkkRkd..", "..dkkkkkkd..",
+         "...dddddd...", "....dRdd....", ".....RR.....", "............"],
+        ["......R.....", "......d.....", "...dddddd...", "..dkkkkkkd..", "..dkRkkRkd..", "...dddddd...",
+         "....dRdd....", "....dddd....", ".....RR.....", "............"],
+        ["............", "......R.....", "......d.....", "...dddddd...", "..dkRkkRkd..", "..dkkRRkkd..",
+         "...dddddd...", "....dRdd....", ".....RR.....", "............"]]),
+}
+
+
 def colours(accent="#e11d2e", accent2="#ff5a3c"):
     def rgb(h):
         h = h.lstrip("#")
@@ -141,18 +249,26 @@ def colours(accent="#e11d2e", accent2="#ff5a3c"):
 OUTLINE = (200, 192, 210, 90)   # a soft light edge, so Axo shows on a dark wallpaper
 
 
-def write_strips(dest, accent="#e11d2e", accent2="#ff5a3c", scale=1, outline=True):
-    """axo-MOOD.png (frames side by side, `scale`× pixels) and axo.json, in dest."""
+def write_strips(dest, accent="#e11d2e", accent2="#ff5a3c", scale=1, outline=True, outfit="none", custom=None,
+                 pet="none"):
+    """axo-MOOD.png (frames side by side, `scale`× pixels), pet.png and axo.json, in dest."""
     from auxo_plymouth import png
     os.makedirs(dest, exist_ok=True)
     pal = colours(accent, accent2)
-    meta = {"w": W * scale, "h": H * scale, "moods": {}}
+    meta = {"w": W * scale, "h": H * scale, "moods": {}, "outfit": outfit, "pet": pet}
+    wear = outfit_pixels(outfit, pal, custom)
     for mood, frames in strips().items():
         n = len(frames)
+        dressed = []
+        for fr in frames:                         # the outfit, moved with Axo in every frame
+            ox, oy = getattr(fr, "origin", (OX, OY))
+            dressed.append({(ox + x, oy + y): c for x, y, c in wear if 0 <= ox + x < W and 0 <= oy + y < H})
 
-        def px(x, y, frames=frames):
+        def px(x, y, frames=frames, dressed=dressed):
             fx, x0 = divmod(x // scale, W)
             fr, y0 = frames[fx], y // scale
+            if (x0, y0) in dressed[fx]:
+                return dressed[fx][(x0, y0)]
             ch = fr[y0][x0]
             if ch == "." and outline and any(0 <= x0 + i < W and 0 <= y0 + j < H and fr[y0 + j][x0 + i] in "kdgrR"
                                              for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))):
@@ -160,6 +276,18 @@ def write_strips(dest, accent="#e11d2e", accent2="#ff5a3c", scale=1, outline=Tru
             return pal.get(ch, (0, 0, 0, 0))
         png(os.path.join(dest, f"axo-{mood}.png"), W * n * scale, H * scale, px)
         meta["moods"][mood] = n
+    frames = PETS.get(pet, PETS["none"])[1]
+    if frames:                                   # pet.png: its frames side by side
+        def ppx(x, y):
+            fx, x0 = divmod(x // scale, PW)
+            fr, y0 = frames[fx], y // scale
+            ch = fr[y0][x0]
+            if ch == "." and outline and any(0 <= x0 + i < PW and 0 <= y0 + j < PH and fr[y0 + j][x0 + i] != "."
+                                             for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                return OUTLINE
+            return pal.get(ch, (0, 0, 0, 0))
+        png(os.path.join(dest, "pet.png"), PW * len(frames) * scale, PH * scale, ppx)
+        meta["petFrames"], meta["pw"], meta["ph"] = len(frames), PW * scale, PH * scale
     with open(os.path.join(dest, "axo.json"), "w") as f:
         json.dump(meta, f)
     return meta

@@ -13,6 +13,8 @@
   auxo-axo aether on|off       watch your builds in Aether and help with errors (on by default)
   auxo-axo ai on|off           use Auxo AI (a local model, `sudo auxo-tweak ai on`) for questions and
                                errors he doesn't know
+  auxo-axo outfit NAME|list     what he wears (cap, crown, santa, wizard, headphones, … or custom)
+  auxo-axo pet NAME|list        a friend next to him: cat, drone, slime, baby (or none)
   auxo-axo status              how he's set up
 
 He gets sleepy at night, yawns in the morning, gets excited during updates and installs, hides when
@@ -154,12 +156,27 @@ def accent():
         return "#e11d2e", "#ff5a3c"
 
 
+CUSTOM_OUTFIT = os.path.join(HOME, ".config/auxo/axo-outfit.json")   # drawn in Auxo Paint
+
+
 def sprites():
+    """His sprites in your accent, wearing his outfit, with his pet: made once, then cached."""
+    import hashlib
     a, b = accent()
-    d = os.path.join(CACHE, (a + b).replace("#", ""))
+    cfg = A.load_config(HOME)
+    outfit, pet = cfg.get("outfit", "none"), cfg.get("pet", "none")
+    custom = None
+    if outfit == "custom":
+        try:
+            custom = json.load(open(CUSTOM_OUTFIT))
+        except (OSError, ValueError):
+            outfit = "none"
+    key = f"{a}{b}-{outfit}-{pet}" + (hashlib.sha1(json.dumps(custom, sort_keys=True).encode()).hexdigest()[:10]
+                                       if custom else "")
+    d = os.path.join(CACHE, key.replace("#", ""))
     if not os.path.exists(os.path.join(d, "axo.json")):
         import auxo_axo_art
-        auxo_axo_art.write_strips(d, a, b)
+        auxo_axo_art.write_strips(d, a, b, outfit=outfit, custom=custom, pet=pet)
     return d, json.load(open(os.path.join(d, "axo.json")))
 
 
@@ -324,11 +341,13 @@ def run():
         show = mood
         if speech and mood not in ("excited",) and speech["mood"] in MOODS:
             show = speech["mood"]
-        if time.time() - sprite_check > 20:
+        if time.time() - sprite_check > 3:   # a new outfit or pet shows within seconds
             sprite_check = time.time()
             sprite_dir, meta = sprites()
         state = {"mood": show, "mode": cfg["mode"], "corner": cfg.get("corner", "bottom-right"),
                  "say": speech, "sprites": sprite_dir, "frames": meta["moods"], "w": meta["w"], "h": meta["h"],
+                 "pet": meta.get("pet", "none"), "petFrames": meta.get("petFrames", 0),
+                 "pw": meta.get("pw", 12), "ph": meta.get("ph", 10),
                  "windows": seen.get("windows", []) if cfg["mode"] == "walk" else []}
         if state != last:
             tmp = STATE + ".tmp"
@@ -397,6 +416,20 @@ def main():
         cfg["mode"] = rest[0]
     elif cmd == "corner" and rest[:1] and rest[0] in A.CORNERS:
         cfg["corner"] = rest[0]
+    elif cmd in ("outfit", "pet") and rest[:1] == ["list"]:
+        import auxo_axo_art
+        table = auxo_axo_art.OUTFITS if cmd == "outfit" else auxo_axo_art.PETS
+        for k, (label, _a) in table.items():
+            print(f"{k:<11} {label}{'  (wearing)' if cfg.get(cmd) == k else ''}")
+        if cmd == "outfit":
+            print(f"{'custom':<11} Your own, drawn in Auxo Paint{'  (wearing)' if cfg.get(cmd) == 'custom' else ''}")
+        return 0
+    elif cmd == "outfit" and rest[:1] and (rest[0] in __import__("auxo_axo_art").OUTFITS or rest[0] == "custom"):
+        if rest[0] == "custom" and not os.path.exists(CUSTOM_OUTFIT):
+            sys.exit("auxo-axo: no outfit drawn yet: make one in Auxo Paint (Axo outfit)")
+        cfg["outfit"] = rest[0]
+    elif cmd == "pet" and rest[:1] and rest[0] in __import__("auxo_axo_art").PETS:
+        cfg["pet"] = rest[0]
     elif cmd in ("talk", "tips", "aether", "ai") and rest[:1] and rest[0] in ("on", "off"):
         cfg[cmd] = rest[0] == "on"
         if cmd == "ai" and cfg["ai"] and not ai_on(cfg):
