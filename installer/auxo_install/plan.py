@@ -259,7 +259,14 @@ def _vpn(cfg, T):
             if not acts and not ctx.dry_run:
                 ctx.notes.append("VPN: no connection was made (set it up later: auxo-tweak vpn)")
             return acts
-        return [Cmd(argv, soft=True, desc="auxo-tweak vpn", redact=cfg.vpn_account.replace(" ", "")), Py(move, "move the VPN to the new system")]
+        pre = []
+        if cfg.vpn == "file" and cfg.vpn_file.endswith(".ovpn"):
+            # the live USB leaves out NetworkManager's OpenVPN plugin (it brings ~350 MB of GTK and media
+            # libraries): fetch it into the live system first (the new system gets it with its packages)
+            pre.append(Cmd(["xbps-install", "-Sy", "NetworkManager-openvpn"], soft=True,
+                           desc="NetworkManager's OpenVPN plugin, for the import"))
+        return pre + [Cmd(argv, soft=True, desc="auxo-tweak vpn", redact=cfg.vpn_account.replace(" ", "")),
+                      Py(move, "move the VPN to the new system")]
     return Py(fn, "set up the VPN")
 
 
@@ -293,7 +300,12 @@ def build_plan(cfg, env):
         notes.append("Mullvad needs internet — skipped (add it later: auxo-tweak vpn mullvad ACCOUNT)")
         vpn = ""
     if vpn == "file" and cfg.vpn_file.endswith(".ovpn"):
-        packages.append("NetworkManager-openvpn")      # OpenVPN needs NetworkManager's plugin
+        if not env.online:
+            notes.append("OpenVPN needs internet for NetworkManager's plugin — skipped "
+                         "(add it later: auxo-tweak vpn import FILE.ovpn)")
+            vpn = ""
+        else:
+            packages.append("NetworkManager-openvpn")  # OpenVPN needs NetworkManager's plugin
     if packages and not env.online:
         notes.append(f"apps need internet — skipped (add them later: sudo xbps-install {' '.join(packages)})")
         packages = []

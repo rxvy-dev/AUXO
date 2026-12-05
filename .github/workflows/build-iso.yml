@@ -76,17 +76,15 @@ jobs:
           sudo chown -R "$USER" out
           ls -lh out
 
-      - name: Check the ISO size (1.5–2 GB, one download)
+      - name: Check the ISO size (under 2 GB, one download)
         run: |
           iso=$(ls out/*-auxo-*.iso); size=$(stat -c%s "$iso"); mb=$((size / 1000000))
           echo "### ISO size: ${mb} MB" >> "$GITHUB_STEP_SUMMARY"
           if [ "$size" -gt 2000000000 ]; then
             echo "::error::The ISO is ${mb} MB, over the 2 GB limit (GitHub release files must be under 2 GB). Trim mklive/packages.txt."
             exit 1
-          elif [ "$size" -lt 1500000000 ]; then
-            echo "::warning::The ISO is ${mb} MB, under the 1.5 GB target. Fine to ship."
           else
-            echo "ISO is ${mb} MB: inside the 1.5–2 GB target"
+            echo "ISO is ${mb} MB: under the 2 GB limit"
           fi
 
       - name: Enable KVM for the VM test

@@ -86,6 +86,22 @@ if [[ ! "$(conf DESKTOP)" =~ ^(none|)$ ]]; then
   fi
 fi
 
+# 5.7.1: the ISO leaves out firmware this kernel never loads (older Intel Wi-Fi versions, NVIDIA's
+# r535 GSP). Put the full packages back once, so a future kernel always finds what it asks for.
+if [ ! -e /var/lib/auxo/firmware-restored ]; then
+  fwpkgs=$(xbps-query -l 2>/dev/null | awk '{print $2}' | sed -E 's/-[^-]+_[0-9]+$//' \
+             | grep -E '^linux-firmware-(network|nvidia|intel|amd)$' | tr '\n' ' ')
+  if [ -n "$fwpkgs" ]; then
+    step "Firmware"
+    # shellcheck disable=SC2086
+    if $SUDO xbps-install -yf $fwpkgs; then
+      $SUDO mkdir -p /var/lib/auxo && $SUDO touch /var/lib/auxo/firmware-restored
+    else
+      note "couldn't put the full firmware back (will try again next time)"
+    fi
+  fi
+fi
+
 # keep Auxo's name in os-release if base-files was updated
 command -v auxo-branding >/dev/null && $SUDO auxo-branding >/dev/null 2>&1
 

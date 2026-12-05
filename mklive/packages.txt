@@ -32,7 +32,6 @@ terminus-font
 dbus
 NetworkManager
 wireguard-tools
-NetworkManager-openvpn
 openvpn
 
 # the console system you get offline (and keep under any desktop)

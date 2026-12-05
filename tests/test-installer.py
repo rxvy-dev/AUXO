@@ -433,6 +433,15 @@ except ImportError:
 _T, _s, _n, _fl = dry_run(InstallConfig(disk="/dev/sda", username="a", password="p", hostname="auxo"), Env(efi=True))
 check("fast boot: a small initramfs for this PC and a 2 s menu", has(_fl, "auxo-tweak fastboot on"))
 
+_T, _s, _n, _ol = dry_run(InstallConfig(disk="/dev/sda", username="a", password="p", hostname="auxo", vpn="file",
+                                       vpn_file="/tmp/x.ovpn"), Env(efi=True, online=True))
+check("OpenVPN: the plugin is fetched into the live system first (the ISO leaves it out)",
+      has(_ol, "xbps-install -Sy NetworkManager-openvpn"))
+_p, _notes = build_plan(InstallConfig(disk="/dev/sda", username="a", password="p", vpn="file", vpn_file="/tmp/x.ovpn"),
+                        Env(efi=True, online=False))
+check("…offline: skipped, with how to add it later", any("auxo-tweak vpn import" in n for n in _notes)
+      and not any(s_.key == "vpn" for s_ in _p))
+
 print("▲ encrypted install")
 def _grub(T):
     open(f"{T}/etc/default/grub", "w").write('GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\n')

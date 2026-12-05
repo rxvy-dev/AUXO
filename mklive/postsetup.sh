@@ -32,6 +32,13 @@ cat > "$ROOTFS/etc/dracut.conf.d/90-auxo-live.conf" <<'CONF'
 # Auxo live ISO only — removed by the installer
 omit_dracutmodules+=" drm nfs iscsi nbd nvdimm "
 CONF
+# AUXO 5.7.1: the live initramfs only has to find the USB stick (or DVD) and mount the image: no LVM,
+# RAID, encryption, btrfs/xfs, network filesystems or server storage cards (the full system has them all)
+cat >> "$ROOTFS/etc/dracut.conf.d/90-auxo-live.conf" <<'CONF'
+omit_dracutmodules+=" lvm mdraid dmraid multipath crypt btrfs nvmf fcoe fcoe-uefi lunmask resume cifs "
+omit_drivers+=" ocfs2 gfs2 ceph cifs smb.* nfs.* sunrpc drbd lpfc qla2xxx qla4xxx bfa csiostor qedf qedi fnic be2iscsi "
+omit_drivers+=" mac80211 cfg80211 xfs btrfs f2fs nilfs2 jfs ib_.* rdma_.* "
+CONF
 if [ -z "${AUXO_KEEP_INITRD_NET:-}" ]; then
   echo 'omit_dracutmodules+=" network network-manager kernel-network-modules qemu-net "' \
     >> "$ROOTFS/etc/dracut.conf.d/90-auxo-live.conf"
@@ -49,6 +56,28 @@ for f in qcom arm imx meson rockchip nxp dpaa2 inside-secure powervr vpu amphion
          mrvl/prestera "mediatek/mt81*" "mediatek/mt83*" "mediatek/mt86*" "mediatek/mt88*" "mediatek/mt89*"; do
   rm -rf "${fw:?}"/$f
 done
+# 2c. AUXO 5.7.1: firmware this kernel would never load.
+#     NVIDIA: nouveau loads the r570 GSP firmware first (and needs it for RTX 50); r535 is a fallback.
+rm -f "$fw"/nvidia/*/gsp/*535.113.01*
+#     Intel Wi-Fi: the driver asks for the newest version it knows first, so keep only the newest numbered
+#     file for each chip (and every "-cNNN" one, for newer kernels). auxo-update puts the full set back once.
+if [ -d "$fw/intel/iwlwifi" ]; then
+  ( cd "$fw/intel/iwlwifi"
+    ls ./*.ucode* | sed -nE 's/^(.*)-([0-9]+)\.ucode(\.zst|\.xz)?$/\1 \2 &/p' | sort -k1,1 -k2,2nr \
+      | awk 'seen[$1]++ { print $3 }' | xargs -r rm -f )
+fi
+#     Wi-Fi 7 chips for routers and access points
+rm -rf "$fw"/mediatek/mt7996 "$fw"/mediatek/mt7992 "$fw"/mediatek/mt7990
+# 2d. Translations: the languages the installer offers stay, the rest go (packages bring them back
+#     when they update).
+for d in "$ROOTFS"/usr/share/locale/*/; do
+  case "$(basename "$d")" in
+    en|en_GB|en_CA|en_AU|de|fr|fr_CA|es|es_MX|it|pt|pt_BR|nl|sv|nb|no|da|fi|pl|cs|hu|ro|tr|el|ru|uk|ja|ko|\
+    zh_CN|zh_TW|he|ar|hi) ;;
+    *) rm -rf "$d" ;;
+  esac
+done
+rm -rf "$ROOTFS"/usr/share/info/*
 # 3. Docs and man pages for other languages (English stays; man works as normal)
 rm -rf "$ROOTFS"/usr/share/doc/* "$ROOTFS"/usr/share/gtk-doc
 for d in "$ROOTFS"/usr/share/man/*/; do
