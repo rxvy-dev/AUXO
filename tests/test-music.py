@@ -115,7 +115,10 @@ print("▲ MPRIS (the island, media keys, Axo)")
 if "--mpris-child" in sys.argv or not shutil.which("dbus-run-session") or not shutil.which("gdbus"):
     pass
 if os.environ.get("AUXO_MPRIS_CHILD") != "1" and shutil.which("dbus-run-session") and shutil.which("gdbus"):
-    r = subprocess.run(["dbus-run-session", sys.executable, __file__], env=dict(os.environ, AUXO_MPRIS_CHILD="1"),
+    r = subprocess.run(["dbus-run-session", sys.executable, __file__], env=dict(os.environ, AUXO_MPRIS_CHILD="1",
+                                                                     # HOME is a temporary one here: keep pip's
+                                                                     # --user packages (PyQt6 in CI) findable
+                                                                     PYTHONPATH=os.pathsep.join(p for p in sys.path if p)),
                        capture_output=True, text=True, timeout=120)
     out = r.stdout
     if "MPRIS-NO-BUS" in out and "MPRIS-FAILED" not in out:
