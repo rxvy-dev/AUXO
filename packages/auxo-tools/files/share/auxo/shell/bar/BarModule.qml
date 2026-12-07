@@ -106,7 +106,6 @@ Item {
     Component {
         id: clockC
         Chip {
-            active: Shell.control
             onClicked: Shell.toggleControl()
             SystemClock { id: clk; precision: Config.showSeconds ? SystemClock.Seconds : SystemClock.Minutes }
             PText { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: Theme.text; font.weight: Font.DemiBold

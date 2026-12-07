@@ -255,6 +255,20 @@ check("A pixel scene runs auxo-wallpaper scene NAME", "scene snow" in log())
 win.icon_btns["mono"].click(); wait_proc()
 check("Icons: Auxo Mono is a choice (look set icons=mono)", "icons=mono" in log())
 
+# 5.8: the bar, the dock, the main monitor, idle
+win.nav.setCurrentRow(4); app.processEvents()
+win.bar_add.setCurrentIndex(win.bar_add.findData("sysinfo")); win.bar_add_zone.setCurrentIndex(2)
+win.bar_add_piece(); wait_proc()
+check("Bar: add a piece on the right (bar set right=…)", "bar set right=" in log() and "sysinfo" in log())
+win.dock_hide.setChecked(True); wait_proc()
+check("Dock: hide until needed", "dock autohide=on" in log())
+win.idle_lock.setCurrentIndex(win.idle_lock.findData("15")); win.idle_lock.activated.emit(win.idle_lock.currentIndex()); wait_proc()
+check("When you're away: lock after 15 minutes (as you, no password)", "idle --lock 15" in log() and "root idle" not in log())
+if shots:
+    os.makedirs(shots, exist_ok=True)
+    win.resize(1180, 1400); app.processEvents()
+    win.grab().save(os.path.join(shots, "settings-bar.png"))
+
 # game overlay
 win.overlay_pos.setCurrentIndex(win.overlay_pos.findData("bottom-right"))
 win.overlay_box.setChecked(True); wait_proc()

@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""auxo-idle — lock and turn the screen off when you're away, the way you set it (5.8: never, by
+default). Started by the desktop; `auxo-tweak idle` changes the times and restarts it.
+
+  auxo-idle            start the right idle daemon for this desktop (Hyprland, Sway, i3/X11)
+  auxo-idle --restart  stop the one that's running and start it again with the new times
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_shellcfg as S  # noqa: E402
+
+HOME = os.path.expanduser("~")
+
+
+def stop():
+    for name in ("hypridle", "swayidle", "xss-lock", "xautolock"):
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-x", name], capture_output=True)
+
+
+def start(detach=False):
+    cfg = S.idle_load(HOME)
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        conf = os.path.join(HOME, ".config/hypr/hypridle.conf")
+        if not os.path.exists(conf):
+            S.idle_write(HOME, cfg)
+        argv = ["hypridle"]
+    elif os.environ.get("SWAYSOCK"):
+        argv = S.swayidle_args(cfg)
+        if not cfg["LOCK"] and not cfg["SCREEN"] and cfg["SLEEP_LOCK"] != "on":
+            return 0                                  # nothing to do: no daemon at all
+    elif os.environ.get("DISPLAY") and shutil.which("xset"):
+        secs = cfg["SCREEN"] * 60
+        if secs:
+            subprocess.run(["xset", "s", "off", "dpms", str(secs), str(secs), str(secs)])
+        else:
+            subprocess.run(["xset", "s", "off", "-dpms"])
+        if not cfg["LOCK"] and cfg["SLEEP_LOCK"] != "on":
+            return 0
+        lock = ["i3lock", "-n", "-c", "0b0b10"]
+        argv = ["xss-lock", "--transfer-sleep-lock", "--"] + lock
+        if cfg["LOCK"]:
+            subprocess.run(["xset", "s", str(cfg["LOCK"] * 60), str(cfg["LOCK"] * 60)])
+    else:
+        return 0
+    if not shutil.which(argv[0]):
+        return 0
+    if detach:
+        subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return 0
+    os.execvp(argv[0], argv)
+
+
+if __name__ == "__main__":
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__.strip())
+        sys.exit(0)
+    if "--restart" in sys.argv:
+        stop()
+        sys.exit(start(detach=True))
+    sys.exit(start())

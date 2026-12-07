@@ -43,7 +43,9 @@ Singleton {
     readonly property int shadow: pixel ? 6 : 0            // the pixel look's hard shadow offset
     readonly property color shadowColor: Qt.darker(accent, 1.7)
     // frosted panels: see-through when the compositor blurs behind them
-    readonly property real panelAlpha: pixel ? 0.97 : (blur ? 0.82 : 0.94)
+    // (only Hyprland blurs behind the shell; elsewhere the panels stay nearly solid so text reads well)
+    readonly property bool compositorBlurs: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+    readonly property real panelAlpha: pixel ? 0.97 : (blur && compositorBlurs ? 0.8 : 0.95)
     readonly property color panelLine: pixel ? line : alpha(fg, 0.09)
     readonly property color hover: pixel ? bg3 : alpha(fg, 0.07)
     readonly property color selected: pixel ? fg : alpha(accent, 0.22)

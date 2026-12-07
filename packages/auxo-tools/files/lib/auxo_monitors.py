@@ -232,12 +232,16 @@ def write(home, owner=None):
     write_file(f"{cfg}/monitors-sway", sway(mons), owner=owner)
     write_file(f"{cfg}/monitors-i3", i3(mons), owner=owner)
     write_file(f"{cfg}/monitors-xrandr.sh", xrandr_script(mons), mode=0o755, owner=owner)
+    if not os.path.exists(R(f"{cfg}/primary-hyprland.conf")):          # 5.8: your main monitor (auxo-tweak primary)
+        write_file(f"{cfg}/primary-hyprland.conf", "# written by auxo-tweak primary: automatic (the first monitor)\n",
+                   owner=owner)
     return [".config/auxo/monitors-hyprland.conf", ".config/auxo/monitors-sway", ".config/auxo/monitors-i3",
             ".config/auxo/monitors-xrandr.sh"]
 
 
 HOOKS = [
     (".config/hypr/hyprland.conf", "source = ~/.config/auxo/monitors-hyprland.conf"),
+    (".config/hypr/hyprland.conf", "source = ~/.config/auxo/primary-hyprland.conf"),
     (".config/sway/config", "include ~/.config/auxo/monitors-sway"),
     (".config/i3/config", "include ~/.config/auxo/monitors-i3"),
 ]

@@ -41,7 +41,8 @@ exec blueman-applet
 exec auxo-polkit-agent
 exec auxo-tweak session-apply --once
 exec auxo-autostart
-exec swayidle -w timeout 300 'swaylock -f -c 0b0b10' timeout 420 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' before-sleep 'swaylock -f -c 0b0b10'
+# lock / screen off when you're away: Settings → Bar & dock (never, by default)
+exec auxo-idle
 
 bindsym $mod+Return exec $term
 bindsym $mod+d exec $menu

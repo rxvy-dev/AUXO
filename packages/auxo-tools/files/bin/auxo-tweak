@@ -25,6 +25,10 @@ Run with no arguments for the interactive menu, or use a sub-command:
   auxo-tweak vpn [mullvad [ACCOUNT]|proton|import FILE|on|off]   Mullvad, Proton VPN or any WireGuard/OpenVPN file
   auxo-tweak snapshots on|off|status  btrfs time-travel: snapper + bootable snapshots in GRUB
   auxo-tweak gaming on|off|status     Steam, GameMode, MangoHud, gamescope + low-latency tweaks
+  auxo-tweak bar [show|set K=V…|reset|layout bar|island|windows|mac|retro]   the bar you build yourself
+  auxo-tweak dock on|off|size=N|autohide=on|magnify=off      the dock (bar layout)
+  auxo-tweak primary [NAME|auto] [--bar all|primary]           your main monitor
+  auxo-tweak idle [--lock MIN|never] [--screen MIN|never]      lock / screen off when away (never by default)
   auxo-tweak fix-permissions         settings say "permission denied": give your home's files back to you
   auxo-tweak fastboot on|off|status     a faster start: a small initramfs made for this PC, a 2 s boot menu
   auxo-tweak overlay on|off|status [--position top-left|top-right|bottom-left|bottom-right]
@@ -303,8 +307,12 @@ def apply_rice(name, user):
     if name == "hyprland-retro":
         retro_bars(user, home)
     if name in auxo_desktops.SHELL_LAYOUT:    # the Auxo Shell's layout for this style (it reloads by itself)
-        write_file(f"{home}/.config/auxo/shell.json",
-                   json.dumps({"layout": auxo_desktops.SHELL_LAYOUT[name]}) + "\n", owner=user)
+        import auxo_shellcfg                 # keep your bar, dock and main monitor; only the layout changes
+        cfg = auxo_shellcfg.load(home)
+        layout = auxo_desktops.SHELL_LAYOUT[name]
+        if not (layout == "bar" and cfg.get("layout") == "auxo" and name == "hyprland"):
+            cfg["layout"] = layout
+        auxo_shellcfg.save(home, cfg, owner=user)
     if name in RICE_PRESET:
         look = auxo_look.preset(auxo_look.load(home), RICE_PRESET[name])
         for k, v in RICE_LOOK.get(name, {}).items():
@@ -1387,6 +1395,140 @@ def cmd_zram(args):
     log(f"zram {args.state}")
 
 
+# ── the Auxo Shell: bar, dock, main monitor, idle (per user: no root needed) ────────────────────
+def _shell_home(args):
+    user = _look_user(args)
+    return user, home_of(user)
+
+
+def cmd_bar(args):
+    """auxo-tweak bar [show] | set KEY=VALUE… | reset | layout bar|island|…"""
+    import auxo_shellcfg as S
+    user, home = _shell_home(args)
+    owner = user if os.geteuid() == 0 else None
+    cfg = S.load(home)
+    if args.action in (None, "show"):
+        b = S.bar(cfg)
+        print(f"{BOLD}The bar{RESET}  {DIM}({S.path(home)}){RESET}")
+        print(f"  layout    {cfg.get('layout', 'bar')}")
+        for k in ("position", "floating", "height"):
+            print(f"  {k:<9} {b[k]}")
+        for k in ("left", "center", "right"):
+            print(f"  {k:<9} {', '.join(b[k]) or '-'}")
+        print(f"\n{DIM}pieces: {', '.join(S.MODULES)}\nchange: auxo-tweak bar set right=clock,status,power position=bottom{RESET}")
+        return
+    if args.action == "layout":
+        name = {"island": "auxo"}.get(args.items[0] if args.items else "", args.items[0] if args.items else "")
+        if name not in S.LAYOUTS:
+            raise AuxoError(f"layouts: bar, island, {', '.join(S.LAYOUTS[2:])}")
+        cfg["layout"] = name
+    elif args.action == "reset":
+        cfg.pop("bar", None)
+    else:
+        try:
+            cfg["bar"] = {**(cfg.get("bar") or {}), **S.parse_bar(args.items)}
+        except S.ShellConfigError as e:
+            raise AuxoError(str(e))
+    S.save(home, cfg, owner=owner)
+    log(f"{user}: bar → {cfg.get('layout', 'bar')} " + json.dumps(cfg.get("bar", {})))
+
+
+def cmd_dock(args):
+    """auxo-tweak dock on|off|size=48|autohide=on|magnify=off …"""
+    import auxo_shellcfg as S
+    user, home = _shell_home(args)
+    cfg = S.load(home)
+    if not args.items or args.items == ["show"]:
+        d = S.dock(cfg)
+        print("  " + "  ".join(f"{k}={v}" for k, v in d.items()))
+        return
+    try:
+        cfg["dock"] = {**(cfg.get("dock") or {}), **S.parse_dock(args.items)}
+    except S.ShellConfigError as e:
+        raise AuxoError(str(e))
+    S.save(home, cfg, owner=user if os.geteuid() == 0 else None)
+    log(f"{user}: dock → " + json.dumps(cfg["dock"]))
+
+
+def _monitor_names():
+    import subprocess
+    try:
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            return [m["name"] for m in json.loads(subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True,
+                                                                  text=True, timeout=3).stdout or "[]")]
+        if os.environ.get("SWAYSOCK"):
+            return [m["name"] for m in json.loads(subprocess.run(["swaymsg", "-t", "get_outputs"], capture_output=True,
+                                                                  text=True, timeout=3).stdout or "[]")]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return []
+
+
+def cmd_primary(args):
+    """auxo-tweak primary [NAME|auto] [--bar all|primary]: your main monitor (bar, dock, pop-ups, games)."""
+    import auxo_shellcfg as S
+    user, home = _shell_home(args)
+    cfg = S.load(home)
+    if not args.name and not args.bar:
+        names = _monitor_names()
+        cur = cfg.get("primary", "")
+        print(f"  main monitor  {cur or 'automatic (the first one)'}")
+        print(f"  bar on        {'every monitor' if cfg.get('barOn', 'all') == 'all' else 'the main one only'}")
+        if names:
+            print(f"  monitors      {', '.join(names)}")
+        return
+    if args.name:
+        cfg["primary"] = "" if args.name == "auto" else args.name
+    if args.bar:
+        cfg["barOn"] = args.bar
+    S.save(home, cfg, owner=user if os.geteuid() == 0 else None)
+    # Hyprland: workspace 1 and the mouse start there; X apps (most games) see it as the primary screen
+    owner = user if os.geteuid() == 0 else None
+    hl = f"{home}/.config/auxo/primary-hyprland.conf"      # hyprland.conf sources it
+    if cfg.get("primary"):
+        write_file(hl, f"# written by auxo-tweak primary (Settings → Bar & dock)\n"
+                   f"workspace = 1, monitor:{cfg['primary']}, default:true\n"
+                   f"exec-once = sleep 1 && xrandr --output {cfg['primary']} --primary\n"
+                   f"cursor {{\n    default_monitor = {cfg['primary']}\n}}\n", owner=owner)
+    else:
+        write_file(hl, "# written by auxo-tweak primary: automatic (the first monitor)\n", owner=owner)
+    if cfg.get("primary") and not DRY and os.environ.get("DISPLAY"):
+        import subprocess
+        subprocess.run(["xrandr", "--output", cfg["primary"], "--primary"], capture_output=True)
+    log(f"{user}: main monitor → {cfg.get('primary') or 'automatic'}")
+
+
+def cmd_idle(args):
+    """auxo-tweak idle [--lock MIN|never] [--screen MIN|never] [--sleep-lock on|off]"""
+    import auxo_shellcfg as S
+    user, home = _shell_home(args)
+    cfg = S.idle_load(home)
+
+    def mins(v):
+        if v in ("never", "off", "0"):
+            return 0
+        if not v.isdigit() or not 1 <= int(v) <= 240:
+            raise AuxoError("minutes from 1 to 240, or never")
+        return int(v)
+    if args.lock is None and args.screen is None and args.sleep_lock is None:
+        f = lambda m: f"after {m} min" if m else "never"  # noqa: E731
+        print(f"  lock the screen        {f(cfg['LOCK'])}\n  turn the screen off    {f(cfg['SCREEN'])}"
+              f"\n  lock when it sleeps    {cfg['SLEEP_LOCK']}")
+        return
+    if args.lock is not None:
+        cfg["LOCK"] = mins(args.lock)
+    if args.screen is not None:
+        cfg["SCREEN"] = mins(args.screen)
+    if args.sleep_lock is not None:
+        cfg["SLEEP_LOCK"] = args.sleep_lock
+    S.idle_write(home, cfg, owner=user if os.geteuid() == 0 else None)
+    if not DRY and os.geteuid() != 0:
+        import subprocess
+        subprocess.run(["auxo-idle", "--restart"], capture_output=True)
+    log(f"{user}: lock {'after ' + str(cfg['LOCK']) + ' min' if cfg['LOCK'] else 'never'}, screen off "
+        f"{'after ' + str(cfg['SCREEN']) + ' min' if cfg['SCREEN'] else 'never'}")
+
+
 def cmd_fix_permissions(args):
     """Settings that say 'permission denied': files a root command left in your home. Gives them back."""
     require_root()
@@ -2002,6 +2144,17 @@ def main():
     s = sub.add_parser("gaming"); s.add_argument("state", choices=["on", "off", "status"]); s.add_argument("--user")
     s.add_argument("--no-steam", action="store_true"); s.add_argument("--purge", action="store_true")
     s.set_defaults(fn=cmd_gaming)
+    s = sub.add_parser("bar", help="the Auxo bar: pieces left/center/right, top/bottom, floating, layout")
+    s.add_argument("action", nargs="?", choices=["show", "set", "reset", "layout"]); s.add_argument("items", nargs="*")
+    s.add_argument("--user"); s.set_defaults(fn=cmd_bar)
+    s = sub.add_parser("dock", help="the dock: on/off, size, hide until needed, magnify")
+    s.add_argument("items", nargs="*"); s.add_argument("--user"); s.set_defaults(fn=cmd_dock)
+    s = sub.add_parser("primary", help="your main monitor: the bar, dock, pop-ups and games go there")
+    s.add_argument("name", nargs="?"); s.add_argument("--bar", choices=["all", "primary"]); s.add_argument("--user")
+    s.set_defaults(fn=cmd_primary)
+    s = sub.add_parser("idle", help="lock / turn the screen off when you're away (never, by default)")
+    s.add_argument("--lock"); s.add_argument("--screen"); s.add_argument("--sleep-lock", choices=["on", "off"])
+    s.add_argument("--user"); s.set_defaults(fn=cmd_idle)
     s = sub.add_parser("fix-permissions", help="settings say 'permission denied': give your home's files back to you")
     s.add_argument("--user"); s.set_defaults(fn=cmd_fix_permissions)
     s = sub.add_parser("fastboot", help="a faster start: a small initramfs for this PC, a 2 s boot menu")

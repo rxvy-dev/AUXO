@@ -44,7 +44,7 @@ HOME = os.environ.get("AUXO_HOME") or os.path.expanduser("~")
 AI = os.environ.get("AUXO_AI", "auxo-ai")
 SVDIR = "/etc/runit/runsvdir/default"
 # auxo-tweak commands that change only your own settings: no password needed
-USER_CMDS = {"look", "mode", "wallpaper", "info", "doctor", "presets"}
+USER_CMDS = {"look", "mode", "wallpaper", "info", "doctor", "presets", "bar", "dock", "primary", "idle"}
 SERVICES = [("bluetooth", "bluetoothd", "Bluetooth", "headphones, mice, controllers"),
             ("cups", "cupsd", "Printing", "printers and scanners (CUPS)"),
             ("sshd", "sshd", "Remote login (SSH)", "log in to this PC from another one"),
@@ -1643,9 +1643,9 @@ class Settings(QMainWindow):
     def page_taskbar(self):
         import auxo_shell
         w, lay = self.page()
-        self.heading(lay, "Taskbar & widgets", "The apps pinned to your taskbar (Windows style), dock (Mac style) or bar, "
-                                               "and the widgets on your desktop. You can also right-click an app in the "
-                                               "Start menu or Launchpad, or right-click a pin on the bar.")
+        self.heading(lay, "Bar, dock & widgets", "Build your own bar, set up the dock, pick your main monitor and what "
+                                                 "happens when you're away. Then your pinned apps and desktop widgets.")
+        self.build_bar_settings(lay)
         self.section(lay, "Pinned apps", "Hyprland (every style)", keys="pin unpin dock taskbar favourites favorites")
         self.pin_apps = auxo_shell.load_apps()
         self.pin_list = QListWidget()
@@ -1708,6 +1708,233 @@ class Settings(QMainWindow):
         lay.addLayout(row)
         lay.addStretch(1)
         return w
+
+    # ── 5.8: the bar, the dock, the main monitor, idle ──
+    def build_bar_settings(self, lay):
+        import auxo_shellcfg as S
+        cfg = S.load(HOME)
+        bar, dock = S.bar(cfg), S.dock(cfg)
+        self.section(lay, "Layout", "the Auxo Shell (Hyprland)", keys="bar island layout top bottom floating")
+        row = QHBoxLayout()
+        self.layout_btns = {}
+        grp = QButtonGroup(self)
+        for key, text in (("bar", "Bar + dock"), ("auxo", "Island")):
+            b = QPushButton(text)
+            b.setCheckable(True)
+            b.setChecked(cfg.get("layout", "bar") == key)
+            b.clicked.connect(lambda _=False, k=key: self.run(["bar", "layout", "island" if k == "auxo" else k],
+                                                              label=f"Layout: {'Island' if k == 'auxo' else 'Bar + dock'}"))
+            grp.addButton(b)
+            self.layout_btns[key] = b
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        note = QLabel("The Windows, Mac and Retro styles have their own bars: Desktop → Style.")
+        note.setObjectName("reach")
+        lay.addWidget(note)
+
+        self.section(lay, "The bar", "the Bar + dock layout", keys="modules pieces clock workspaces tray left right center")
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Position"))
+        self.bar_pos = QComboBox()
+        self.bar_pos.addItem("Top", "top")
+        self.bar_pos.addItem("Bottom (no dock)", "bottom")
+        self.bar_pos.setCurrentIndex(max(0, self.bar_pos.findData(bar["position"])))
+        self.bar_pos.activated.connect(lambda _i: self.bar_set(f"position={self.bar_pos.currentData()}"))
+        row.addWidget(self.bar_pos)
+        row.addSpacing(16)
+        self.bar_float = QCheckBox("Floating (rounded, with a gap)")
+        self.bar_float.setChecked(bool(bar["floating"]))
+        self.bar_float.toggled.connect(lambda v: self.bar_set(f"floating={'on' if v else 'off'}"))
+        row.addWidget(self.bar_float)
+        row.addSpacing(16)
+        row.addWidget(QLabel("Height"))
+        self.bar_height = QSpinBox()
+        self.bar_height.setRange(30, 56)
+        self.bar_height.setValue(int(bar["height"]))
+        self.bar_height.setSuffix(" px")
+        self.bar_height.editingFinished.connect(lambda: self.bar_set(f"height={self.bar_height.value()}"))
+        row.addWidget(self.bar_height)
+        row.addStretch(1)
+        lay.addLayout(row)
+        # three columns: what's on the left, in the middle and on the right
+        cols = QHBoxLayout()
+        self.bar_lists = {}
+        for zone, title in (("left", "Left"), ("center", "Middle"), ("right", "Right")):
+            col = QVBoxLayout()
+            col.addWidget(QLabel(title))
+            lst = QListWidget()
+            lst.setMinimumHeight(170)
+            lst.setDragDropMode(QListWidget.DragDropMode.InternalMove)
+            for m in bar[zone]:
+                it = QListWidgetItem(S.MODULES.get(m, m))
+                it.setData(Qt.ItemDataRole.UserRole, m)
+                lst.addItem(it)
+            lst.model().rowsMoved.connect(lambda *_a, z=zone: self.bar_zone_changed(z))
+            self.bar_lists[zone] = lst
+            col.addWidget(lst)
+            btns = QHBoxLayout()
+            for text, fn in (("▲", lambda _=False, z=zone: self.bar_move(z, -1)), ("▼", lambda _=False, z=zone: self.bar_move(z, 1)),
+                             ("Remove", lambda _=False, z=zone: self.bar_remove(z))):
+                b = QPushButton(text)
+                b.clicked.connect(fn)
+                btns.addWidget(b)
+            col.addLayout(btns)
+            cols.addLayout(col, 1)
+        lay.addLayout(cols)
+        row = QHBoxLayout()
+        self.bar_add = QComboBox()
+        for k, text in S.MODULES.items():
+            self.bar_add.addItem(text, k)
+        self.bar_add_zone = QComboBox()
+        for zone, title in (("left", "on the left"), ("center", "in the middle"), ("right", "on the right")):
+            self.bar_add_zone.addItem(title, zone)
+        self.bar_add_zone.setCurrentIndex(2)
+        add = QPushButton("Add")
+        add.setObjectName("primary")
+        add.clicked.connect(self.bar_add_piece)
+        reset = QPushButton("Reset the bar")
+        reset.clicked.connect(lambda: self.run(["bar", "reset"], label="The bar is back to the default",
+                                               done=lambda _c: self.reload_bar_lists()))
+        row.addWidget(QLabel("Add"))
+        row.addWidget(self.bar_add, 1)
+        row.addWidget(self.bar_add_zone)
+        row.addWidget(add)
+        row.addSpacing(12)
+        row.addWidget(reset)
+        lay.addLayout(row)
+
+        self.section(lay, "Dock", "the Bar + dock layout (bar at the top)", keys="dock launcher bottom apps magnify autohide")
+        row = QHBoxLayout()
+        self.dock_on = QCheckBox("Show the dock")
+        self.dock_on.setChecked(bool(dock["enabled"]))
+        self.dock_on.toggled.connect(lambda v: self.run(["dock", "on" if v else "off"], label=f"Dock {'on' if v else 'off'}"))
+        row.addWidget(self.dock_on)
+        self.dock_hide = QCheckBox("Hide it until the mouse touches the bottom")
+        self.dock_hide.setChecked(bool(dock["autohide"]))
+        self.dock_hide.toggled.connect(lambda v: self.run(["dock", f"autohide={'on' if v else 'off'}"], label="Dock"))
+        row.addWidget(self.dock_hide)
+        self.dock_mag = QCheckBox("Icons grow under the mouse")
+        self.dock_mag.setChecked(bool(dock["magnify"]))
+        self.dock_mag.toggled.connect(lambda v: self.run(["dock", f"magnify={'on' if v else 'off'}"], label="Dock"))
+        row.addWidget(self.dock_mag)
+        row.addStretch(1)
+        lay.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Icon size"))
+        self.dock_size = QSlider(Qt.Orientation.Horizontal)
+        self.dock_size.setRange(32, 72)
+        self.dock_size.setValue(int(dock["size"]))
+        self.dock_size.setMaximumWidth(280)
+        self.dock_size.sliderReleased.connect(lambda: self.run(["dock", f"size={self.dock_size.value()}"],
+                                                               label=f"Dock icons {self.dock_size.value()} px"))
+        row.addWidget(self.dock_size)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+        self.section(lay, "Main monitor", "the bar, the dock, pop-ups, workspace 1 and games (most use the main screen)",
+                     keys="primary main monitor screen display second")
+        row = QHBoxLayout()
+        self.primary = QComboBox()
+        self.primary.addItem("Automatic (the first one)", "auto")
+        for name in self.monitor_names():
+            self.primary.addItem(name, name)
+        cur = cfg.get("primary", "")
+        self.primary.setCurrentIndex(max(0, self.primary.findData(cur or "auto")))
+        self.primary.activated.connect(lambda _i: self.run(["primary", self.primary.currentData()],
+                                                           label=f"Main monitor: {self.primary.currentText()}"))
+        row.addWidget(self.primary)
+        self.bar_all = QCheckBox("A bar on every monitor")
+        self.bar_all.setChecked(cfg.get("barOn", "all") == "all")
+        self.bar_all.toggled.connect(lambda v: self.run(["primary", "--bar", "all" if v else "primary"],
+                                                        label="Bar on every monitor" if v else "Bar on the main monitor only"))
+        row.addWidget(self.bar_all)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+        self.section(lay, "When you're away", "Hyprland, Sway, i3", keys="lock idle screen off sleep timeout dpms blank")
+        idle = S.idle_load(HOME)
+        row = QHBoxLayout()
+        choices = [("never", "Never"), ("5", "5 minutes"), ("10", "10 minutes"), ("15", "15 minutes"), ("30", "30 minutes"),
+                   ("60", "1 hour")]
+        for label, key, attr in (("Lock the screen", "LOCK", "idle_lock"), ("Turn the screen off", "SCREEN", "idle_screen")):
+            row.addWidget(QLabel(label))
+            box = QComboBox()
+            for k, t in choices:
+                box.addItem(t, k)
+            box.setCurrentIndex(max(0, box.findData(str(idle[key]) if idle[key] else "never")))
+            flag = "--lock" if key == "LOCK" else "--screen"
+            box.activated.connect(lambda _i, b=box, f=flag, l=label: self.run(["idle", f, b.currentData()],
+                                                                              label=f"{l}: {b.currentText().lower()}"))
+            setattr(self, attr, box)
+            row.addWidget(box)
+            row.addSpacing(16)
+        self.idle_sleep = QCheckBox("Lock when the PC goes to sleep")
+        self.idle_sleep.setChecked(idle["SLEEP_LOCK"] == "on")
+        self.idle_sleep.toggled.connect(lambda v: self.run(["idle", "--sleep-lock", "on" if v else "off"], label="Sleep lock"))
+        row.addWidget(self.idle_sleep)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+    def monitor_names(self):
+        import json as _json
+        import subprocess as sp
+        for argv in (["hyprctl", "monitors", "-j"], ["swaymsg", "-t", "get_outputs"]):
+            try:
+                out = sp.run(argv, capture_output=True, text=True, timeout=2).stdout
+                names = [m["name"] for m in _json.loads(out or "[]")]
+                if names:
+                    return names
+            except (OSError, ValueError, sp.SubprocessError, KeyError, TypeError):
+                pass
+        return []
+
+    def bar_set(self, *items):
+        self.run(["bar", "set", *items], label="Bar: " + ", ".join(items))
+
+    def bar_zone_changed(self, zone):
+        lst = self.bar_lists[zone]
+        mods = [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())]
+        self.bar_set(f"{zone}={','.join(mods) or 'none'}")
+
+    def bar_move(self, zone, delta):
+        lst = self.bar_lists[zone]
+        r = lst.currentRow()
+        if r < 0 or not 0 <= r + delta < lst.count():
+            return
+        it = lst.takeItem(r)
+        lst.insertItem(r + delta, it)
+        lst.setCurrentRow(r + delta)
+        self.bar_zone_changed(zone)
+
+    def bar_remove(self, zone):
+        lst = self.bar_lists[zone]
+        if lst.currentRow() >= 0:
+            lst.takeItem(lst.currentRow())
+            self.bar_zone_changed(zone)
+
+    def bar_add_piece(self):
+        import auxo_shellcfg as S
+        zone, mod = self.bar_add_zone.currentData(), self.bar_add.currentData()
+        lst = self.bar_lists[zone]
+        if mod != "spacer" and any(self.bar_lists[z].item(i).data(Qt.ItemDataRole.UserRole) == mod
+                                   for z in self.bar_lists for i in range(self.bar_lists[z].count())):
+            self.status.setText(f"{S.MODULES[mod]} is already on the bar")
+            return
+        it = QListWidgetItem(S.MODULES[mod])
+        it.setData(Qt.ItemDataRole.UserRole, mod)
+        lst.addItem(it)
+        self.bar_zone_changed(zone)
+
+    def reload_bar_lists(self):
+        import auxo_shellcfg as S
+        bar = S.bar(S.load(HOME))
+        for zone, lst in self.bar_lists.items():
+            lst.clear()
+            for m in bar[zone]:
+                it = QListWidgetItem(S.MODULES.get(m, m))
+                it.setData(Qt.ItemDataRole.UserRole, m)
+                lst.addItem(it)
 
     def widgets_conf(self):
         c = {}
@@ -2142,7 +2369,7 @@ PAGES = [("Look", "brush", "page_look"),
          ("Windows & bar", "layout", "page_windows"),
          ("Desktop", "computer", "page_desktop"),
          ("Displays", "monitor", "page_displays"),
-         ("Taskbar & widgets", "grid", "page_taskbar"),
+         ("Bar, dock & widgets", "grid", "page_taskbar"),
          ("VPN", "shield", "page_vpn"),
          ("System", "cpu", "page_system"),
          ("Health", "heart", "page_health"),
@@ -2157,7 +2384,7 @@ def main():
     U.setup(app)
     win = Settings()
     U.watch(win, win.restyle)
-    page = {"look": 0, "windows": 1, "desktop": 2, "desktops": 2, "displays": 3, "taskbar": 4, "widgets": 4, "pins": 4, "vpn": 5,
+    page = {"look": 0, "windows": 1, "desktop": 2, "desktops": 2, "displays": 3, "taskbar": 4, "widgets": 4, "pins": 4, "bar": 4, "dock": 4, "vpn": 5,
             "system": 6, "health": 7, "ai": 8, "axo": 9}.get(
         (sys.argv[1:2] or [""])[0].lstrip("-"), 0)
     win.nav.setCurrentRow(page)

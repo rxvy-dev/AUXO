@@ -25,7 +25,8 @@ exec --no-startup-id dunst
 exec --no-startup-id nm-applet
 exec --no-startup-id blueman-applet
 exec --no-startup-id auxo-polkit-agent
-exec --no-startup-id xss-lock --transfer-sleep-lock -- i3lock -n -c 0b0b10
+# lock / screen off when you're away: Settings (never, by default)
+exec --no-startup-id auxo-idle
 exec --no-startup-id auxo-tweak session-apply --once
 exec --no-startup-id auxo-autostart
 

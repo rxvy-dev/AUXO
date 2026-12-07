@@ -265,6 +265,23 @@ if [ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1; then
   check "root-owned icons and dotfiles go back to the user (Steam's folder is left alone)" "[ \"\$(stat -c %U $FR/home/nobody/.local/share/icons/Auxo/places/folder.svg)\" = nobody ] && [ \"\$(stat -c %U $FR/home/nobody/.zshrc)\" = nobody ] && [ \"\$(stat -c %U $FR/home/nobody/.local/share/Steam/big/x)\" = root ] && [ $n -ge 4 ]"
   rm -rf "$FR"
 fi
+echo "▲ 5.8: the bar, the dock, the main monitor, idle"
+SJ="$ROOT/home/alex/.config/auxo/shell.json"
+"$T" bar set right=clock,status,power position=bottom floating=off --user alex >/dev/null 2>&1
+check "bar set: pieces, position, floating"      "python3 -c \"import json; b=json.load(open('$SJ'))['bar']; assert b['right']==['clock','status','power'] and b['position']=='bottom' and b['floating'] is False\""
+check "unknown pieces are refused"               "! \"$T\" bar set left=banana --user alex 2>/dev/null"
+"$T" dock size=60 autohide=on --user alex >/dev/null 2>&1
+"$T" bar layout island --user alex >/dev/null 2>&1
+check "dock settings and the island layout keep the bar" "python3 -c \"import json; c=json.load(open('$SJ')); assert c['dock']['size']==60 and c['dock']['autohide'] and c['layout']=='auxo' and c['bar']['position']=='bottom'\""
+"$T" primary DP-2 --bar primary --user alex >/dev/null 2>&1
+check "main monitor: shell.json + Hyprland (workspace 1, cursor, XWayland primary)" "grep -q '\"primary\": \"DP-2\"' $SJ && grep -q 'monitor:DP-2' $ROOT/home/alex/.config/auxo/primary-hyprland.conf && grep -q 'xrandr --output DP-2 --primary' $ROOT/home/alex/.config/auxo/primary-hyprland.conf"
+mkdir -p "$ROOT/home/alex/.config/hypr"
+"$T" idle --lock never --screen never --user alex >/dev/null 2>&1
+check "idle: never lock, never blank (no listeners)" "! grep -q listener $ROOT/home/alex/.config/hypr/hypridle.conf && grep -q 'LOCK=\"0\"' $ROOT/home/alex/.config/auxo/idle.conf"
+"$T" idle --lock 10 --screen 15 --user alex >/dev/null 2>&1
+check "idle: lock after 10, screen off after 15"  "grep -q 'timeout = 600' $ROOT/home/alex/.config/hypr/hypridle.conf && grep -q 'timeout = 900' $ROOT/home/alex/.config/hypr/hypridle.conf"
+check "the desktops start auxo-idle, and the rice's default never locks" "grep -q 'exec-once = auxo-idle' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && grep -q '^exec auxo-idle' $PKG/share/auxo/rices/sway/sway/config && ! grep -q listener $PKG/share/auxo/rices/hyprland/hypr/hypridle.conf"
+check "Axo isn't on the desktop by default"       "python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); import auxo_axo; assert auxo_axo.DEFAULTS['mode']=='off'\""
 echo "▲ fast boot"
 "$T" fastboot on --no-initramfs --no-grub >/dev/null 2>&1
 check "fastboot on: hostonly + zstd initramfs"  "grep -q 'hostonly=\"yes\"' $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf && grep -q zstd $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf"
@@ -535,7 +552,7 @@ out=$(QT_QPA_PLATFORM=offscreen AUXO_HOME="$A" python3 "$HERE/tests/test-shell.p
 echo "$out" | sed 's/^/    /' | tail -3
 check "launcher + control center (offscreen)" "[ $rc = 0 ]"
 "$T" rice hyprland --user alex >/dev/null 2>&1
-check "back to the Auxo style (the island)"   "! grep -q 'Mac style' $A/.config/hypr/style.conf && grep -q '\"layout\": \"auxo\"' $A/.config/auxo/shell.json && grep -q 'RICE_HYPRLAND=\"hyprland\"' $ROOT/etc/auxo/auxo.conf"
+check "back to the Auxo style (the bar)"   "! grep -q 'Mac style' $A/.config/hypr/style.conf && grep -q '\"layout\": \"bar\"' $A/.config/auxo/shell.json && grep -q 'RICE_HYPRLAND=\"hyprland\"' $ROOT/etc/auxo/auxo.conf"
 
 echo "▲ keyboard shortcuts (auxo-keys)"
 out=$(env -u WAYLAND_DISPLAY -u DISPLAY AUXO_HOME="$A" "$PKG/bin/auxo-keys" --wm hyprland --print 2>&1)
