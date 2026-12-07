@@ -1,5 +1,32 @@
 # Changelog
 
+## 5.9 Drift
+
+### Emulators in Auxo Games
+- **Your old consoles, next to your Steam games:** put games in `~/Games/ROMs/<system>` (snes, gba, psx,
+  gamecube, ps2, psp, 3ds, switch, ps3…) and they show up in the library with their box art (from
+  libretro-thumbnails, downloaded once). A new "Emulated" filter shows only them.
+- **A new Emulators tab** sets everything up in one click, from Flathub, just for you, with no password:
+  - RetroArch for NES, SNES, N64, Game Boy, GBA, DS, Genesis, Master System and PlayStation, with the
+    cores it needs
+  - Dolphin (GameCube, Wii), PCSX2 (PS2), PPSSPP (PSP), Azahar (3DS), Ryujinx (Switch) and RPCS3 (PS3)
+- Games start full screen. GameMode, the overlay, the FPS cap and gamescope work for them too.
+- Multi-disc games are one game (their .m3u), not a pile of .cue and .bin files.
+- "Make the folders" sets up a folder for every system, with a README saying what goes where.
+- BIOS files, keys and firmware go in `~/Games/ROMs/bios`. Auxo never downloads games, BIOS files or keys.
+- In the launcher, type "emulators" or "retro games".
+
+### Smooth and calm
+- **New motion everywhere:**
+  - Windows glide in and settle softly.
+  - Workspaces slide.
+  - The launcher, quick settings, menus and pop-ups grow gently out of where they open.
+  - Notifications slide in from the side.
+  - Fades ease in and out instead of popping.
+- **Settings → Look → Animations** offers four choices: Smooth and calm (the default), Snappy, each
+  style's own (the Windows, Mac and Retro styles keep their feel) or Off. Plasma follows it too.
+- If you had animations on in 5.8, you get the calm motion on update.
+
 ## 5.8 Horizon
 
 ### A cleaner desktop

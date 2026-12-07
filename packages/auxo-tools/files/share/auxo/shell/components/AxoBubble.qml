@@ -19,7 +19,7 @@ Item {
     visible: opacity > 0
     transformOrigin: tail.indexOf("center") > 0 ? Item.Top : tail.indexOf("bottom") === 0 ? (tail.indexOf("right") > 0 ? Item.BottomRight : Item.BottomLeft)
                                                  : (tail.indexOf("right") > 0 ? Item.TopRight : Item.TopLeft)
-    Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+    Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
     Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
 
     readonly property bool up: tail.indexOf("top") === 0

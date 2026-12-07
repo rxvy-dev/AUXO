@@ -41,7 +41,7 @@ Item {
         implicitHeight: m.h
         radius: Theme.pixel ? 0 : height / 2
         color: active ? Theme.alpha(Theme.accent, 0.25) : ma.containsMouse ? Theme.hover : "transparent"
-        Behavior on color { ColorAnimation { duration: Theme.fast } }
+        Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
         Row { id: row; anchors.centerIn: parent; spacing: 8 }
         MouseArea {
             id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -86,7 +86,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     color: on ? Theme.accent : wm.containsMouse ? Theme.fg : Theme.alpha(Theme.fg, 0.35)
                     Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
-                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
                     MouseArea { id: wm; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: Hyprland.dispatch("workspace " + modelData.id) }

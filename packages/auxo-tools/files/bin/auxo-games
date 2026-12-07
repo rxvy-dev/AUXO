@@ -4,9 +4,11 @@
   Library      Steam, Lutris, Heroic and the games installed as apps, with their covers. Pick one:
                play it, and set GameMode, the overlay, an FPS cap and gamescope (with FSR) for it.
   Proton       GE-Proton: see what's installed, get a new version, remove old ones.
+  Emulators    RetroArch (NES to PlayStation), Dolphin, PCSX2, PPSSPP, Azahar, Ryujinx and RPCS3 from Flathub.
+               Games in ~/Games/ROMs/<system> show up in the library with their box art.
   Controllers  your gamepads, and a live test of every button and stick.
 
-  auxo-games [library|proton|controllers]
+  auxo-games [library|proton|emulators|controllers]
 """
 import hashlib
 import os
@@ -15,6 +17,7 @@ import sys
 import threading
 
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_emu as E  # noqa: E402
 import auxo_gamehub as H  # noqa: E402
 import auxo_ui as U  # noqa: E402
 from PyQt6.QtCore import QObject, QSize, Qt, QTimer, pyqtSignal  # noqa: E402
@@ -25,7 +28,7 @@ from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, Q
 
 HOME = os.path.expanduser("~")
 CW, CH = 150, 225                               # cover size (Steam's 600×900 shape)
-SOURCES = {"steam": "Steam", "lutris": "Lutris", "heroic": "Heroic", "app": "Installed"}
+SOURCES = {"steam": "Steam", "lutris": "Lutris", "heroic": "Heroic", "retro": "Emulated", "app": "Installed"}
 
 
 def cover_pixmap(g, w=CW, h=CH):
@@ -74,6 +77,8 @@ class Signals(QObject):
     done = pyqtSignal(object, str)
     releases = pyqtSignal(object, str)
     js = pyqtSignal(str, int, int)
+    art = pyqtSignal(str, str)
+    log = pyqtSignal(str)
 
 
 class Library(QWidget):
@@ -112,8 +117,9 @@ class Library(QWidget):
         self.grid.currentItemChanged.connect(self.show_game)
         self.grid.itemDoubleClicked.connect(lambda _it: self.play())
         left.addWidget(self.grid, 1)
-        self.empty = QLabel("No games found yet. Install Steam, Lutris or Heroic from the App Store, or turn on "
-                            "Gaming in Settings → System — your games show up here by themselves.")
+        self.empty = QLabel("No games found yet. Install Steam, Lutris or Heroic from the App Store, turn on Gaming "
+                            "in Settings → System, or put games for emulators in ~/Games/ROMs (the Emulators tab): "
+                            "they show up here by themselves.")
         self.empty.setWordWrap(True)
         self.empty.setObjectName("muted")
         self.empty.hide()
@@ -181,10 +187,33 @@ class Library(QWidget):
         lay.addWidget(self.side)
         self.current = None
         self.side.setEnabled(False)
+        self.sig = Signals()
+        self.sig.art.connect(self.got_art)
 
     def load(self):
         self.games = H.library(HOME)
         self.fill()
+        need = [g for g in self.games if g["source"] == "retro" and not g.get("cover")]
+        if need:
+            def work():                     # box art from libretro-thumbnails, once per game
+                for g in need:
+                    path = E.boxart(HOME, g)
+                    if path:
+                        self.sig.art.emit(g.key, path)
+            threading.Thread(target=work, daemon=True).start()
+
+    def got_art(self, key, path):
+        for g in self.games:
+            if g.key == key:
+                g["cover"] = path
+        for i in range(self.grid.count()):
+            it = self.grid.item(i)
+            g = it.data(Qt.ItemDataRole.UserRole)
+            if g.key == key:
+                g["cover"] = path
+                it.setIcon(QIcon(cover_pixmap(g)))
+                if self.current is not None and self.current.key == key:
+                    self.cover.setPixmap(cover_pixmap(g, 210, 315))
 
     def source(self):
         b = self.filters.checkedButton()
@@ -198,7 +227,7 @@ class Library(QWidget):
         for g in shown:
             it = QListWidgetItem(QIcon(cover_pixmap(g)), g["name"])
             it.setData(Qt.ItemDataRole.UserRole, g)
-            it.setToolTip(f"{g['name']} · {SOURCES[g['source']]}")
+            it.setToolTip(f"{g['name']} · {g.get('system_name') or SOURCES[g['source']]}")
             self.grid.addItem(it)
         self.empty.setVisible(not self.games)
         if self.grid.count():
@@ -212,7 +241,8 @@ class Library(QWidget):
             return
         self.cover.setPixmap(cover_pixmap(g, 210, 315))
         self.title.setText(g["name"])
-        self.meta.setText(SOURCES[g["source"]] + (f" · {H.human_size(g['size'])}" if g.get("size") else ""))
+        where = f"{g['system_name']} · {g['emulator']}" if g["source"] == "retro" else SOURCES[g["source"]]
+        self.meta.setText(where + (f" · {H.human_size(g['size'])}" if g.get("size") else ""))
         prof = H.profile_get(HOME, g.key)
         for w in (self.gm, self.ov, self.gs, self.fsr, self.fps, self.res):
             w.blockSignals(True)
@@ -232,6 +262,8 @@ class Library(QWidget):
                            "lutris": "Lutris games start through Lutris: set GameMode and MangoHud in the game's "
                                      "options there too.",
                            "heroic": "Heroic games start through Heroic: its game settings have GameMode and MangoHud.",
+                           "retro": "Starts full screen in " + g.get("emulator", "") + ". Saves and its own "
+                                    "settings stay in the emulator. " + E.SYSTEMS.get(g.get("system"), ("",) * 7)[6],
                            "app": "These settings are used when you start the game from here."}[g["source"]])
 
     def profile(self):
@@ -253,7 +285,13 @@ class Library(QWidget):
             return
         argv = g["launch"]
         env = dict(os.environ)
-        if g["source"] == "app":
+        if g["source"] == "retro":
+            missing = E.ready(HOME, g["system"])
+            if missing:
+                self.win.status(f"{g['name']}: {missing}")
+                self.win.show_page("emulators")
+                return
+        if g["source"] in ("app", "retro"):
             argv, extra = H.run_argv(self.profile(), argv)
             env.update(extra)
         try:
@@ -394,6 +432,151 @@ class Proton(QWidget):
                         f"Installed {os.path.basename(path)}. Restart Steam to see it.")
 
 
+class Emulators(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.sig = Signals()
+        self.sig.log.connect(self.win.status)
+        self.sig.done.connect(self.finished)
+        self.busy = False
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        intro = QLabel("Put your games in <b>~/Games/ROMs</b>, in the folder for their system (snes, gba, psx, ps2…). "
+                       "They show up in the Library with their box art, next to your other games. The emulators come "
+                       "from Flathub and update with your other apps. Auxo never downloads games, BIOS files or keys: "
+                       "those come from consoles you own.")
+        intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        lay.addWidget(intro)
+        row = QHBoxLayout()
+        folders = QPushButton("Make the folders and open them")
+        folders.clicked.connect(self.folders)
+        self.all = QPushButton("Set up all the emulators")
+        self.all.setObjectName("primary")
+        self.all.clicked.connect(lambda: self.setup(list(E.EMULATORS)))
+        self.spin = QProgressBar()
+        self.spin.setRange(0, 0)
+        self.spin.setMaximumWidth(160)
+        self.spin.hide()
+        row.addWidget(folders)
+        row.addWidget(self.all)
+        row.addWidget(self.spin)
+        row.addStretch(1)
+        lay.addLayout(row)
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        self.cards = {}
+        for i, (key, (name, app, plays, _a)) in enumerate(E.EMULATORS.items()):
+            card = QFrame()
+            card.setObjectName("card")
+            cl = QVBoxLayout(card)
+            cl.setContentsMargins(16, 14, 16, 14)
+            cl.setSpacing(6)
+            head = QHBoxLayout()
+            icon = QLabel()
+            icon.setPixmap(QIcon.fromTheme(app, QIcon.fromTheme("auxo-games")).pixmap(32, 32))
+            head.addWidget(icon)
+            t = QLabel(name)
+            t.setObjectName("h3")
+            head.addWidget(t)
+            head.addStretch(1)
+            state = QLabel("")
+            state.setObjectName("muted")
+            head.addWidget(state)
+            cl.addLayout(head)
+            what = QLabel(plays)
+            what.setWordWrap(True)
+            cl.addWidget(what)
+            mine = [s for s in E.SYSTEMS.values() if s[2] == key]
+            needs = [(f"{s[0]}: " if len(mine) > 1 else "") + s[6] for s in mine if s[6]]
+            if needs:
+                n = QLabel("\n".join(needs))
+                n.setWordWrap(True)
+                n.setObjectName("muted")
+                cl.addWidget(n)
+            cl.addStretch(1)
+            btns = QHBoxLayout()
+            go = QPushButton("Set up")
+            go.clicked.connect(lambda _=False, k=key: self.setup([k]))
+            opn = QPushButton("Open")
+            opn.clicked.connect(lambda _=False, a=app: subprocess.Popen(["flatpak", "run", a], start_new_session=True,
+                                                                         stdout=subprocess.DEVNULL,
+                                                                         stderr=subprocess.DEVNULL))
+            rm = QPushButton("Remove")
+            rm.clicked.connect(lambda _=False, k=key: self.remove(k))
+            for b in (go, opn, rm):
+                btns.addWidget(b)
+            btns.addStretch(1)
+            cl.addLayout(btns)
+            self.cards[key] = (state, go, opn, rm)
+            grid.addWidget(card, i // 2, i % 2)
+        lay.addLayout(grid)
+        lay.addStretch(1)
+        QTimer.singleShot(0, self.refresh)
+
+    def refresh(self):
+        apps = E.flatpak_apps()
+        for key, (state, go, opn, rm) in self.cards.items():
+            have = E.EMULATORS[key][1] in apps
+            cores = key != "retroarch" or all(os.path.exists(E.core_path(HOME, c)) for c in E.retroarch_cores())
+            state.setText("Ready" if have and cores else ("Needs its cores" if have else "Not set up"))
+            go.setText("Set up again" if have else "Set up")
+            go.setEnabled(not self.busy)
+            opn.setEnabled(have)
+            rm.setEnabled(have and not self.busy)
+        self.all.setEnabled(not self.busy)
+
+    def folders(self):
+        path = E.make_folders(HOME)
+        subprocess.Popen(["xdg-open", path], start_new_session=True, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+        self.win.status(f"Made a folder for every system in {path} (README.txt says what goes where)")
+
+    def setup(self, ids):
+        if self.busy:
+            return
+        self.busy = True
+        self.spin.show()
+        self.refresh()
+        names = ", ".join(E.EMULATORS[i][0] for i in ids)
+        self.win.status(f"Setting up {names}… (a few minutes the first time)")
+
+        def run(argv):
+            p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for line in p.stdout:
+                line = line.strip()
+                if line:
+                    self.sig.log.emit(line[:160])
+            return p.wait()
+
+        def work():
+            try:
+                E.setup(HOME, ids, log=lambda t: self.sig.log.emit(t), run=run)
+                self.sig.done.emit(names, "")
+            except Exception as e:  # noqa: BLE001
+                self.sig.done.emit(names, str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def remove(self, key):
+        name = E.EMULATORS[key][0]
+        if QMessageBox.question(self, "Auxo Games", f"Remove {name}? Your games and saves in ~/Games stay; its "
+                                                     "settings go.") != QMessageBox.StandardButton.Yes:
+            return
+        for argv in E.remove_steps([key]):
+            subprocess.run(argv, capture_output=True)
+        self.refresh()
+        self.win.status(f"Removed {name}")
+
+    def finished(self, names, err):
+        self.busy = False
+        self.spin.hide()
+        self.refresh()
+        self.win.status(f"Couldn't set up {names}: {err}" if err else f"{names}: ready. Your games are in the Library.")
+        if not err:
+            self.win.lib.load()
+
+
 class Controllers(QWidget):
     def __init__(self, win):
         super().__init__()
@@ -531,8 +714,8 @@ class Games(QWidget):
         self.tabs = QButtonGroup(self)
         self.stack = QStackedWidget()
         self.lib, self.proton, self.pads = Library(self), Proton(self), Controllers(self)
-        for i, (key, text, w) in enumerate((("library", "Library", self.lib), ("proton", "Proton", self.proton),
-                                             ("controllers", "Controllers", self.pads))):
+        self.emu = Emulators(self)
+        for i, (key, text, w) in enumerate(pages_of(self)):
             b = QPushButton(text)
             b.setObjectName("tab")
             b.setCheckable(True)
@@ -549,13 +732,24 @@ class Games(QWidget):
         self.bar = QLabel("")
         self.bar.setObjectName("muted")
         root.addWidget(self.bar)
-        idx = {"library": 0, "proton": 1, "controllers": 2}.get(page, 0)
+        self.show_page(page)
+        QTimer.singleShot(0, self.lib.load)
+
+    def show_page(self, page):
+        idx = max(0, PAGES.index(page) if page in PAGES else 0)
         self.tabs.button(idx).setChecked(True)
         self.stack.setCurrentIndex(idx)
-        QTimer.singleShot(0, self.lib.load)
 
     def status(self, text):
         self.bar.setText(text)
+
+
+PAGES = ("library", "proton", "emulators", "controllers")
+
+
+def pages_of(win):
+    return (("library", "Library", win.lib), ("proton", "Proton", win.proton), ("emulators", "Emulators", win.emu),
+            ("controllers", "Controllers", win.pads))
 
 
 def main():

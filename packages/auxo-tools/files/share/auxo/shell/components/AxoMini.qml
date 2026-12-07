@@ -11,7 +11,7 @@ Item {
         id: sprite
         px: 1
         opacity: Axo.mood === "hide" ? 0.35 : 1
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
     }
     MouseArea {
         anchors.fill: parent; anchors.margins: -4

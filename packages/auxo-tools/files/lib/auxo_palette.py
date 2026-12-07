@@ -114,7 +114,9 @@ def build(accent, look=None, wallpaper=None):
               "scene": bool(wallpaper) and os.path.basename(os.path.realpath(wallpaper)).startswith(("auxo-bloodmoon", "auxo-mood-", "auxo-occasion-")),
               "font": look.get("ui_font", "Inter"), "mono": look.get("mono_font", "Departure Mono"),
               "shellStyle": look.get("shell", "rounded"),
-              "animations": look.get("animations", "on") == "on", "blur": look.get("blur", "on") == "on"})
+              "animations": look.get("animations", "calm") != "off",
+              "motion": look.get("animations") if look.get("animations") in ("calm", "snappy") else "calm",
+              "blur": look.get("blur", "on") == "on"})
     return p
 
 

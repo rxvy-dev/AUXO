@@ -57,11 +57,17 @@ Singleton {
     readonly property int textXL: 28
     readonly property int textHuge: 56
 
-    // motion
-    readonly property int fast: animations ? 140 : 0
-    readonly property int normal: animations ? 240 : 0
-    readonly property int slow: animations ? 380 : 0
-    readonly property int easing: pixel ? Easing.OutCubic : Easing.OutQuint
+    // motion (5.9): "calm" glides in and settles softly; "snappy" gets there fast
+    readonly property bool calm: p.motion !== "snappy"
+    readonly property int fast: animations ? (calm ? 180 : 120) : 0
+    readonly property int normal: animations ? (calm ? 320 : 220) : 0
+    readonly property int slow: animations ? (calm ? 480 : 340) : 0
+    // moving and growing: decelerate into place (calm: a long, soft settle)
+    readonly property int easing: pixel ? Easing.OutCubic : (calm ? Easing.OutQuart : Easing.OutQuint)
+    // fading: ease in and out, so nothing pops
+    readonly property int fade: Easing.InOutQuad
+    // how far a popup grows from as it opens (1 = not at all)
+    readonly property real popFrom: pixel ? 0.98 : (calm ? 0.96 : 0.93)
 
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function mix(a, b, t) { return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1) }

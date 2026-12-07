@@ -36,7 +36,7 @@ DEFAULTS = {
     "border": "2",               # window border width in pixels
     "blur": "on",
     "transparency": "on",        # see-through bars and terminals, slightly faded unfocused windows
-    "animations": "on",
+    "animations": "calm",        # calm (smooth glides, 5.9) | snappy (quick) | on (each style's own) | off
     "bar": "top",                # top | bottom
     "apps": "on",                # on: every GTK/Qt app, icon and terminal in the Auxo colours (AUXO 5)
     "icons": "papirus",          # papirus (Papirus, folders in your accent) | mono (Auxo Mono: line icons in your accent)
@@ -56,7 +56,7 @@ RULES = {
     "border": ("int", (0, 8)),
     "blur": ("choice", ("on", "off")),
     "transparency": ("choice", ("on", "off")),
-    "animations": ("choice", ("on", "off")),
+    "animations": ("choice", ("calm", "snappy", "on", "off")),
     "bar": ("choice", ("top", "bottom")),
     "apps": ("choice", ("on", "off")),
     "icons": ("choice", ("papirus", "mono")),
@@ -118,13 +118,17 @@ def load(home):
         text = open(R(path(home))).read()
         if not re.search(r"^shell=", text, re.M) and look["ui_font"] == "Pixelify Sans":
             look["ui_font"] = DEFAULTS["ui_font"]
+        # from 5.8 and older: animations were just on or off; "on" becomes 5.9's smooth and calm motion
+        if look["animations"] == "on" and MOTION_MARK not in text:
+            look["animations"] = "calm"
     except OSError:
         pass
     return look
 
 
 def save(home, look):
-    lines = ["# Auxo look settings — change them with Auxo Settings or `auxo-tweak look set KEY=VALUE`"]
+    lines = ["# Auxo look settings — change them with Auxo Settings or `auxo-tweak look set KEY=VALUE`",
+             f"# {MOTION_MARK}"]
     lines += [f'{k}="{look[k]}"' for k in DEFAULTS]
     write_file(path(home), "\n".join(lines) + "\n")
 
@@ -200,7 +204,40 @@ def wallpaper(look, accent):
 
 
 def on(look, key):
+    if key == "animations":                       # calm, snappy and "the style's own" all move
+        return look.get(key, "calm") != "off"
     return look.get(key) == "on"
+
+
+MOTION_MARK = "animations: calm, snappy, on (each style's own) or off"
+# Hyprland motion (speed is in 100 ms): calm glides and settles, snappy gets there fast
+MOTION = {
+    "calm": ("""    bezier = glide, 0.22, 1, 0.36, 1
+    bezier = drift, 0.45, 0, 0.55, 1
+    bezier = settle, 0.32, 0.72, 0, 1
+    animation = windowsIn, 1, 4.5, glide, popin 92%
+    animation = windowsOut, 1, 3.5, drift, popin 95%
+    animation = windowsMove, 1, 5, settle, slide
+    animation = fadeIn, 1, 4, drift
+    animation = fadeOut, 1, 3.5, drift
+    animation = fadeSwitch, 1, 6, drift
+    animation = fadeDim, 1, 6, drift
+    animation = layersIn, 1, 3.5, glide, fade
+    animation = layersOut, 1, 3, drift, fade
+    animation = border, 1, 6, drift
+    animation = workspaces, 1, 5.5, settle, slide
+    animation = specialWorkspace, 1, 5, glide, slidevert"""),
+    "snappy": ("""    bezier = snap, 0.05, 0.9, 0.1, 1.05
+    bezier = quick, 0.3, 0, 0.2, 1
+    animation = windowsIn, 1, 3, snap, popin 85%
+    animation = windowsOut, 1, 2, quick, popin 90%
+    animation = windowsMove, 1, 3, snap, slide
+    animation = fade, 1, 2.5, quick
+    animation = layers, 1, 2.5, quick, fade
+    animation = border, 1, 4, quick
+    animation = workspaces, 1, 3, snap, slidefade 15%
+    animation = specialWorkspace, 1, 3, snap, slidevert"""),
+}
 
 
 # ── the include files ─────────────────────────────────────────────────
@@ -223,6 +260,7 @@ decoration {{
 }}
 animations {{
     enabled = {'true' if on(look, 'animations') else 'false'}
+{MOTION.get(look.get('animations'), '    # each style keeps its own motion')}
 }}
 """
 
@@ -560,19 +598,19 @@ def rgb_csv(h):
 # ── presets: one click, a whole look (fonts and wallpaper stay yours unless the preset needs them) ──
 PRESETS = {
     "auxo": ("Auxo", "The default: floating windows, soft corners, blur", {
-        "gaps": "8", "rounding": "12", "border": "2", "blur": "on", "transparency": "on", "animations": "on"}),
+        "gaps": "8", "rounding": "12", "border": "2", "blur": "on", "transparency": "on", "animations": "calm"}),
     "glass": ("Glass", "Big corners, see-through everything, lots of blur", {
-        "gaps": "12", "rounding": "18", "border": "1", "blur": "on", "transparency": "on", "animations": "on"}),
+        "gaps": "12", "rounding": "18", "border": "1", "blur": "on", "transparency": "on", "animations": "calm"}),
     "minimal": ("Minimal", "Tight gaps, square corners, nothing see-through", {
-        "gaps": "4", "rounding": "0", "border": "1", "blur": "off", "transparency": "off", "animations": "on"}),
+        "gaps": "4", "rounding": "0", "border": "1", "blur": "off", "transparency": "off", "animations": "snappy"}),
     "cozy": ("Cozy", "Roomy gaps, round corners, bigger text", {
         "gaps": "16", "rounding": "22", "border": "3", "font_size": "11", "blur": "on", "transparency": "on",
-        "animations": "on"}),
+        "animations": "calm"}),
     "retro": ("Retro", "Square, solid and monospaced, like a terminal from the 80s", {
         "gaps": "0", "rounding": "0", "border": "2", "blur": "off", "transparency": "off", "animations": "off",
         "ui_font": "Fira Code", "shell": "pixel"}),
     "pixel": ("Pixel", "Auxo 5.6's pixel look: square menus, hard shadows, the pixel font", {
-        "gaps": "8", "rounding": "0", "border": "2", "blur": "off", "transparency": "on", "animations": "on",
+        "gaps": "8", "rounding": "0", "border": "2", "blur": "off", "transparency": "on", "animations": "calm",
         "ui_font": "Pixelify Sans", "shell": "pixel"}),
     "mac": ("Mac-style", "Liquid Glass: generous gaps, round corners, thin borders, lots of blur", {
         "gaps": "10", "rounding": "16", "border": "1", "blur": "on", "transparency": "on", "animations": "on"}),
@@ -581,12 +619,12 @@ PRESETS = {
     "win": ("Windows-style", "Small gaps, 8px corners, thin borders, a little blur", {
         "gaps": "6", "rounding": "8", "border": "1", "blur": "on", "transparency": "on", "animations": "on"}),
     "neon": ("Neon", "Cyberpunk: sharp corners, glowing borders, monospaced", {
-        "gaps": "6", "rounding": "2", "border": "2", "blur": "on", "transparency": "on", "animations": "on",
+        "gaps": "6", "rounding": "2", "border": "2", "blur": "on", "transparency": "on", "animations": "snappy",
         "ui_font": "Fira Code"}),
     "zen": ("Zen", "Calm: wide gaps, soft corners, no borders, no blur", {
-        "gaps": "18", "rounding": "10", "border": "0", "blur": "off", "transparency": "off", "animations": "on"}),
+        "gaps": "18", "rounding": "10", "border": "0", "blur": "off", "transparency": "off", "animations": "calm"}),
     "candy": ("Candy", "Pastel and round: big corners, soft blur", {
-        "gaps": "12", "rounding": "20", "border": "2", "blur": "on", "transparency": "on", "animations": "on"}),
+        "gaps": "12", "rounding": "20", "border": "2", "blur": "on", "transparency": "on", "animations": "calm"}),
     "lite": ("Lite", "No blur, transparency or animations: the fastest on older PCs", {
         "gaps": "6", "rounding": "8", "border": "2", "blur": "off", "transparency": "off", "animations": "off"}),
 }

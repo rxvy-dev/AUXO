@@ -221,7 +221,9 @@ def understand(text, apps=None):
     if has("play with axo", "pet axo", "axo's room", "feed axo"):
         out.append(A("Axo's room", ["auxo-playroom", "--pet"], "Pet him, feed him, dress him up"))
     if has("games", "my games", "game library"):
-        out.append(A("Auxo Games", ["auxo-games"], "Your Steam, Lutris and Heroic games"))
+        out.append(A("Auxo Games", ["auxo-games"], "Your Steam, Lutris, Heroic and emulated games"))
+    if has("emulator", "emulators", "retroarch", "roms", "retro games"):
+        out.append(A("Emulators", ["auxo-games", "emulators"], "Set up RetroArch, Dolphin, PCSX2… for ~/Games/ROMs"))
     return out
 
 

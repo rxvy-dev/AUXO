@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QGra
 # the live ISO ships /etc/auxo/live; the installer removes it from the installed system
 LIVE = os.path.exists("/etc/auxo/live") or os.environ.get("AUXO_WELCOME_LIVE") == "1"
 PIX = "/usr/share/pixmaps"
-CODENAME = "Horizon"
+CODENAME = "Drift"
 
 
 def conf():
@@ -42,7 +42,7 @@ def version():
         d = dict(line.rstrip().split("=", 1) for line in open("/etc/os-release") if "=" in line)
     except OSError:
         d = {}
-    return d.get("VERSION_ID", "5.8").strip('"') if d.get("ID") == "auxo" else "5.8"
+    return d.get("VERSION_ID", "5.9").strip('"') if d.get("ID") == "auxo" else "5.9"
 
 
 def terminal(cmd):

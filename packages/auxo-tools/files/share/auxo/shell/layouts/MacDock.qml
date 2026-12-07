@@ -30,7 +30,7 @@ PanelWindow {
         color: Theme.alpha(Theme.bg, 0.38)    // Hyprland blurs it: the wallpaper shows through
         border.width: 1
         border.color: Theme.alpha(Theme.fg, 0.16)
-        Behavior on width { NumberAnimation { duration: 90 } }
+        Behavior on width { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
 
         Row {
             id: row

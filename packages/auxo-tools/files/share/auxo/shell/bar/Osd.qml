@@ -31,7 +31,7 @@ PanelWindow {
         radius: Theme.pixel ? 0 : height / 2
         opacity: win.on ? 1 : 0
         scale: win.on ? 1 : 0.9
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
         Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Row {
             anchors { fill: parent; leftMargin: 18; rightMargin: 18 }

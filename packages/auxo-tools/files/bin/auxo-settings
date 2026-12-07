@@ -63,14 +63,14 @@ DESKTOP_INFO = {
 
 
 def release():
-    """The version and codename from os-release ("5.8 Horizon"), for the header."""
+    """The version and codename from os-release ("5.9 Drift"), for the header."""
     try:
         d = dict(l.rstrip().split("=", 1) for l in open("/etc/os-release") if "=" in l)
         if d.get("ID") == "auxo" and d.get("VERSION"):
             return d["VERSION"].strip('"')
     except OSError:
         pass
-    return "5.8 Horizon"
+    return "5.9 Drift"
 
 def conf():
     out = {}
@@ -845,11 +845,16 @@ class Settings(QMainWindow):
         lay.addLayout(g)
 
         self.section(lay, "Animations", auxo_look.REACH["animations"])
-        anim = QCheckBox("Animate windows and menus")
-        self.chk = {"animations": anim}
-        anim.setChecked(self.look["animations"] == "on")
-        anim.toggled.connect(lambda v: self.set_look("animations", "on" if v else "off", now=True))
-        lay.addWidget(anim)
+        self.anim = QComboBox()
+        for v, t in (("calm", "Smooth and calm: windows glide in, workspaces slide, menus settle softly"),
+                     ("snappy", "Snappy: quick, with a little bounce"),
+                     ("on", "Each style's own (Windows, Mac and Retro move their own way)"),
+                     ("off", "Off: everything appears straight away")):
+            self.anim.addItem(t, v)
+        self.anim.setCurrentIndex(max(0, self.anim.findData(self.look["animations"])))
+        self.anim.activated.connect(lambda _i: self.set_look("animations", self.anim.currentData(), now=True))
+        lay.addWidget(self.anim)
+        self.chk = {}
 
         self.section(lay, "Every app", auxo_look.REACH["apps"], keys="gtk qt icons terminal theme apps")
         apps = QCheckBox("Theme every app in my colours (folders, terminals, GTK and Qt apps)")
@@ -940,6 +945,7 @@ class Settings(QMainWindow):
             b.blockSignals(True)
             b.setChecked(self.look[k] == "on")
             b.blockSignals(False)
+        self.anim.setCurrentIndex(max(0, self.anim.findData(self.look["animations"])))
         for d, b in ((self.mode_btns, "mode"), (self.bar_btns, "bar"), (self.icon_btns, "icons")):
             for v, btn in d.items():
                 btn.setChecked(self.look[b] == v)

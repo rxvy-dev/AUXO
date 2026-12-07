@@ -299,6 +299,20 @@ check "rounded: a pill password field, the clock, what's playing" "grep -q 'roun
 check "pixel: the 5.6 lock screen"               "grep -q 'Pixelify Sans Bold' $LOCK && grep -q 'rounding = 0' $LOCK"
 "$T" look set shell=rounded --user alex >/dev/null 2>&1
 check "the rice's hyprlock.conf just loads it"   "grep -q 'source = ~/.config/auxo/lock-hyprland.conf' $PKG/share/auxo/rices/hyprland/hypr/hyprlock.conf"
+echo "▲ 5.9: smooth and calm animations"
+LH="$ROOT/home/alex/.config/auxo/look-hyprland.conf"
+check "calm by default: windows glide in, workspaces slide" "grep -q 'animations=\"calm\"' $ROOT$LK && grep -q 'bezier = glide' $LH && grep -q 'workspaces, 1, 5.5, settle, slide' $LH"
+check "the shell moves calmly too"              "grep -q '\"motion\": \"calm\"' $ROOT/home/alex/.config/auxo/palette.json"
+"$T" look set animations=snappy --user alex >/dev/null 2>&1
+check "snappy: quick, with a little bounce"     "grep -q 'bezier = snap' $LH && grep -q '\"motion\": \"snappy\"' $ROOT/home/alex/.config/auxo/palette.json"
+"$T" look set animations=on --user alex >/dev/null 2>&1
+check "each style's own: no override"           "! grep -q bezier $LH && grep -q 'enabled = true' $LH"
+"$T" look set animations=off --user alex >/dev/null 2>&1
+check "off"                                     "grep -q 'enabled = false' $LH"
+sed -i '/animations:/d; s/^animations=.*/animations="on"/' "$ROOT$LK"
+check "5.8 look files (animations on) become calm" "AUXO_ROOT=$ROOT python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); import auxo_look; assert auxo_look.load('/home/alex')['animations']=='calm'\""
+"$T" look set animations=calm --user alex >/dev/null 2>&1
+check "the main rice is calm on its own"        "grep -q 'bezier = glide' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf"
 echo "▲ fast boot"
 "$T" fastboot on --no-initramfs --no-grub >/dev/null 2>&1
 check "fastboot on: hostonly + zstd initramfs"  "grep -q 'hostonly=\"yes\"' $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf && grep -q zstd $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf"

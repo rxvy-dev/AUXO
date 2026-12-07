@@ -45,7 +45,7 @@ Sheet {
                         radius: Theme.pixel ? 0 : 28
                         color: hot ? (Theme.pixel ? Theme.fg : Theme.accent) : Theme.alpha(Theme.bg2, Theme.panelAlpha)
                         border.width: Theme.stroke; border.color: hot ? (Theme.pixel ? Theme.fg : Theme.accent) : Theme.panelLine
-                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
                         Rectangle { visible: hot && Theme.pixel; width: parent.width; height: 6; color: Theme.accent }
                     }
                     Column {

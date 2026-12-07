@@ -3,12 +3,12 @@
 # package on install and by auxo-update after updates (base-files owns these files).
 cat > /etc/os-release <<'OS'
 NAME="Auxo GNU/Linux"
-PRETTY_NAME="Auxo GNU/Linux 5.8 Horizon"
+PRETTY_NAME="Auxo GNU/Linux 5.9 Drift"
 ID=auxo
 ID_LIKE=void
-VERSION_ID="5.8"
-VERSION="5.8 Horizon"
-VERSION_CODENAME=horizon
+VERSION_ID="5.9"
+VERSION="5.9 Drift"
+VERSION_CODENAME=drift
 BUILD_ID=rolling
 ANSI_COLOR="38;2;225;29;46"
 HOME_URL="https://auxolinux.com/"

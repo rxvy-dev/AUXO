@@ -2,8 +2,8 @@
 Type=Application
 Name=Auxo Games
 GenericName=Game library
-Comment=Your Steam, Lutris and Heroic games in one place, GE-Proton, per-game performance and controllers
+Comment=Your Steam, Lutris, Heroic and emulated games in one place, GE-Proton, emulators, per-game performance and controllers
 Exec=auxo-games
 Icon=auxo-games
 Categories=Game;
-Keywords=steam;lutris;heroic;proton;library;gamemode;mangohud;controller;gamepad;
+Keywords=steam;lutris;heroic;proton;library;gamemode;mangohud;controller;gamepad;emulator;retroarch;dolphin;pcsx2;roms;retro;

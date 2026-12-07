@@ -18,7 +18,7 @@ Rectangle {
     color: active ? Theme.accent : mouse.containsMouse ? Theme.hover : "transparent"
     border.width: Theme.pixel && mouse.containsMouse && !active ? Theme.stroke : 0
     border.color: Theme.line
-    Behavior on color { ColorAnimation { duration: Theme.fast } }
+    Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
     transform: Translate { y: Theme.pixel && mouse.pressed ? 2 : 0 }
     scale: !Theme.pixel && mouse.pressed ? 0.94 : 1
     Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }

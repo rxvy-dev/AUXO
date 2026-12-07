@@ -40,8 +40,10 @@ n: modelData; color: "transparent"; border.width: 0; compact: true }
                 Timer { interval: 5200; running: !hov.hovered; onTriggered: win.shown = win.shown.filter(x => x !== modelData) }
                 HoverHandler { id: hov }
                 opacity: 0
-                Component.onCompleted: opacity = 1
-                Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                transform: Translate { id: slide; x: 36
+                    Behavior on x { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } } }
+                Component.onCompleted: { opacity = 1; slide.x = 0 }
+                Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
             }
         }
     }

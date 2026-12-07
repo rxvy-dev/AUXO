@@ -32,14 +32,14 @@ PanelWindow {
         y: dock.shown ? parent.height - height - 8 : parent.height + 4
         Behavior on y { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
         opacity: dock.shown ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
         width: row.width + 18
         height: dock.icon + 16
         radius: Theme.pixel ? 0 : 22
         color: Theme.alpha(Theme.bg, Theme.pixel ? 0.96 : 0.62)
         border.width: Theme.stroke
         border.color: Theme.panelLine
-        Behavior on width { NumberAnimation { duration: 110 } }
+        Behavior on width { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         HoverHandler { id: shelfHover }
 
         Row {
@@ -55,7 +55,7 @@ PanelWindow {
                         GradientStop { position: 1; color: Qt.darker(Theme.accent, 1.7) }
                     }
                     scale: lm.pressed ? 0.9 : lm.containsMouse ? 1.06 : 1
-                    Behavior on scale { NumberAnimation { duration: Theme.fast } }
+                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
                     AuxoLogo { anchors.centerIn: parent; width: parent.width * 0.5; height: width; color: "#ffffff"; color2: "#ffffff" }
                 }
                 MouseArea { id: lm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

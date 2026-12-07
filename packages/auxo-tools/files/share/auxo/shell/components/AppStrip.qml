@@ -51,15 +51,15 @@ Row {
             width: strip.cell * grow
             height: strip.cell * grow
             anchors.bottom: parent ? parent.bottom : undefined
-            Behavior on width { NumberAnimation { duration: 90 } }
-            Behavior on height { NumberAnimation { duration: 90 } }
+            Behavior on width { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
+            Behavior on height { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
 
             Rectangle {
                 visible: !strip.mac
                 anchors.fill: parent
                 radius: Theme.radius
                 color: am.containsMouse ? Theme.bg3 : cellItem.focused ? Theme.alpha(Theme.accent, 0.14) : "transparent"
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
             }
             Image {
                 anchors.centerIn: parent

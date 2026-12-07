@@ -6,12 +6,14 @@ Steam launch options, GE-Proton (offline parts), controllers, and the app offscr
 """
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import sqlite3
 import struct
 import sys
 import tempfile
+import zipfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG = os.path.join(HERE, "packages/auxo-tools/files")
@@ -51,6 +53,11 @@ try:
         f"{steam}/appcache/librarycache/570/library_600x900.jpg")
     Image.open(f"{walls}/auxo-axo-summit.png").crop((700, 0, 2140, 2160)).resize((600, 900)).save(
         f"{steam}/appcache/librarycache/1091500_library_600x900.jpg")
+    for sysk, stem, wall, x in (("snes", "Super Mario World (USA)", "auxo-axo-campfire.png", 1500),
+                                ("gc", "Super Mario Sunshine (USA)", "auxo-axo-stargazing.png", 900)):
+        os.makedirs(f"{home}/.cache/auxo/boxart/{sysk}", exist_ok=True)
+        Image.open(f"{walls}/{wall}").crop((x, 0, x + 1440, 2160)).resize((600, 900)).save(
+            f"{home}/.cache/auxo/boxart/{sysk}/{stem}.png")
 except Exception:  # noqa: BLE001   (no Pillow: any file will do for the library)
     for c in ("570/library_600x900.jpg", "1091500_library_600x900.jpg"):
         open(f"{steam}/appcache/librarycache/{c}", "wb").write(b"\xff\xd8\xff\xd9")
@@ -73,6 +80,21 @@ open(f"{home}/.local/share/applications/supertux2.desktop", "w").write(
     "[Desktop Entry]\nName=SuperTux\nExec=supertux2 %U\nIcon=supertux\nCategories=Game;ArcadeGame;\n")
 open(f"{home}/.local/share/applications/steam.desktop", "w").write(
     "[Desktop Entry]\nName=Steam\nExec=steam %U\nCategories=Game;\n")
+
+
+# emulated games: ~/Games/ROMs
+R = os.path.join(home, "Games/ROMs")
+for d in ("snes", "gba", "psx/ff7", "gamecube", "ps3/Demons Souls/PS3_GAME/USRDIR", "random", "bios"):
+    os.makedirs(os.path.join(R, d), exist_ok=True)
+for f in ("snes/Super Mario World (USA).sfc", "gba/Metroid Fusion (USA).gba", "gamecube/Super Mario Sunshine (USA).rvz",
+          "ps3/Demons Souls/PS3_GAME/USRDIR/EBOOT.BIN", "random/notes.txt", "bios/scph5501.bin", "Tetris (World).gb",
+          "psx/ff7/Final Fantasy VII (USA) (Disc 1).bin", "psx/ff7/Final Fantasy VII (USA) (Disc 2).bin"):
+    open(os.path.join(R, f), "wb").write(b"\0" * 64)
+for n in (1, 2):
+    open(f"{R}/psx/ff7/Final Fantasy VII (USA) (Disc {n}).cue", "w").write(
+        f'FILE "Final Fantasy VII (USA) (Disc {n}).bin" BINARY\n  TRACK 01 MODE2/2352\n')
+open(f"{R}/psx/ff7/Final Fantasy VII (USA).m3u", "w").write(
+    "Final Fantasy VII (USA) (Disc 1).cue\nFinal Fantasy VII (USA) (Disc 2).cue\n")
 
 print("▲ Valve's KeyValues")
 d = H.vdf_load('"a"\n{\n\t"b"\t\t"say \\"hi\\""\n\t// a comment\n\t"c"\n\t{\n\t\t"d"\t"1"\n\t}\n}\n')
@@ -129,6 +151,77 @@ open(devs, "w").write('I: Bus=0003\nN: Name="Xbox Wireless Controller"\nH: Handl
 check("controllers from the kernel's list (not keyboards)", H.joysticks(devs) == [{"name": "Xbox Wireless Controller",
                                                                                   "js": "/dev/input/js0"}])
 
+
+print("▲ emulators")
+import auxo_emu as E  # noqa: E402
+retro = {g["name"]: g for g in E.roms(home, apps=set())}
+check("ROMs by system folder, and by file type in ROMs itself",
+      set(retro) == {"Super Mario World", "Metroid Fusion", "Super Mario Sunshine", "Demons Souls", "Tetris",
+                     "Final Fantasy VII"})
+check("a multi-disc game is one game (its .m3u), not every .cue and .bin",
+      retro["Final Fantasy VII"]["file"].endswith(".m3u"))
+check("folder names: gamecube → GameCube in Dolphin; PS3 games are folders",
+      retro["Super Mario Sunshine"]["system"] == "gc" and retro["Super Mario Sunshine"]["emulator"] == "Dolphin"
+      and retro["Demons Souls"]["file"].endswith("EBOOT.BIN"))
+smw = retro["Super Mario World"]
+check("SNES starts in RetroArch with snes9x, full screen",
+      smw["launch"][:3] == ["flatpak", "run", "org.libretro.RetroArch"] and smw["launch"][-1] == smw["file"]
+      and smw["launch"][smw["launch"].index("-L") + 1].endswith("cores/snes9x_libretro.so"))
+check("names without the tags", E.clean_name("Zelda (USA) (Rev 1) [!]") == "Zelda")
+urls = E.boxart_urls("snes", "Super Mario World (USA)")
+check("box art: libretro-thumbnails, the file's own name first",
+      urls[0] == "https://thumbnails.libretro.com/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/"
+                 "Named_Boxarts/Super%20Mario%20World%20%28USA%29.png")
+check("…with the characters it can't use replaced", "Q_A" in E.boxart_names("Q&A")[0])
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+asked = []
+
+
+def fake(url):
+    asked.append(url)
+    if "Tetris%20%28USA%29" not in url:
+        raise OSError("404")
+    return PNG
+
+
+tetris = retro["Tetris"]
+art = E.boxart(home, tetris, fetch=fake)
+check("box art: tries the usual regions until one is there", art.endswith("gb/Tetris (World).png")
+      and len(asked) >= 2 and open(art, "rb").read() == PNG)
+n = len(asked)
+check("…and only downloads it once", E.boxart(home, tetris, fetch=fake) == art and len(asked) == n)
+check("no box art: remembered, not asked again",
+      E.boxart(home, retro["Metroid Fusion"], fetch=lambda u: b"<html>") == ""
+      and E.boxart(home, retro["Metroid Fusion"], fetch=fake) == "" and len(asked) == n)
+check("not set up: says what's missing", "RetroArch isn't set up" in E.ready(home, "snes", apps=set())
+      and "core is missing" in E.ready(home, "snes", apps={E.RA}))
+steps = E.setup_steps(home, ["retroarch", "dolphin"])
+check("set up: Flathub for you only, both apps, and they can see ~/Games",
+      ["flatpak", "install", "--user", "-y", "--noninteractive", "flathub", E.RA, "org.DolphinEmu.dolphin-emu"] in steps
+      and ["flatpak", "override", "--user", f"--filesystem={home}/Games", "org.DolphinEmu.dolphin-emu"] in steps)
+ran = []
+
+
+def zips(url):
+    core = url.rsplit("/", 1)[1].replace("_libretro.so.zip", "")
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr(f"{core}_libretro.so", b"\x7fELF " + core.encode())
+    return b.getvalue()
+
+
+E.setup(home, ["retroarch"], log=lambda t: None, run=lambda a: ran.append(a) or 0, fetch=zips)
+check("set up RetroArch: every core it needs", all(os.path.exists(E.core_path(home, c)) for c in E.retroarch_cores())
+      and E.ready(home, "snes", apps={E.RA}) == "" and E.ready(home, "psx", apps={E.RA}) == "")
+cfg = open(f"{home}/.var/app/{E.RA}/config/retroarch/retroarch.cfg").read()
+check("…BIOS from ~/Games/ROMs/bios, full screen", f'system_directory = "{home}/Games/ROMs/bios"' in cfg
+      and 'video_fullscreen = "true"' in cfg)
+check("…and a folder for every system with a README", os.path.isdir(f"{R}/ps2") and os.path.isdir(f"{R}/switch")
+      and "Auxo never downloads games" in open(f"{R}/README.txt").read())
+os.makedirs(f"{home}/apps", exist_ok=True)
+open(f"{home}/apps/{E.RA}.desktop", "w").write("[Desktop Entry]\nName=RetroArch\nExec=retroarch\nCategories=Game;Emulator;\n")
+check("emulators aren't listed as games themselves", H.app_games(home, [f"{home}/apps"]) == [])
+
 print("▲ the app (offscreen)")
 loader = importlib.machinery.SourceFileLoader("auxo_games_app", f"{PKG}/bin/auxo-games")
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -142,7 +235,11 @@ w.resize(1280, 820)
 w.show()
 for _ in range(10):
     app.processEvents()
-check("the library shows every game", w.lib.grid.count() == 5)
+check("the library shows every game (and the emulated ones)", w.lib.grid.count() == 11)
+w.lib.filters.buttons()[4].click()
+app.processEvents()
+check("the Emulated filter", w.lib.grid.count() == 6)
+w.lib.filters.buttons()[0].click()
 w.lib.search.setText("cyber")
 check("search", w.lib.grid.count() == 1)
 w.lib.search.setText("")
@@ -154,8 +251,17 @@ if shots:
     w.lib.grid.setCurrentRow([g["name"] for g in w.lib.games].index("Dota 2"))
     app.processEvents()
     w.grab().save(os.path.join(shots, "games-library.png"))
-    w.stack.setCurrentIndex(2)
+    w.lib.grid.setCurrentRow([g["name"] for g in w.lib.games].index("Super Mario World"))
+    app.processEvents()
+    w.grab().save(os.path.join(shots, "games-retro.png"))
+    w.show_page("emulators")
+    for _ in range(5):
+        app.processEvents()
+    w.grab().save(os.path.join(shots, "games-emulators.png"))
+    w.show_page("controllers")
     w.grab().save(os.path.join(shots, "games-controllers.png"))
+check("Emulators tab: a card per emulator", len(w.emu.cards) == 7 and w.emu.cards["retroarch"][0].text() in
+      ("Ready", "Needs its cores", "Not set up"))
 desk = open(f"{PKG}/applications/auxo-games.desktop").read()
 check("in the menu with its icon", "Exec=auxo-games" in desk and "Game;" in desk
       and os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-games.svg"))

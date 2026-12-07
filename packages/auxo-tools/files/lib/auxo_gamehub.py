@@ -1,7 +1,7 @@
 """Auxo Games: one library for Steam, Lutris, Heroic and the games installed as apps; GE-Proton;
 per-game performance settings; controllers.
 
-  library(home)                 → [Game] from every launcher found
+  library(home)                 → [Game] from every launcher found, and the emulated games (auxo_emu)
   vdf_load(text) / vdf_dump(d)  Valve's KeyValues text format (Steam's .acf / .vdf files)
   proton_installed(home), proton_releases(), proton_install(release, home, progress)
   profile_get(home, key) / profile_set(home, key, prof)  per-game: gamemode, overlay, fps cap, gamescope
@@ -29,7 +29,7 @@ GE_API = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases
 
 
 class Game(dict):
-    """id, name, source (steam|lutris|heroic|app), launch (argv), cover (path or ""), size (bytes), key."""
+    """id, name, source (steam|lutris|heroic|app|retro), launch (argv), cover (path or ""), size (bytes), key."""
 
     @property
     def key(self):
@@ -225,7 +225,10 @@ def heroic_games(home):
 # ── games installed as apps (their menu entries say Game) ──────────────────────────────────────
 LAUNCHERS = re.compile(r"^(steam|lutris|heroic|com\.heroicgameslauncher\.hgl|net\.lutris\.Lutris|"
                        r"com\.valvesoftware\.Steam|auxo-games|auxo-playroom|auxo-jump|auxo-mines|auxo-chess|"
-                       r"org\.prismlauncher|bottles|com\.usebottles\.bottles)", re.I)
+                       r"org\.prismlauncher|bottles|com\.usebottles\.bottles|"
+                       # the emulators (their games are in the library themselves)
+                       r"org\.libretro\.RetroArch|retroarch|org\.DolphinEmu|dolphin-emu|net\.pcsx2|pcsx2|org\.ppsspp|"
+                       r"ppsspp|org\.azahar_emu|azahar|io\.github\.ryubing|ryujinx|net\.rpcs3|rpcs3)", re.I)
 
 
 def app_games(home, dirs=None):
@@ -256,7 +259,8 @@ def app_games(home, dirs=None):
 
 
 def library(home):
-    games = steam_games(home) + lutris_games(home) + heroic_games(home) + app_games(home)
+    import auxo_emu
+    games = steam_games(home) + lutris_games(home) + heroic_games(home) + app_games(home) + auxo_emu.roms(home)
     return sorted(games, key=lambda g: g["name"].lower())
 
 

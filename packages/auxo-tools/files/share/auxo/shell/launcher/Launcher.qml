@@ -177,7 +177,7 @@ color: "transparent"
         anchors.fill: parent
         color: "#000000"
         opacity: Shell.launcher ? (Theme.pixel ? 0.62 : 0.38) : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
         MouseArea { anchors.fill: parent; onClicked: Shell.launcher = false }
     }
 
@@ -189,8 +189,8 @@ color: "transparent"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Shell.launcher ? -20 : 0
         opacity: Shell.launcher ? 1 : 0
-        scale: Shell.launcher ? 1 : (Theme.pixel ? 0.98 : 0.94)
-        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        scale: Shell.launcher ? 1 : Theme.popFrom
+        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
         Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
         Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
         MouseArea { anchors.fill: parent }       // clicks inside don't close it
@@ -241,7 +241,7 @@ clip: true; spacing: 4
                 // the chosen row: a soft accent highlight (pixel look: a solid block, like an old computer)
                 color: index === win.current ? Theme.selected : rm.containsMouse ? Theme.hover : "transparent"
                 Rectangle { visible: Theme.pixel && index === win.current; width: 6; height: parent.height; color: Theme.accent }
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
                 Item {
                     id: ic; width: 36; height: 36
                     anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
@@ -288,7 +288,7 @@ Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
                         color: am.containsMouse ? Theme.hover : "transparent"
                         scale: am.pressed ? 0.95 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
-                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
                         Image { id: ai; width: 44; height: 44; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 14 }
                                 source: Quickshell.iconPath(modelData.icon, "application-x-executable"); asynchronous: true }
                         PText { anchors { top: ai.bottom; topMargin: 10; horizontalCenter: parent.horizontalCenter }

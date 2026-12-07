@@ -36,9 +36,12 @@ PanelWindow {
         id: panel
         anchors { fill: parent; margins: win.room }
         opacity: Shell.control ? 1 : 0
-        anchors.topMargin: win.room + (Shell.control ? 0 : (win.top ? -20 : 20))
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        anchors.topMargin: win.room + (Shell.control ? 0 : (win.top ? -14 : 14))
+        scale: Shell.control ? 1 : Theme.popFrom
+        transformOrigin: win.top ? Item.TopRight : Item.BottomRight
+        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
         Behavior on anchors.topMargin { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
+        Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
         ControlCenter { id: cc; anchors { fill: parent; margins: 18 } }
         focus: Shell.control
         Keys.onEscapePressed: Shell.control = false

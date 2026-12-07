@@ -88,7 +88,7 @@ PanelWindow {
             anchors.fill: parent
             opacity: win.mode === "idle" ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+            Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.fade } }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleControl() }
             // the launch button: the real Auxo mark (Super does the same)
             AuxoLogo {
@@ -121,7 +121,7 @@ PanelWindow {
             anchors { fill: parent; margins: 16 }
 opacity: win.mode === "media" ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
             HoverHandler { onHoveredChanged: if (!hovered) leaveMedia.restart(); else leaveMedia.stop() }
             MediaCard { anchors.fill: parent }
         }
@@ -133,7 +133,7 @@ opacity: win.mode === "media" ? 1 : 0
 spacing: 12
             opacity: win.mode === "osd" ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+            Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.fade } }
             Icon {
                 anchors.verticalCenter: parent.verticalCenter; size: 22
                 name: win.osdKind === "brightness" ? "sun" : win.osdKind === "mic" ? (Audio.micMuted ? "mic-off" : "mic") : Audio.icon
@@ -160,7 +160,7 @@ spacing: 12
             anchors { fill: parent; margins: 10 }
 opacity: win.mode === "notif" ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
             HoverHandler { onHoveredChanged: hovered ? transientTimer.stop() : transientTimer.restart() }
             NotifCard { id: notifCard; width: parent.width; n: win.notif; color: "transparent"; border.width: 0 }
         }
@@ -170,7 +170,7 @@ opacity: win.mode === "notif" ? 1 : 0
             anchors { fill: parent; margins: 16 }
 opacity: win.mode === "control" ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+            Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
             ControlCenter { id: control; width: parent.width }
             Keys.onEscapePressed: Shell.control = false
             focus: win.mode === "control"

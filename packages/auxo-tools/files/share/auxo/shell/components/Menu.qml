@@ -13,9 +13,17 @@ PopupWindow {
     anchor.edges: above ? Edges.Top : Edges.Bottom
     anchor.gravity: above ? Edges.Top : Edges.Bottom
     anchor.adjustment: PopupAdjustment.All
-    function openAt(item) { anchor.item = item; visible = true }
+    function openAt(item) { anchor.item = item; visible = true; openAnim.restart() }
+    // it grows softly out of what you clicked
+    ParallelAnimation {
+        id: openAnim
+        NumberAnimation { target: body; property: "opacity"; from: 0; to: 1; duration: Theme.normal; easing.type: Theme.fade }
+        NumberAnimation { target: body; property: "scale"; from: Theme.popFrom; to: 1; duration: Theme.slow; easing.type: Theme.easing }
+    }
     Panel {
+        id: body
         anchors.fill: parent
+        transformOrigin: menu.above ? Item.Bottom : Item.Top
         radius: Theme.pixel ? 0 : 14
         Column {
             id: col

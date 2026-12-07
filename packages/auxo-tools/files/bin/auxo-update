@@ -126,6 +126,18 @@ PY
   fi
 done
 
+# 5.9: smooth and calm motion. Look files from 5.8 and older said just "on"; saving the look again
+# writes the calm curves for Hyprland, the shell and Plasma. Once per user.
+for h in /home/*; do
+  u=$(basename "$h")
+  id "$u" >/dev/null 2>&1 || continue
+  lf="$h/.config/auxo/look.conf"
+  if [ -f "$lf" ] && ! grep -q "animations: calm, snappy" "$lf"; then
+    a=$($SUDO auxo-tweak look get animations --user "$u" 2>/dev/null || echo calm)
+    $SUDO auxo-tweak look set "animations=${a:-calm}" --user "$u" >/dev/null 2>&1 || true
+  fi
+done
+
 # 5.8: older Auxo Settings left some files in your home owned by root ("permission denied" on Look
 # changes). Give them back (quick, and harmless when there's nothing to fix).
 $SUDO auxo-tweak fix-permissions >/dev/null 2>&1 || true

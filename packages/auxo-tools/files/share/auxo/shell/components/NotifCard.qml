@@ -13,7 +13,7 @@ Rectangle {
     color: mouse.containsMouse ? Theme.bg3 : Theme.bg2
     border.width: 1
     border.color: n && n.urgency === 2 ? Theme.urgent : Theme.line
-    Behavior on color { ColorAnimation { duration: Theme.fast } }
+    Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
     MouseArea {
         id: mouse
         anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

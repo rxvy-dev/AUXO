@@ -28,7 +28,7 @@ Item {
         spacing: 12
         visible: cc.page === "main"
         opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
 
         // header: time, and the four big actions
         Item {

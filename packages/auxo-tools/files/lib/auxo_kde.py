@@ -137,7 +137,8 @@ def merge_kdeglobals(path, accent, look=None):
                        "fixed": auxo_look.font_spec(mono, size)}
     secs["WM"] = dict(secs.get("WM", {}), activeFont=auxo_look.font_spec(ui, size))
     secs["KDE"] = {"LookAndFeelPackage": LAF, "widgetStyle": "Breeze",
-                   "AnimationDurationFactor": "1" if look.get("animations", "on") == "on" else "0"}
+                   "AnimationDurationFactor": {"calm": "1.25", "snappy": "0.7", "off": "0"}.get(
+                       look.get("animations", "calm"), "1")}
     secs["Icons"] = {"Theme": "breeze-dark" if mode == "dark" else "breeze"}
     for name, kv in secs.items():
         if not cp.has_section(name):

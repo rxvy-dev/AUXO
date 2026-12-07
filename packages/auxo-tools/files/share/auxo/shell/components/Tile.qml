@@ -26,7 +26,7 @@ Item {
                                                           : (Theme.pixel ? Theme.bg2 : Theme.alpha(Theme.fg, 0.07))
         border.width: Theme.pixel ? Theme.stroke : 0
         border.color: t.on ? Theme.accent : mouse.containsMouse ? Theme.muted : Theme.line
-        Behavior on color { ColorAnimation { duration: Theme.fast } }
+        Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
         Row {
             anchors { left: parent.left; leftMargin: Theme.pixel ? 12 : 16; verticalCenter: parent.verticalCenter }
             spacing: 10
