@@ -608,6 +608,15 @@ class Settings(QMainWindow):
         else:
             self.status.setText(f"✗ {label or 'That'} didn't work — click Show log for details")
             self.logbtn.setChecked(True)
+            tail = self.log.toPlainText()[-3000:]
+            if "Permission denied" in tail and "fix-permissions" not in tail:
+                # an older Auxo left files in your home owned by root: offer the one-click fix
+                if QMessageBox.question(self, "Auxo Settings",
+                                        "Some files in your home folder belong to the system account, so this "
+                                        "setting couldn't change them.\n\nGive them back to you? (asks for your "
+                                        "password)") == QMessageBox.StandardButton.Yes:
+                    QTimer.singleShot(0, lambda: self.run(["fix-permissions"], root=True,
+                                                          label="Your files are yours again — try that setting once more"))
         if done:
             done(code)
 

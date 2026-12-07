@@ -260,6 +260,54 @@ def chown(path, user, recursive=False):
             pass
 
 
+# folders a root command may have written into for a user (big game/app stores are skipped)
+_HOME_SKIP = {"Steam", "flatpak", "containers", "Trash", "lutris", "heroic", "bottles", "virtualenvs", "pnpm",
+              "node_modules", "pip", "go", "cargo", ".git"}
+_HOME_DIRS = (".config", ".local", ".cache/auxo", ".icons", ".themes", ".mozilla", ".librewolf")
+_HOME_FILES = (".bashrc", ".zshrc", ".bash_profile", ".profile", ".gtkrc-2.0", ".Xresources", ".xinitrc", ".face")
+
+
+def give_home_back(user):
+    """After a root command (pkexec from Auxo Settings, sudo): anything it left owned by root in the
+    user's home goes back to them, so their own settings changes never hit 'permission denied'."""
+    if DRY or os.geteuid() != 0 or not user or user == "root":
+        return 0
+    try:
+        pw = pwd.getpwnam(user)
+    except KeyError:
+        return 0
+    home = R(home_of(user))
+    if not os.path.isdir(home):
+        return 0
+    fixed = 0
+
+    def fix(path):
+        nonlocal fixed
+        try:
+            st = os.lstat(path)
+            if st.st_uid == 0:
+                os.lchown(path, pw.pw_uid, pw.pw_gid)
+                fixed += 1
+        except OSError:
+            pass
+    for name in _HOME_FILES:
+        fix(os.path.join(home, name))
+    for top in _HOME_DIRS:
+        base = os.path.join(home, top)
+        if not os.path.lexists(base):
+            continue
+        parent = os.path.dirname(base)
+        while parent.startswith(home) and parent != home:      # e.g. .cache for .cache/auxo
+            fix(parent)
+            parent = os.path.dirname(parent)
+        fix(base)
+        for root, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in _HOME_SKIP]
+            for x in dirs + files:
+                fix(os.path.join(root, x))
+    return fixed
+
+
 def home_of(user):
     if ROOT != "/":
         return f"/home/{user}"

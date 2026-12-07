@@ -25,6 +25,7 @@ Run with no arguments for the interactive menu, or use a sub-command:
   auxo-tweak vpn [mullvad [ACCOUNT]|proton|import FILE|on|off]   Mullvad, Proton VPN or any WireGuard/OpenVPN file
   auxo-tweak snapshots on|off|status  btrfs time-travel: snapper + bootable snapshots in GRUB
   auxo-tweak gaming on|off|status     Steam, GameMode, MangoHud, gamescope + low-latency tweaks
+  auxo-tweak fix-permissions         settings say "permission denied": give your home's files back to you
   auxo-tweak fastboot on|off|status     a faster start: a small initramfs made for this PC, a 2 s boot menu
   auxo-tweak overlay on|off|status [--position top-left|top-right|bottom-left|bottom-right]
                                       the game overlay: FPS, frame time, CPU/GPU, RAM/VRAM, clock, battery
@@ -53,7 +54,7 @@ sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 from auxo_accents import ACCENTS, ansi  # noqa: E402
 from auxo_core import (R, ROOT, DRY, AuxoError, del_kv, get_kv, log, warn, run, have, installed, online,  # noqa: E402
                        require_root, read_conf, write_conf, set_kv, write_file, chown, home_of, normal_users,
-                       invoking_user, xbps_install, xbps_remove, repo_enable, regen_initramfs,
+                       invoking_user, give_home_back, xbps_install, xbps_remove, repo_enable, regen_initramfs,
                        sv_enable, sv_disable, sv_enabled, audio_setup, audio_missing, SHARE, RESET, BOLD, DIM)
 from auxo_desktops import DESKTOPS, KERNELS, SHELLS, GUI_SERVICES, live_packages  # noqa: E402
 import auxo_desktops  # noqa: E402
@@ -1386,6 +1387,16 @@ def cmd_zram(args):
     log(f"zram {args.state}")
 
 
+def cmd_fix_permissions(args):
+    """Settings that say 'permission denied': files a root command left in your home. Gives them back."""
+    require_root()
+    users = [args.user] if args.user else (normal_users() or [invoking_user()])
+    for u in users:
+        if u:
+            n = give_home_back(u)
+            log(f"{u}: {n} file{'s' if n != 1 else ''} in your home given back to you" if n else f"{u}: all yours already")
+
+
 FASTBOOT_DRACUT = "/etc/dracut.conf.d/10-auxo-fastboot.conf"
 
 
@@ -1991,6 +2002,8 @@ def main():
     s = sub.add_parser("gaming"); s.add_argument("state", choices=["on", "off", "status"]); s.add_argument("--user")
     s.add_argument("--no-steam", action="store_true"); s.add_argument("--purge", action="store_true")
     s.set_defaults(fn=cmd_gaming)
+    s = sub.add_parser("fix-permissions", help="settings say 'permission denied': give your home's files back to you")
+    s.add_argument("--user"); s.set_defaults(fn=cmd_fix_permissions)
     s = sub.add_parser("fastboot", help="a faster start: a small initramfs for this PC, a 2 s boot menu")
     s.add_argument("state", choices=["on", "off", "status"])
     s.add_argument("--no-initramfs", action="store_true"); s.add_argument("--no-grub", action="store_true")
@@ -2028,6 +2041,20 @@ def main():
         sys.exit(1)
     except KeyboardInterrupt:
         sys.exit(130)
+    finally:
+        # run as root for someone (Auxo Settings uses pkexec): give them back anything written in their home
+        _give_homes_back(args)
+
+
+def _give_homes_back(args):
+    try:
+        users = {invoking_user()} | ({getattr(args, "user")} if getattr(args, "user", None) else set())
+        if os.geteuid() == 0 and not DRY and not users - {None}:
+            users = set(normal_users())                       # root on its own writes for every user
+        for u in users - {None, "root"}:
+            give_home_back(u)
+    except Exception:  # noqa: BLE001 — tidying up must never turn a done command into a failure
+        pass
 
 
 if __name__ == "__main__":

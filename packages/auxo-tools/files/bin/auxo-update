@@ -102,6 +102,10 @@ if [ ! -e /var/lib/auxo/firmware-restored ]; then
   fi
 fi
 
+# 5.8: older Auxo Settings left some files in your home owned by root ("permission denied" on Look
+# changes). Give them back (quick, and harmless when there's nothing to fix).
+$SUDO auxo-tweak fix-permissions >/dev/null 2>&1 || true
+
 # keep Auxo's name in os-release if base-files was updated
 command -v auxo-branding >/dev/null && $SUDO auxo-branding >/dev/null 2>&1
 

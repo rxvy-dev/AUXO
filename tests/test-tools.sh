@@ -256,6 +256,15 @@ check "the splash runs from runit, with a watchdog" "grep -q 'plymouthd --mode=b
 out=$(AUXO_DRY_RUN=1 "$T" bootanim on 2>&1)
 check "bootanim on: the Plymouth splash" "echo \"\$out\" | grep -q 'splash'"
 
+echo "▲ permissions: a root command never leaves your home root-owned"
+check "fix-permissions + every root command gives the home back" "grep -q 'def give_home_back' $PKG/lib/auxo_core.py && grep -q '_give_homes_back(args)' $T && grep -q 'fix-permissions' $PKG/bin/auxo-update"
+if [ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1; then
+  FR=$(mktemp -d); mkdir -p "$FR/home/nobody/.local/share/icons/Auxo/places" "$FR/home/nobody/.local/share/Steam/big"
+  touch "$FR/home/nobody/.local/share/icons/Auxo/places/folder.svg" "$FR/home/nobody/.zshrc" "$FR/home/nobody/.local/share/Steam/big/x"
+  n=$(AUXO_ROOT="$FR" AUXO_DRY_RUN= python3 -c "import sys; sys.path.insert(0,'$PKG/lib'); import auxo_core as c; print(c.give_home_back('nobody'))")
+  check "root-owned icons and dotfiles go back to the user (Steam's folder is left alone)" "[ \"\$(stat -c %U $FR/home/nobody/.local/share/icons/Auxo/places/folder.svg)\" = nobody ] && [ \"\$(stat -c %U $FR/home/nobody/.zshrc)\" = nobody ] && [ \"\$(stat -c %U $FR/home/nobody/.local/share/Steam/big/x)\" = root ] && [ $n -ge 4 ]"
+  rm -rf "$FR"
+fi
 echo "▲ fast boot"
 "$T" fastboot on --no-initramfs --no-grub >/dev/null 2>&1
 check "fastboot on: hostonly + zstd initramfs"  "grep -q 'hostonly=\"yes\"' $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf && grep -q zstd $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf"
