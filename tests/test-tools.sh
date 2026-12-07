@@ -299,6 +299,32 @@ check "rounded: a pill password field, the clock, what's playing" "grep -q 'roun
 check "pixel: the 5.6 lock screen"               "grep -q 'Pixelify Sans Bold' $LOCK && grep -q 'rounding = 0' $LOCK"
 "$T" look set shell=rounded --user alex >/dev/null 2>&1
 check "the rice's hyprlock.conf just loads it"   "grep -q 'source = ~/.config/auxo/lock-hyprland.conf' $PKG/share/auxo/rices/hyprland/hypr/hyprlock.conf"
+echo "▲ auxo-update: Hyprland built for Void's older libraries doesn't block the update"
+UP=$(mktemp -d)
+mkdir -p "$UP/bin" "$UP/xbps.d"
+cat > "$UP/bin/xbps-install" <<'FAKE'
+#!/bin/sh
+echo "$*" >> "$UPD/log"
+case " $* " in *" -f "*) touch "$UPD/fixed"; exit 0 ;; esac
+[ -e "$UPD/fixed" ] && exit 0
+echo "hyprgraphics-0.1.3_50: broken, unresolvable shlib \`libjxl.so.0.12'"
+echo "hyprgraphics-0.1.3_50: broken, unresolvable shlib \`libjxl_threads.so.0.12'"
+echo "ERROR: Transaction aborted due to unresolved shlibs."
+exit 1
+FAKE
+printf '#!/bin/sh\nexit 0\n' > "$UP/bin/xbps-query"
+printf '#!/bin/sh\necho "$1" > "$UPD/fetched"; mkdir -p "$2"; touch "$2/hyprgraphics-0.1.3_50.x86_64.xbps"\n' > "$UP/fetch"
+chmod +x "$UP/bin/"* "$UP/fetch"
+{ echo 'step() { :; }; note() { echo "NOTE: $*"; }; SUDO=; yes=()'
+  echo "FETCH=$UP/fetch; RELEASES=rxvy-dev/AUXO; HREPO=$UP/hrepo; XBPSD=$UP/xbps.d"
+  sed -n '/^step "Packages"/,/^# Auxo.s own tools aren.t in Void/p' "$PKG/bin/auxo-update"
+  echo 'echo UPDATED'; } > "$UP/run.sh"
+out=$(UPD=$UP PATH="$UP/bin:$PATH" bash "$UP/run.sh" 2>&1)
+check "fetches Auxo's newest Hyprland before updating"  "grep -q 'releases/latest/download/hyprland-x86_64.tar' $UP/fetched && grep -q 'repository=$UP/hrepo' $UP/xbps.d/20-hyprland.conf && head -1 $UP/log | grep -q '^-Su'"
+check "a held-back Hyprland package: Auxo's build put back, then the update goes on" "grep -q -- '-f -R $UP/hrepo hyprgraphics' $UP/log && tail -1 $UP/log | grep -q '^-Su' && echo \"\$out\" | grep -q UPDATED && echo \"\$out\" | grep -q 'hyprgraphics (Hyprland) was built for'"
+check "every Hyprland build gets a newer revision"      "grep -q 's/^revision=.*/revision=\$REV/' $HERE/packages/hyprland/build.sh"
+rm -rf "$UP"
+
 echo "▲ 5.9: smooth and calm animations"
 LH="$ROOT/home/alex/.config/auxo/look-hyprland.conf"
 check "calm by default: windows glide in, workspaces slide" "grep -q 'animations=\"calm\"' $ROOT$LK && grep -q 'bezier = glide' $LH && grep -q 'workspaces, 1, 5.5, settle, slide' $LH"

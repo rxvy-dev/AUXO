@@ -8,7 +8,9 @@
 # on). These templates are hyprland-void's (BSD-2-Clause, see COPYING), adapted:
 #   - hyprutils 0.7 is renamed hyprutils07, so it lives next to Void's newer hyprutils
 #   - sdbus-c++ and tomlplusplus come from Void now
-#   - revision 50, so these win over any leftover hyprland-void packages
+#   - every build gets a newer revision (ten-minute steps since 2025, so above hyprland-void's and
+#     the old fixed _50): a rebuild against newer Void libraries (libjxl 0.12 → 0.13, say) is then an
+#     update xbps installs. With the same revision it kept the old build and refused Void's update.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-/work}
@@ -24,6 +26,11 @@ if [ ! -d "$WORK/void-packages/.git" ]; then
 fi
 VP=$WORK/void-packages
 cp -r "$HERE"/srcpkgs/. "$VP/srcpkgs/"
+REV=${REV:-$(( ($(date -u +%s) - 1735689600) / 600 ))}
+for p in $ORDER; do
+  sed -i "s/^revision=.*/revision=$REV/" "$VP/srcpkgs/$p/template"
+done
+echo "revision of this build: $REV"
 cat "$HERE/shlibs" >> "$VP/common/shlibs"
 chown -R builder:builder "$WORK"
 cd "$VP"

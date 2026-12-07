@@ -9,10 +9,11 @@ on:
     branches: [main]
     paths: ["packages/hyprland/**", ".github/workflows/build-hyprland.yml"]
   schedule:
-    - cron: "41 3 1 * *"   # monthly: rebuild against whatever Void has moved to
+    - cron: "41 3 * * *"   # daily: rebuild when Void has moved a library Hyprland uses (see "needed")
 
 permissions:
   contents: write
+  actions: write        # to start an ISO build, so auxo-update gets the new Hyprland build
 
 jobs:
   build:
@@ -32,20 +33,47 @@ jobs:
           sed -i 's|repo-default|repo-ci|g' /etc/xbps.d/*-repository-*.conf
           xbps-install -Syu xbps && xbps-install -yu && xbps-install -y sudo bash grep curl git github-cli
 
+      # On the daily run: does the last build still install on today's Void? A library Hyprland uses
+      # moving on (libjxl 0.12 → 0.13) shows up as "broken, unresolvable shlib". Only then rebuild.
+      - name: Is a rebuild needed?
+        id: needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then echo "build=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          tag=$(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("hyprland-"))] | sort_by(.createdAt) | reverse | .[0].tagName // empty')
+          [ -n "$tag" ] || { echo "build=yes" >> "$GITHUB_OUTPUT"; exit 0; }
+          mkdir -p /last && gh release download "$tag" -R "$GITHUB_REPOSITORY" -p hyprland-x86_64.tar -D /last
+          tar -xf /last/hyprland-x86_64.tar -C /last
+          out=$(xbps-install -y -n -R /last -R https://repo-ci.voidlinux.org/current \
+                  hyprland hyprlock hypridle hyprpaper xdg-desktop-portal-hyprland 2>&1 || true)
+          if echo "$out" | grep -q "unresolvable shlib\|ERROR"; then
+            echo "$out" | tail -20
+            echo "::notice::$tag no longer installs on current Void: rebuilding"
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "$tag still installs on current Void: nothing to do"
+            echo "build=no" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Get the source
+        if: steps.needed.outputs.build == 'yes'
         run: |
           git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" /src
           git -C /src fetch --depth 1 origin "$GITHUB_SHA" && git -C /src checkout -q "$GITHUB_SHA"
 
       - name: Build Hyprland and its libraries
+        if: steps.needed.outputs.build == 'yes'
         run: OUT=/out sh /src/packages/hyprland/build.sh
 
       - name: Check that it installs on current Void
+        if: steps.needed.outputs.build == 'yes'
         run: |
           xbps-install -y -R /out/pkgs -R https://repo-ci.voidlinux.org/current -n \
             hyprland hyprlock hypridle hyprpaper xdg-desktop-portal-hyprland | tail -25
 
       - name: Check every Auxo Hyprland style with Hyprland itself
+        if: steps.needed.outputs.build == 'yes'
         run: |
           xbps-install -y -R /out/pkgs -R https://repo-ci.voidlinux.org/current hyprland python3 >/dev/null
           id hyprcheck >/dev/null 2>&1 || useradd -m hyprcheck   # Hyprland won't run as root
@@ -66,6 +94,7 @@ jobs:
           exit $fail
 
       - name: Publish (a "hyprland-DATE-SHA" pre-release; the ISO build picks the newest)
+        if: steps.needed.outputs.build == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -78,6 +107,13 @@ jobs:
           # keep the newest two
           gh release list --limit 100 --json tagName,createdAt --jq '[.[] | select(.tagName | startswith("hyprland-"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName' \
             | while read -r old; do gh release delete "$old" --yes --cleanup-tag || true; done
+
+      # auxo-update takes Hyprland from the newest ISO release: build one with these packages in it
+      - name: Start an ISO build
+        if: steps.needed.outputs.build == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-iso.yml -R "$GITHUB_REPOSITORY" --ref main
 
       - name: Keep the build log of a failed package
         if: failure()
