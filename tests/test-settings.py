@@ -255,6 +255,18 @@ check("A pixel scene runs auxo-wallpaper scene NAME", "scene snow" in log())
 win.icon_btns["mono"].click(); wait_proc()
 check("Icons: Auxo Mono is a choice (look set icons=mono)", "icons=mono" in log())
 
+from PyQt6.QtWidgets import QToolButton  # noqa: E402
+# 5.8: the theme gallery
+win.nav.setCurrentRow(0); app.processEvents()
+tb = [b for b in win.findChildren(QToolButton) if b.objectName() == "theme"]
+check("Themes: twelve whole looks with pictures", len(tb) == 12 and not tb[0].icon().isNull())
+tb[3].click(); wait_proc()
+check("…one click applies one (accent needs your password)", "root theme campfire" in log())
+if shots:
+    os.makedirs(shots, exist_ok=True)
+    win.resize(1180, 1000); app.processEvents()
+    win.grab().save(os.path.join(shots, "settings-themes.png"))
+
 # 5.8: the bar, the dock, the main monitor, idle
 win.nav.setCurrentRow(4); app.processEvents()
 win.bar_add.setCurrentIndex(win.bar_add.findData("sysinfo")); win.bar_add_zone.setCurrentIndex(2)

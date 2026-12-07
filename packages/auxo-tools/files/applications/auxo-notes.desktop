@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Auxo Notes
+GenericName=Notes and to-dos
+Comment=Quick notes and a to-do list
+Exec=auxo-notes
+Icon=auxo-notes
+Categories=Utility;Office;
+Keywords=notes;todo;to-do;list;memo;remember;

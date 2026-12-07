@@ -30,7 +30,7 @@ CONF = os.path.join(HOME, ".config/auxo/widgets.conf")
 COLORS = os.path.join(HOME, ".config/auxo/colors.css")
 CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "auxo/weather.json")
 WIDGETS = {"clock": "Clock and date", "weather": "Weather (wttr.in)", "music": "Now playing, with controls",
-           "system": "CPU, memory and disk", "calendar": "This month"}
+           "system": "CPU, memory and disk", "calendar": "This month", "notes": "Your to-dos (Auxo Notes)"}
 PLACES = ("top-left", "top-right", "bottom-left", "bottom-right")
 DEFAULTS = {"WIDGETS": "", "PLACE": "top-right", "CITY": "", "UNITS": "metric", "CLOCK24": "1"}
 
@@ -312,6 +312,37 @@ def show():
                     rows[key][0].set_text(text)
                     rows[key][1].set_fraction(max(0, min(1, frac)))
             updaters.append(upd_system)
+        elif name == "notes":
+            b = card("To do")
+            todo_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            b.pack_start(todo_box, False, False, 0)
+            hint = label("muted")
+            b.pack_start(hint, False, False, 2)
+
+            def upd_notes(box=todo_box, hint=hint, seen=[None]):
+                import auxo_notes
+                data = auxo_notes.load()
+                todos = auxo_notes.open_todos(data)[:6]
+                key = tuple(t["id"] for t in todos)
+                if key == seen[0]:
+                    return
+                seen[0] = key
+                for ch in box.get_children():
+                    box.remove(ch)
+                for t in todos:
+                    cb = Gtk.CheckButton(label=t["text"])
+
+                    def tick(btn, ident=t["id"]):
+                        d = auxo_notes.load()
+                        x = auxo_notes.find(d["todos"], ident)
+                        if x:
+                            x["done"] = btn.get_active()
+                            auxo_notes.save(d)
+                    cb.connect("toggled", tick)
+                    box.pack_start(cb, False, False, 0)
+                hint.set_text("Nothing to do 🎉" if not todos else "Add more: Super, then \"todo …\"")
+                box.show_all()
+            updaters.append(upd_notes)
         elif name == "calendar":
             b = card(time.strftime("%B %Y"))
             cal = Gtk.Calendar()

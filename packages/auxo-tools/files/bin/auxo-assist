@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""auxo-assist — tell Axo what to do, offline. "dark mode", "volume 40", "open steam", "wifi off",
+"timer 10 minutes", "note buy milk", "next song", "how much space is left"…
+
+  auxo-assist TEXT          do the best match (and say what was done)
+  auxo-assist --json TEXT   what it would do, as JSON (the launcher uses this when you type "?")
+  auxo-assist --list TEXT   what it would do, as text
+"""
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_assist as X  # noqa: E402
+
+args = sys.argv[1:]
+if not args or args[0] in ("-h", "--help"):
+    print(__doc__.strip())
+    sys.exit(0)
+mode = "run"
+if args[0] in ("--json", "--list"):
+    mode, args = args[0][2:], args[1:]
+text = " ".join(args)
+acts = X.understand(text, X.load_apps())
+if mode == "json":
+    print(json.dumps({"actions": acts}))
+    sys.exit(0)
+if mode == "list":
+    for a in acts:
+        print(f"  {a['title']}" + (f"  — {a['sub']}" if a["sub"] else ""))
+    sys.exit(0 if acts else 1)
+if not acts:
+    print("Axo didn't understand that. Try: dark mode · volume 40 · open steam · wifi off · timer 5 minutes")
+    sys.exit(1)
+a = acts[0]
+if a["answer"]:
+    print(a["answer"])
+if a["argv"]:
+    try:
+        subprocess.Popen(a["argv"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        print(f"✓ {a['title']}")
+    except OSError as e:
+        print(f"Couldn't: {e.strerror}", file=sys.stderr)
+        sys.exit(1)

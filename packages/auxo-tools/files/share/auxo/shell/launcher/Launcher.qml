@@ -25,6 +25,7 @@ color: "transparent"
     property int current: 0
     property var files: []
     property var axoAnswers: []
+    property var assist: []          // 5.8: things Axo can do for what you typed (auxo-assist, offline)
 
     readonly property var settingsPages: [
         { t: "Look & colours", k: "theme accent colour color wallpaper dark font", page: "look" },
@@ -61,7 +62,8 @@ color: "transparent"
         { n: "harvest", t: "Harvest", k: "gold a huge golden harvest moon" },
         { n: "frost", t: "Frost", k: "ice a pale ice moon over frozen ridges" }]
 
-    onQueryChanged: { current = 0; files = []; fileTimer.restart(); if (query.trim().startsWith("?")) axoTimer.restart(); results = build() }
+    onQueryChanged: { current = 0; files = []; assist = []; fileTimer.restart(); assistTimer.restart()
+                      if (query.trim().startsWith("?")) axoTimer.restart(); results = build() }
     Connections {
         target: Shell
         function onLauncherChanged() {
@@ -84,6 +86,7 @@ color: "transparent"
                 out.push({ icon: "message", t: "Ask Axo a question", s: "For example: ?how do I change the wallpaper", run: () => {} })
                 return out
             }
+            for (const x of assist) out.push(win.assistRow(x))
             for (const a of axoAnswers)
                 out.push({ icon: "message", t: a.answer, s: a.command || "Axo", run: () => win.runAxo(a.command) })
             out.push({ icon: "android", t: "Ask Axo: " + ask, s: axoAnswers.length ? "Answers on the desktop"
@@ -98,6 +101,7 @@ color: "transparent"
         }
         const v = calc(q)
         if (v !== null) out.push({ icon: "calculator", t: "= " + v, s: "Enter copies it", run: () => Quickshell.clipboardText = String(v) })
+        for (const x of assist) out.push(win.assistRow(x))
         for (const a of Apps.search(q)) out.push({ app: a, t: a.name, s: a.genericName || a.comment || "App", run: () => Apps.launch(a) })
         for (const p of settingsPages)
             if ((p.t + " " + p.k).toLowerCase().indexOf(ql) >= 0)
@@ -112,6 +116,21 @@ color: "transparent"
         out.push({ icon: "earth", t: "Search the web for “" + q + "”", s: "DuckDuckGo",
                    run: () => Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(q)]) })
         return out
+    }
+    function assistRow(x) {
+        return { icon: x.answer ? "info-box" : "zap", t: x.title, s: x.sub || (x.answer ? "Axo" : "Axo does it for you"),
+                 run: () => { if (x.argv) Quickshell.execDetached(x.argv); else if (x.answer) Quickshell.execDetached(["notify-send", "-a", "Axo", x.title]) } }
+    }
+    Timer { id: assistTimer; interval: 160
+            onTriggered: { const q = win.query.trim().replace(/^\?/, "").trim()
+                           if (q.length >= 3 && !win.query.startsWith(">")) { assistProc.running = false; assistProc.running = true } } }
+    Process {
+        id: assistProc
+        command: ["auxo-assist", "--json", win.query.trim().replace(/^\?/, "").trim() || "-"]
+        stdout: StdioCollector {
+            onStreamFinished: { try { win.assist = JSON.parse(text).actions || [] } catch (e) { win.assist = [] }
+                                win.results = win.build() }
+        }
     }
     // Axo's commands: placeholders are copied for you to fill in; terminal things open a terminal
     function runAxo(cmd) {
@@ -284,7 +303,7 @@ Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
                 anchors { left: parent.left; bottom: parent.bottom }
                 spacing: 22
                 Repeater {
-                    model: [["=", "maths"], [">", "run a command"], ["?", "ask Axo"]]
+                    model: [["=", "maths"], [">", "run a command"], ["?", "tell Axo what to do"]]
                     Row {
                         required property var modelData
                         spacing: 8

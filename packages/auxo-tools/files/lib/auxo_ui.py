@@ -160,6 +160,9 @@ def qss(c=None, accent=None):
     QPushButton#primary:disabled {{ background: {rgba(a, 0.3)}; color: {rgba(on, 0.6)}; }}
     QPushButton#dangerbtn {{ background: {c["urgent"]}; color: #ffffff; border: none; font-weight: 600; }}
     QPushButton#mood {{ padding: 2px; background: {bg2}; border-radius: 8px; }}
+    QToolButton#theme {{ padding: 6px 6px 8px 6px; background: transparent; border: 1px solid transparent;
+                        border-radius: 14px; font-weight: 600; }}
+    QToolButton#theme:hover {{ background: {bg2}; border-color: {line}; }}
     QPushButton#mood:checked {{ background: {bg2}; border: 2px solid {a}; }}
     QPushButton#remove {{ color: {c["urgent"]}; }}
     QPushButton#link {{ background: transparent; border: none; color: {a}; padding: 2px; text-align: left; }}

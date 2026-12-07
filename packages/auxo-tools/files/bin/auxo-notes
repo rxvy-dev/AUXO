@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""auxo-notes — Auxo Notes: quick notes and a to-do list.
+
+  auxo-notes                 open the app
+  auxo-notes add TEXT        a new note          (the launcher: "note buy milk")
+  auxo-notes todo TEXT       a new to-do         (the launcher: "todo call mum")
+  auxo-notes done TEXT|N     tick a to-do off (by its text, or its number in `list`)
+  auxo-notes list            your to-dos and the newest notes
+"""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_notes as N  # noqa: E402
+
+
+def cli(args):
+    data = N.load()
+    cmd, rest = args[0], " ".join(args[1:]).strip()
+    if cmd == "add" and rest:
+        N.add_note(data, rest)
+        N.save(data)
+        print(f"✓ Note: {rest}")
+    elif cmd == "todo" and rest:
+        N.add_todo(data, rest)
+        N.save(data)
+        print(f"✓ To-do: {rest}")
+    elif cmd == "done" and rest:
+        todos = N.open_todos(data)
+        t = todos[int(rest) - 1] if rest.isdigit() and 0 < int(rest) <= len(todos) else \
+            next((x for x in todos if rest.lower() in x["text"].lower()), None)
+        if not t:
+            print("No to-do like that", file=sys.stderr)
+            return 1
+        t["done"] = True
+        N.save(data)
+        print(f"✓ Done: {t['text']}")
+    elif cmd == "list":
+        todos = N.open_todos(data)
+        print("To do:" if todos else "Nothing to do.")
+        for i, t in enumerate(todos, 1):
+            print(f"  {i}. {t['text']}")
+        notes = N.sorted_notes(data)[:5]
+        if notes:
+            print("Notes:")
+            for n in notes:
+                print(f"  • {n['title']}")
+    else:
+        print(__doc__.strip())
+        return 2
+    return 0
+
+
+def app():
+    import auxo_ui as U
+    from PyQt6.QtCore import Qt, QTimer
+    from PyQt6.QtGui import QIcon
+    from PyQt6.QtWidgets import (QApplication, QCheckBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                                 QListWidgetItem, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
+
+    class Notes(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.setWindowTitle("Auxo Notes")
+            self.setWindowIcon(QIcon.fromTheme("auxo-notes"))
+            self.resize(1020, 660)
+            c = U.colors()
+            self.setStyleSheet(U.qss(c) + f"""
+                QListWidget {{ background: transparent; border: none; }}
+                QListWidget::item {{ border-radius: 10px; padding: 10px 12px; margin: 1px 0; }}
+                QListWidget::item:selected {{ background: {U.rgba(c['accent'], 0.2)}; color: {c['fg']}; }}
+                QListWidget::item:hover {{ background: {U.rgba(c['fg'], 0.06)}; }}
+                QLineEdit#title {{ font-size: 22px; font-weight: 600; border: none; background: transparent; }}
+                QPlainTextEdit {{ border: none; background: transparent; font-size: 15px; }}
+                QWidget#side {{ background: {c['bg2']}; border-radius: 16px; }}
+            """)
+            self.data = N.load()
+            self.current = None
+            root = QHBoxLayout(self)
+            root.setContentsMargins(16, 16, 16, 16)
+            root.setSpacing(16)
+            side = QWidget()
+            side.setObjectName("side")
+            side.setFixedWidth(320)
+            sl = QVBoxLayout(side)
+            sl.setContentsMargins(14, 14, 14, 14)
+            h = QLabel("To do")
+            h.setObjectName("h2")
+            sl.addWidget(h)
+            self.todo_in = QLineEdit()
+            self.todo_in.setPlaceholderText("Add a to-do and press Enter")
+            self.todo_in.returnPressed.connect(self.add_todo)
+            sl.addWidget(self.todo_in)
+            self.todos = QListWidget()
+            self.todos.itemChanged.connect(self.todo_changed)
+            sl.addWidget(self.todos, 2)
+            clear = QPushButton("Clear the done ones")
+            clear.clicked.connect(self.clear_done)
+            sl.addWidget(clear)
+            row = QHBoxLayout()
+            h = QLabel("Notes")
+            h.setObjectName("h2")
+            row.addWidget(h)
+            row.addStretch(1)
+            new = QPushButton("New note")
+            new.setObjectName("primary")
+            new.clicked.connect(self.new_note)
+            row.addWidget(new)
+            sl.addLayout(row)
+            self.search = QLineEdit()
+            self.search.setPlaceholderText("Search notes")
+            self.search.textChanged.connect(self.fill_notes)
+            sl.addWidget(self.search)
+            self.notes = QListWidget()
+            self.notes.currentItemChanged.connect(self.pick)
+            sl.addWidget(self.notes, 3)
+            root.addWidget(side)
+            ed = QVBoxLayout()
+            top = QHBoxLayout()
+            self.title = QLineEdit()
+            self.title.setObjectName("title")
+            self.title.setPlaceholderText("Title")
+            self.title.textEdited.connect(self.changed)
+            top.addWidget(self.title, 1)
+            self.pin = QCheckBox("Pin")
+            self.pin.toggled.connect(self.changed)
+            top.addWidget(self.pin)
+            delete = QPushButton("Delete")
+            delete.clicked.connect(self.delete_note)
+            top.addWidget(delete)
+            ed.addLayout(top)
+            self.when = QLabel("")
+            self.when.setObjectName("muted")
+            ed.addWidget(self.when)
+            self.text = QPlainTextEdit()
+            self.text.setPlaceholderText("Write anything…")
+            self.text.textChanged.connect(self.changed)
+            ed.addWidget(self.text, 1)
+            root.addLayout(ed, 1)
+            self.saver = QTimer(self, singleShot=True, interval=500)
+            self.saver.timeout.connect(lambda: N.save(self.data))
+            self.fill_todos()
+            self.fill_notes()
+            if not self.data["notes"]:
+                self.new_note()
+
+        def fill_todos(self):
+            self.todos.blockSignals(True)
+            self.todos.clear()
+            for t in sorted(self.data["todos"], key=lambda t: t.get("done", False)):
+                it = QListWidgetItem(t["text"])
+                it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                it.setCheckState(Qt.CheckState.Checked if t.get("done") else Qt.CheckState.Unchecked)
+                it.setData(Qt.ItemDataRole.UserRole, t["id"])
+                f = it.font()
+                f.setStrikeOut(bool(t.get("done")))
+                it.setFont(f)
+                self.todos.addItem(it)
+            self.todos.blockSignals(False)
+
+        def add_todo(self):
+            text = self.todo_in.text().strip()
+            if text:
+                N.add_todo(self.data, text)
+                self.todo_in.clear()
+                N.save(self.data)
+                self.fill_todos()
+
+        def todo_changed(self, it):
+            t = N.find(self.data["todos"], it.data(Qt.ItemDataRole.UserRole))
+            if t:
+                t["done"] = it.checkState() == Qt.CheckState.Checked
+                N.save(self.data)
+                QTimer.singleShot(0, self.fill_todos)
+
+        def clear_done(self):
+            self.data["todos"] = N.open_todos(self.data)
+            N.save(self.data)
+            self.fill_todos()
+
+        def fill_notes(self):
+            q = self.search.text().strip().lower()
+            keep = self.current["id"] if self.current else None
+            self.notes.blockSignals(True)
+            self.notes.clear()
+            for n in N.sorted_notes(self.data):
+                if q and q not in (n["title"] + " " + n["text"]).lower():
+                    continue
+                it = QListWidgetItem(("📌 " if n.get("pinned") else "") + (n["title"] or "Untitled"))
+                it.setData(Qt.ItemDataRole.UserRole, n["id"])
+                it.setToolTip(n["text"][:300])
+                self.notes.addItem(it)
+                if n["id"] == keep:
+                    self.notes.setCurrentItem(it)
+            self.notes.blockSignals(False)
+            if not self.notes.currentItem() and self.notes.count():
+                self.notes.setCurrentRow(0)
+
+        def pick(self, it, _prev=None):
+            n = N.find(self.data["notes"], it.data(Qt.ItemDataRole.UserRole)) if it else None
+            self.current = n
+            for w in (self.title, self.text, self.pin):
+                w.blockSignals(True)
+            self.title.setText(n["title"] if n else "")
+            self.text.setPlainText(n["text"] if n else "")
+            self.pin.setChecked(bool(n and n.get("pinned")))
+            for w in (self.title, self.text, self.pin):
+                w.blockSignals(False)
+            self.when.setText(time.strftime("Edited %d %B %Y, %H:%M", time.localtime(n["updated"])) if n else "")
+
+        def changed(self, *_a):
+            n = self.current
+            if not n:
+                return
+            n["title"] = self.title.text()
+            n["text"] = self.text.toPlainText()
+            pinned = self.pin.isChecked()
+            resort = pinned != n.get("pinned")
+            n["pinned"] = pinned
+            n["updated"] = time.time()
+            it = self.notes.currentItem()
+            if it:
+                it.setText(("📌 " if pinned else "") + (n["title"] or "Untitled"))
+            self.saver.start()
+            if resort:
+                self.fill_notes()
+
+        def new_note(self):
+            n = N.add_note(self.data, "", "")
+            n["title"] = ""
+            N.save(self.data)
+            self.current = n
+            self.search.clear()
+            self.fill_notes()
+            self.title.setFocus()
+
+        def delete_note(self):
+            if not self.current:
+                return
+            self.data["notes"] = [x for x in self.data["notes"] if x["id"] != self.current["id"]]
+            self.current = None
+            N.save(self.data)
+            self.fill_notes()
+
+        def closeEvent(self, e):
+            N.save(self.data)
+            super().closeEvent(e)
+
+    a = QApplication(sys.argv[:1])
+    a.setApplicationName("Auxo Notes")
+    a.setDesktopFileName("auxo-notes")
+    U.setup(a, 10.5)
+    w = Notes()
+    w.show()
+    return a.exec()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("add", "todo", "done", "list"):
+        sys.exit(cli(sys.argv[1:]))
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        sys.exit(0)
+    sys.exit(app())

@@ -25,6 +25,7 @@ Run with no arguments for the interactive menu, or use a sub-command:
   auxo-tweak vpn [mullvad [ACCOUNT]|proton|import FILE|on|off]   Mullvad, Proton VPN or any WireGuard/OpenVPN file
   auxo-tweak snapshots on|off|status  btrfs time-travel: snapper + bootable snapshots in GRUB
   auxo-tweak gaming on|off|status     Steam, GameMode, MangoHud, gamescope + low-latency tweaks
+  auxo-tweak theme [NAME]            a whole look from the gallery (summit, aurora, campfire, paper, …)
   auxo-tweak bar [show|set K=V…|reset|layout bar|island|windows|mac|retro]   the bar you build yourself
   auxo-tweak dock on|off|size=N|autohide=on|magnify=off      the dock (bar layout)
   auxo-tweak primary [NAME|auto] [--bar all|primary]           your main monitor
@@ -1529,6 +1530,30 @@ def cmd_idle(args):
         f"{'after ' + str(cfg['SCREEN']) + ' min' if cfg['SCREEN'] else 'never'}")
 
 
+def cmd_theme(args):
+    """auxo-tweak theme [NAME]: a whole look from the gallery (accent, wallpaper, light/dark, corners, icons)."""
+    import auxo_themes as T
+    if not args.name:
+        for k, (name, desc, acc, _w, _l) in T.THEMES.items():
+            print(f"  {BOLD}{k:<11}{RESET} {name}: {desc}  {DIM}({acc}){RESET}")
+        print(f"\n{DIM}use one: sudo auxo-tweak theme summit   (or Settings → Look → Themes){RESET}")
+        return
+    if args.name not in T.THEMES:
+        raise AuxoError(f"no theme '{args.name}'. themes: {', '.join(T.THEMES)}")
+    name, _d, accent, _w, _l = T.THEMES[args.name]
+    user = _look_user(args)
+    home = home_of(user)
+    look = auxo_look.load(home)
+    for item in T.look_items(args.name):
+        k, v = item.split("=", 1)
+        look[k] = auxo_look.validate(k, v) if k != "wallpaper" or os.path.exists(R(v)) else look[k]
+    auxo_look.save(home, look)
+    if os.geteuid() == 0:                  # the accent is system-wide (boot menu, login screen): root only
+        cmd_accent(argparse.Namespace(name=accent, user=user, no_grub=True, no_initramfs=True))
+    _apply_look(user, live=True)
+    log(f"{user}: theme → {name}" + ("" if os.geteuid() == 0 else f" (the {accent} accent needs: sudo auxo-tweak accent {accent})"))
+
+
 def cmd_fix_permissions(args):
     """Settings that say 'permission denied': files a root command left in your home. Gives them back."""
     require_root()
@@ -2144,6 +2169,8 @@ def main():
     s = sub.add_parser("gaming"); s.add_argument("state", choices=["on", "off", "status"]); s.add_argument("--user")
     s.add_argument("--no-steam", action="store_true"); s.add_argument("--purge", action="store_true")
     s.set_defaults(fn=cmd_gaming)
+    s = sub.add_parser("theme", help="a whole look from the gallery: accent, wallpaper, corners, icons")
+    s.add_argument("name", nargs="?"); s.add_argument("--user"); s.set_defaults(fn=cmd_theme)
     s = sub.add_parser("bar", help="the Auxo bar: pieces left/center/right, top/bottom, floating, layout")
     s.add_argument("action", nargs="?", choices=["show", "set", "reset", "layout"]); s.add_argument("items", nargs="*")
     s.add_argument("--user"); s.set_defaults(fn=cmd_bar)

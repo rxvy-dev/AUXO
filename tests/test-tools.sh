@@ -282,6 +282,12 @@ check "idle: never lock, never blank (no listeners)" "! grep -q listener $ROOT/h
 check "idle: lock after 10, screen off after 15"  "grep -q 'timeout = 600' $ROOT/home/alex/.config/hypr/hypridle.conf && grep -q 'timeout = 900' $ROOT/home/alex/.config/hypr/hypridle.conf"
 check "the desktops start auxo-idle, and the rice's default never locks" "grep -q 'exec-once = auxo-idle' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && grep -q '^exec auxo-idle' $PKG/share/auxo/rices/sway/sway/config && ! grep -q listener $PKG/share/auxo/rices/hyprland/hypr/hypridle.conf"
 check "Axo isn't on the desktop by default"       "python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); import auxo_axo; assert auxo_axo.DEFAULTS['mode']=='off'\""
+echo "▲ 5.8: the theme gallery"
+"$T" theme campfire --user alex >/dev/null 2>&1
+LK=$(python3 -c "import sys; sys.path.insert(0,'$PKG/lib'); import auxo_look; print(auxo_look.path('/home/alex'))")
+check "theme campfire: wallpaper, corners, shell, and its amber accent" "grep -q 'auxo-axo-campfire.png' $ROOT$LK && grep -q 'rounding=\"22\"' $ROOT$LK && grep -q 'ACCENT=\"amber\"' $ROOT/etc/auxo/auxo.conf"
+check "every theme's wallpaper ships"            "python3 -c \"import sys,os; sys.path.insert(0,'$PKG/lib'); import auxo_themes as T; assert all(os.path.exists('$PKG/share/wallpapers/'+w) for _n,_d,_a,w,_l in T.THEMES.values())\""
+"$T" accent blood >/dev/null 2>&1
 echo "▲ fast boot"
 "$T" fastboot on --no-initramfs --no-grub >/dev/null 2>&1
 check "fastboot on: hostonly + zstd initramfs"  "grep -q 'hostonly=\"yes\"' $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf && grep -q zstd $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf"

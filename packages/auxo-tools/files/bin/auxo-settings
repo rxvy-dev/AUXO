@@ -646,6 +646,9 @@ class Settings(QMainWindow):
     def page_look(self):
         w, lay = self.page()
         self.heading(lay, "Look", "Colours, light or dark, wallpaper and fonts — on every desktop.")
+        self.section(lay, "Themes", "a whole look in one click: accent, wallpaper, light or dark, corners, icons",
+                     keys="theme gallery rice preset look style")
+        self.build_themes(lay)
         self.section(lay, "Accent & scene",
                      "every accent has its own pixel-art scene: the wallpaper, and from it the shell, apps and lock screen")
         grid = QGridLayout()
@@ -2316,6 +2319,63 @@ class Settings(QMainWindow):
             return
         self.run([*cmd, "on" if value else "off"], root=True, label=f"{title} {'on' if value else 'off'}", done=undo)
 
+    def build_themes(self, lay):
+        import auxo_themes as T
+        from auxo_accents import ACCENTS
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        for i, (key, (name, desc, acc, wall, look)) in enumerate(T.THEMES.items()):
+            b = QToolButton()
+            b.setObjectName("theme")
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+            b.setIcon(QIcon(self.theme_thumb(f"{ROOT}/usr/share/wallpapers/{wall}", ACCENTS.get(acc, ACCENTS[DEFAULT])[0],
+                                             look.get("mode") == "light", look.get("shell") == "pixel")))
+            b.setIconSize(QSize(240, 135))
+            b.setText(name)
+            b.setToolTip(desc)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key, n=name: self.run(["theme", k], root=True, label=f"Theme: {n}",
+                                                                      done=lambda _c: self.reload_look()))
+            grid.addWidget(b, i // 3, i % 3)
+        grid.setColumnStretch(3, 1)
+        lay.addLayout(grid)
+
+    def theme_thumb(self, wall, accent, light=False, pixel=False):
+        """A small picture of a theme: its wallpaper, with a bar and a window in its colours on top."""
+        w, h = 448, 252
+        pm = QPixmap(w, h)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(0, 0, w, h), 18, 18)
+        p.setClipPath(clip)
+        img = QPixmap(wall)
+        if not img.isNull():
+            img = img.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+            p.drawPixmap((w - img.width()) // 2, (h - img.height()) // 2, img)
+        else:
+            p.fillRect(0, 0, w, h, QColor("#202024"))
+        surf = QColor("#f4f4f6" if light else "#111114")
+        surf.setAlpha(235)
+        r = 0 if pixel else 12
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(surf)
+        p.drawRoundedRect(QRectF(12, 10, w - 24, 22), 0 if pixel else 11, 0 if pixel else 11)      # the bar
+        p.setBrush(QColor(accent))
+        p.drawEllipse(QRectF(20, 15, 12, 12))
+        p.setBrush(surf)
+        p.drawRoundedRect(QRectF(w * 0.22, h * 0.3, w * 0.56, h * 0.5), r, r)                         # a window
+        p.setBrush(QColor(accent))
+        p.drawRoundedRect(QRectF(w * 0.27, h * 0.62, w * 0.18, 18), 9 if not pixel else 0, 9 if not pixel else 0)
+        txt = QColor("#202024" if light else "#e8e8ec")
+        txt.setAlpha(150)
+        p.setBrush(txt)
+        for k in range(3):
+            p.drawRoundedRect(QRectF(w * 0.27, h * 0.38 + k * 16, w * (0.42 - k * 0.1), 7), 3, 3)
+        p.end()
+        return pm
+
     def mono_preview(self):
         """A strip of Auxo Mono icons in your accent (drawn from the same SVGs the theme uses)."""
         import tempfile
@@ -2362,7 +2422,8 @@ class Settings(QMainWindow):
 
 WIDGETS = [("clock", "Clock", "the time and date, big"), ("weather", "Weather", "from wttr.in"),
            ("music", "Now playing", "what's playing, with play / pause / skip"),
-           ("system", "System", "CPU, memory and disk"), ("calendar", "Calendar", "this month")]
+           ("system", "System", "CPU, memory and disk"), ("calendar", "Calendar", "this month"),
+           ("notes", "To do", "your to-dos from Auxo Notes, tick them off right there")]
 
 # (name, pixel icon, builder)
 PAGES = [("Look", "brush", "page_look"),
