@@ -43,8 +43,18 @@ def cover_pixmap(g, w=CW, h=CH):
     p.setClipPath(clip)
     img = QPixmap(g.get("cover", "")) if g.get("cover") else QPixmap()
     if not img.isNull():
-        img = img.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
-        p.drawPixmap((w - img.width()) // 2, (h - img.height()) // 2, img)
+        smooth = Qt.TransformationMode.SmoothTransformation
+        fill = img.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding, smooth)
+        if abs(img.width() / img.height() - w / h) < 0.12:          # tall like a game case: fill the tile
+            p.drawPixmap((w - fill.width()) // 2, (h - fill.height()) // 2, fill)
+        else:                                                       # a wide box (SNES, N64…): show all of it
+            avg = img.scaled(1, 1, Qt.AspectRatioMode.IgnoreAspectRatio, smooth).toImage().pixelColor(0, 0)
+            grad = QLinearGradient(0, 0, 0, h)                      # the box's own colour, deepening
+            grad.setColorAt(0, avg.darker(170))
+            grad.setColorAt(1, avg.darker(420))
+            p.fillRect(0, 0, w, h, grad)
+            fit = img.scaled(w - 10, h - 10, Qt.AspectRatioMode.KeepAspectRatio, smooth)
+            p.drawPixmap((w - fit.width()) // 2, (h - fit.height()) // 2, fit)
     else:
         hue = int(hashlib.md5(g["name"].encode(), usedforsecurity=False).hexdigest()[:2], 16) * 360 // 256
         grad = QLinearGradient(0, 0, w, h)
@@ -193,11 +203,11 @@ class Library(QWidget):
     def load(self):
         self.games = H.library(HOME)
         self.fill()
-        need = [g for g in self.games if g["source"] == "retro" and not g.get("cover")]
-        if need:
-            def work():                     # box art from libretro-thumbnails, once per game
+        need = [g for g in self.games if not g.get("cover")]
+        if need and not os.environ.get("AUXO_OFFLINE"):
+            def work():                     # real covers, downloaded once per game (in the background)
                 for g in need:
-                    path = E.boxart(HOME, g)
+                    path = E.boxart(HOME, g) if g["source"] == "retro" else H.fetch_cover(HOME, g)
                     if path:
                         self.sig.art.emit(g.key, path)
             threading.Thread(target=work, daemon=True).start()

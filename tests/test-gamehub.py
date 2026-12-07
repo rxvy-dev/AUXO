@@ -10,9 +10,11 @@ import io
 import json
 import os
 import sqlite3
+import shutil
 import struct
 import sys
 import tempfile
+import urllib.error
 import zipfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -46,21 +48,9 @@ for lib, appid, name, size in ((steam, "570", "Dota 2", 40_000_000_000), (lib2, 
                                (steam, "1493710", "Proton Experimental", 1)):
     open(f"{lib}/steamapps/appmanifest_{appid}.acf", "w").write(
         f'"AppState"\n{{\n\t"appid"\t\t"{appid}"\n\t"name"\t\t"{name}"\n\t"SizeOnDisk"\t\t"{size}"\n}}\n')
-walls = os.path.join(PKG, "share/wallpapers")
-try:
-    from PIL import Image
-    Image.open(f"{walls}/auxo-axo-rooftop.png").crop((1300, 0, 2740, 2160)).resize((600, 900)).save(
-        f"{steam}/appcache/librarycache/570/library_600x900.jpg")
-    Image.open(f"{walls}/auxo-axo-summit.png").crop((700, 0, 2140, 2160)).resize((600, 900)).save(
-        f"{steam}/appcache/librarycache/1091500_library_600x900.jpg")
-    for sysk, stem, wall, x in (("snes", "Super Mario World (USA)", "auxo-axo-campfire.png", 1500),
-                                ("gc", "Super Mario Sunshine (USA)", "auxo-axo-stargazing.png", 900)):
-        os.makedirs(f"{home}/.cache/auxo/boxart/{sysk}", exist_ok=True)
-        Image.open(f"{walls}/{wall}").crop((x, 0, x + 1440, 2160)).resize((600, 900)).save(
-            f"{home}/.cache/auxo/boxart/{sysk}/{stem}.png")
-except Exception:  # noqa: BLE001   (no Pillow: any file will do for the library)
-    for c in ("570/library_600x900.jpg", "1091500_library_600x900.jpg"):
-        open(f"{steam}/appcache/librarycache/{c}", "wb").write(b"\xff\xd8\xff\xd9")
+# Steam's own cover files (any bytes will do: the library only needs to find them)
+for c in ("570/library_600x900.jpg", "1091500_library_600x900.jpg"):
+    open(f"{steam}/appcache/librarycache/{c}", "wb").write(b"\xff\xd8\xff\xd9")
 open(f"{steam}/userdata/1234/config/localconfig.vdf", "w").write(
     '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n'
     '\t\t\t\t{\n\t\t\t\t\t"570"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"-novid"\n\t\t\t\t\t}\n\t\t\t\t}\n'
@@ -167,11 +157,15 @@ smw = retro["Super Mario World"]
 check("SNES starts in RetroArch with snes9x, full screen",
       smw["launch"][:3] == ["flatpak", "run", "org.libretro.RetroArch"] and smw["launch"][-1] == smw["file"]
       and smw["launch"][smw["launch"].index("-L") + 1].endswith("cores/snes9x_libretro.so"))
-check("names without the tags", E.clean_name("Zelda (USA) (Rev 1) [!]") == "Zelda")
+check("names without the tags", E.clean_name("Zelda (USA) (Rev 1) [!]") == "Zelda"
+      and E.clean_name("Legend of Zelda, The - A Link to the Past (USA)") == "The Legend of Zelda: A Link to the Past")
 urls = E.boxart_urls("snes", "Super Mario World (USA)")
 check("box art: libretro-thumbnails, the file's own name first",
       urls[0] == "https://thumbnails.libretro.com/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/"
                  "Named_Boxarts/Super%20Mario%20World%20%28USA%29.png")
+check("…then the same picture on libretro's GitHub", urls[1] ==
+      "https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Super_Nintendo_Entertainment_System/master/"
+      "Named_Boxarts/Super%20Mario%20World%20%28USA%29.png")
 check("…with the characters it can't use replaced", "Q_A" in E.boxart_names("Q&A")[0])
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 40
 asked = []
@@ -180,7 +174,7 @@ asked = []
 def fake(url):
     asked.append(url)
     if "Tetris%20%28USA%29" not in url:
-        raise OSError("404")
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
     return PNG
 
 
@@ -193,6 +187,22 @@ check("…and only downloads it once", E.boxart(home, tetris, fetch=fake) == art
 check("no box art: remembered, not asked again",
       E.boxart(home, retro["Metroid Fusion"], fetch=lambda u: b"<html>") == ""
       and E.boxart(home, retro["Metroid Fusion"], fetch=fake) == "" and len(asked) == n)
+hits = []
+
+
+def blocked(url):
+    hits.append(url)
+    if "thumbnails.libretro.com" in url:
+        raise urllib.error.URLError("unreachable")
+    if "Metroid%20Fusion%20%28USA%29" not in url:
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+    return PNG
+
+
+os.remove(f"{home}/.cache/auxo/boxart/gba/Metroid Fusion (USA).none")
+check("libretro's server down: the GitHub copy, and the server isn't asked again",
+      E.boxart(home, retro["Metroid Fusion"], fetch=blocked).endswith("Metroid Fusion (USA).png")
+      and sum("thumbnails.libretro.com" in u for u in hits) == 1)
 check("not set up: says what's missing", "RetroArch isn't set up" in E.ready(home, "snes", apps=set())
       and "core is missing" in E.ready(home, "snes", apps={E.RA}))
 steps = E.setup_steps(home, ["retroarch", "dolphin"])
@@ -222,7 +232,44 @@ os.makedirs(f"{home}/apps", exist_ok=True)
 open(f"{home}/apps/{E.RA}.desktop", "w").write("[Desktop Entry]\nName=RetroArch\nExec=retroarch\nCategories=Game;Emulator;\n")
 check("emulators aren't listed as games themselves", H.app_games(home, [f"{home}/apps"]) == [])
 
+print("▲ real covers")
+lib = {g["name"]: g for g in H.library(home)}
+check("Steam games know where Steam's own cover is", lib["Cyberpunk 2077"]["art"][0].endswith(
+      "/steam/apps/1091500/library_600x900.jpg"))
+JPG = b"\xff\xd8\xff\xe0" + b"0" * 40
+got = []
+
+
+def store(url):
+    got.append(url)
+    if "storesearch" in url:
+        return json.dumps({"items": [{"id": 9999, "name": "SuperTux Kart"}, {"id": 1234, "name": "SuperTux"}]}).encode()
+    if "/apps/1234/library_600x900.jpg" in url:
+        return JPG
+    raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+
+tux = H.fetch_cover(home, lib["SuperTux"], fetch=store)
+check("no cover: found in Steam's store by its exact name", tux.endswith("covers/app/supertux2.jpg")
+      and open(tux, "rb").read() == JPG and "storesearch" in got[0])
+n = len(got)
+again = {g["name"]: g for g in H.library(home)}["SuperTux"]
+check("…kept, and used next time without asking", again["cover"] == tux and H.fetch_cover(home, again, fetch=store) == tux
+      and len(got) == n)
+check("nothing by that name: remembered, not asked again",
+      H.fetch_cover(home, lib["Celeste"], fetch=store) == "" and H.fetch_cover(home, lib["Celeste"], fetch=store) == ""
+      and sum("storesearch" in u for u in got) == 2)
+os.makedirs(f"{home}/.config/heroic/store_cache", exist_ok=True)
+json.dump({"library": [{"app_name": "Fortnite", "art_square": "https://cdn1.epicgames.com/fn-tall.jpg"}]},
+          open(f"{home}/.config/heroic/store_cache/legendary_library.json", "w"))
+fn = {g["name"]: g for g in H.library(home)}["Fortnite"]
+check("Heroic games: Heroic's own cover", fn["art"] == ["https://cdn1.epicgames.com/fn-tall.jpg"]
+      and H.fetch_cover(home, fn, fetch=lambda u: JPG).endswith("covers/heroic/Fortnite.jpg"))
+for d in ("covers", "boxart"):
+    shutil.rmtree(f"{home}/.cache/auxo/{d}/app", ignore_errors=True)
+
 print("▲ the app (offscreen)")
+os.environ["AUXO_OFFLINE"] = "1"
 loader = importlib.machinery.SourceFileLoader("auxo_games_app", f"{PKG}/bin/auxo-games")
 spec = importlib.util.spec_from_loader(loader.name, loader)
 A = importlib.util.module_from_spec(spec)

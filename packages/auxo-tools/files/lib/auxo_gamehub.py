@@ -136,7 +136,8 @@ def steam_games(home):
                 continue
             seen.add(appid)
             out.append(Game(id=appid, name=name, source="steam", launch=["steam", f"steam://rungameid/{appid}"],
-                            cover=steam_cover(root, appid), size=int(st.get("SizeOnDisk", 0) or 0)))
+                            cover=steam_cover(root, appid), size=int(st.get("SizeOnDisk", 0) or 0),
+                            art=steam_art_urls(appid)))
     return out
 
 
@@ -195,9 +196,28 @@ def lutris_games(home):
     return out
 
 
+def heroic_art(base):
+    """Heroic's own store lists: app name → its cover picture's address."""
+    art = {}
+    for f in ("legendary_library.json", "gog_library.json", "nile_library.json"):
+        try:
+            data = json.load(open(os.path.join(base, "store_cache", f)))
+        except (OSError, ValueError):
+            continue
+        items = data.get("library", data.get("games", [])) if isinstance(data, dict) else data
+        for g in items if isinstance(items, list) else []:
+            if isinstance(g, dict):
+                app = g.get("app_name") or g.get("appName")
+                url = g.get("art_square") or g.get("art_cover") or g.get("art_background")
+                if app and isinstance(url, str) and url.startswith("https://"):
+                    art[str(app)] = url
+    return art
+
+
 def heroic_games(home):
     out = []
     base = os.path.join(home, ".config/heroic")
+    art = heroic_art(base)
     for runner, path in (("legendary", "legendaryConfig/legendary/installed.json"), ("gog", "gog_store/installed.json"),
                          ("nile", "nile_config/nile/installed.json")):
         try:
@@ -218,7 +238,8 @@ def heroic_games(home):
             if app:
                 out.append(Game(id=str(app), name=name, source="heroic",
                                 launch=["xdg-open", f"heroic://launch/{runner}/{app}"], cover="",
-                                size=int(g.get("install_size", 0) or 0)))
+                                size=int(g.get("install_size", 0) or 0),
+                                art=[art[str(app)]] if str(app) in art else []))
     return out
 
 
@@ -261,7 +282,83 @@ def app_games(home, dirs=None):
 def library(home):
     import auxo_emu
     games = steam_games(home) + lutris_games(home) + heroic_games(home) + app_games(home) + auxo_emu.roms(home)
+    for g in games:
+        if not g.get("cover") and g["source"] != "retro":
+            g["cover"] = cover_cached(home, g)
     return sorted(games, key=lambda g: g["name"].lower())
+
+
+# ── real covers for every game ─────────────────────────────────────────────────────────────────
+# Steam keeps its own; Lutris and Heroic too (when they've fetched them). For the rest, the game's
+# cover from Steam's store (found by its name), downloaded once into ~/.cache/auxo/covers.
+STEAM_ART = ("https://shared.steamstatic.com/store_item_assets/steam/apps/{id}/library_600x900.jpg",
+             "https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_600x900.jpg")
+STEAM_SEARCH = "https://store.steampowered.com/api/storesearch/?term={q}&cc=us&l=en"
+
+
+def steam_art_urls(appid):
+    return [u.format(id=appid) for u in STEAM_ART]
+
+
+def _cover_base(home, g):
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(g["id"]))[:120]
+    return os.path.join(home, ".cache/auxo/covers", g["source"], safe)
+
+
+def cover_cached(home, g):
+    base = _cover_base(home, g)
+    return next((base + e for e in (".jpg", ".png") if os.path.exists(base + e)), "")
+
+
+def _same_name(a, b):
+    n = lambda x: re.sub(r"[^a-z0-9]", "", x.lower().replace("&", "and"))  # noqa: E731
+    return n(a) == n(b)
+
+
+def _get_url(url, timeout=10):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "auxo-games"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310: fixed https hosts
+        return r.read()
+
+
+def steam_store_match(name, fetch=_get_url):
+    """A game's Steam app id from the store's search, if the store has a game by exactly that name."""
+    import urllib.parse
+    try:
+        items = json.loads(fetch(STEAM_SEARCH.format(q=urllib.parse.quote(name)))).get("items", [])
+    except Exception:  # noqa: BLE001
+        return None
+    return next((str(i["id"]) for i in items if isinstance(i, dict) and _same_name(i.get("name", ""), name)), None)
+
+
+def fetch_cover(home, g, fetch=_get_url):
+    """Download a game's real cover once (or remember there isn't one). → the image's path, or ''."""
+    if g.get("cover") and os.path.exists(g["cover"]):
+        return g["cover"]
+    base = _cover_base(home, g)
+    have = cover_cached(home, g)
+    if have:
+        return have
+    if os.path.exists(base + ".none"):
+        return ""
+    os.makedirs(os.path.dirname(base), exist_ok=True)
+    urls = list(g.get("art") or [])
+    if not urls:
+        appid = steam_store_match(g["name"], fetch)
+        urls = steam_art_urls(appid) if appid else []
+    for url in urls:
+        try:
+            data = fetch(url)
+        except Exception:  # noqa: BLE001   (not there, offline: try the next one)
+            continue
+        ext = ".png" if data[:8] == b"\x89PNG\r\n\x1a\n" else ".jpg" if data[:3] == b"\xff\xd8\xff" else ""
+        if ext:
+            with open(base + ext, "wb") as f:
+                f.write(data)
+            return base + ext
+    open(base + ".none", "w").close()
+    return ""
 
 
 # ── per-game settings ──────────────────────────────────────────────────────────────────────────

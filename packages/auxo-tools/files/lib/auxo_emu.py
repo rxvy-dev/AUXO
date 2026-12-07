@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -23,6 +24,8 @@ BIOS = "Games/ROMs/bios"
 RA = "org.libretro.RetroArch"
 CORES_URL = "https://buildbot.libretro.com/nightly/linux/x86_64/latest/{core}_libretro.so.zip"
 THUMBS_URL = "https://thumbnails.libretro.com/{system}/Named_Boxarts/{name}.png"
+# the same pictures on GitHub (libretro-thumbnails), for when thumbnails.libretro.com can't be reached
+THUMBS_MIRROR = "https://raw.githubusercontent.com/libretro-thumbnails/{repo}/master/Named_Boxarts/{name}.png"
 
 # key: (name, file types, emulator, RetroArch core, libretro-thumbnails system, other folder names, what it needs)
 SYSTEMS = {
@@ -113,8 +116,14 @@ def _by_extension():
 
 
 def clean_name(stem):
-    """'Super Mario World (USA) [!]' → 'Super Mario World'."""
-    return _TAGS.sub("", stem).strip() or stem
+    """'Super Mario World (USA) [!]' → 'Super Mario World';
+    'Legend of Zelda, The - A Link to the Past (USA)' → 'The Legend of Zelda: A Link to the Past'."""
+    name = _TAGS.sub("", stem).strip() or stem
+    head, sep, rest = name.partition(" - ")
+    m = re.match(r"^(.*), (The|A|An)$", head)
+    if m:
+        head = f"{m.group(2)} {m.group(1)}"
+    return head + (": " + rest if sep else "")
 
 
 def _ps3_game(path):
@@ -240,8 +249,14 @@ def boxart_names(stem):
 
 
 def boxart_urls(system, stem):
+    """For each name it might have: libretro's server first, then its GitHub copy."""
     sysname = urllib.parse.quote(SYSTEMS[system][4])
-    return [THUMBS_URL.format(system=sysname, name=urllib.parse.quote(n)) for n in boxart_names(stem)]
+    repo = urllib.parse.quote(SYSTEMS[system][4].replace(" ", "_"))
+    out = []
+    for n in boxart_names(stem):
+        q = urllib.parse.quote(n)
+        out += [THUMBS_URL.format(system=sysname, name=q), THUMBS_MIRROR.format(repo=repo, name=q)]
+    return out
 
 
 def boxart(home, game, fetch=None, timeout=8):
@@ -255,10 +270,17 @@ def boxart(home, game, fetch=None, timeout=8):
     fetch = fetch or (lambda url: urllib.request.urlopen(  # nosec B310: fixed https host
         urllib.request.Request(url, headers={"User-Agent": "auxo-games"}), timeout=timeout).read())
     os.makedirs(os.path.dirname(dest), exist_ok=True)
+    down = set()                                   # a server that can't be reached isn't asked again
     for url in boxart_urls(game["system"], game["stem"]):
+        host = urllib.parse.urlsplit(url).netloc
+        if host in down:
+            continue
         try:
             data = fetch(url)
-        except Exception:  # noqa: BLE001   (404, offline: try the next name)
+        except urllib.error.HTTPError:             # not under this name: try the next one
+            continue
+        except Exception:  # noqa: BLE001          (offline, blocked, too slow)
+            down.add(host)
             continue
         if data[:8] == b"\x89PNG\r\n\x1a\n":
             with open(dest, "wb") as f:

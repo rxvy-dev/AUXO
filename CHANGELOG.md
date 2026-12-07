@@ -10,6 +10,14 @@
   - RetroArch for NES, SNES, N64, Game Boy, GBA, DS, Genesis, Master System and PlayStation, with the
     cores it needs
   - Dolphin (GameCube, Wii), PCSX2 (PS2), PPSSPP (PSP), Azahar (3DS), Ryujinx (Switch) and RPCS3 (PS3)
+- **Real covers for every game:**
+  - Steam: Steam's own art, downloaded if Steam hasn't yet.
+  - Heroic and Lutris: their own art.
+  - Other games: their cover from Steam's store, found by name.
+  - Emulated games: real box art from libretro (or its GitHub copy if libretro's server is down). Wide
+    boxes like SNES and N64 are shown whole.
+- Game names read naturally: "Legend of Zelda, The - A Link to the Past (USA)" shows as "The Legend of
+  Zelda: A Link to the Past".
 - Games start full screen. GameMode, the overlay, the FPS cap and gamescope work for them too.
 - Multi-disc games are one game (their .m3u), not a pile of .cue and .bin files.
 - "Make the folders" sets up a folder for every system, with a README saying what goes where.
