@@ -51,8 +51,9 @@ try:
         f"{steam}/appcache/librarycache/570/library_600x900.jpg")
     Image.open(f"{walls}/auxo-axo-summit.png").crop((700, 0, 2140, 2160)).resize((600, 900)).save(
         f"{steam}/appcache/librarycache/1091500_library_600x900.jpg")
-except Exception:  # noqa: BLE001
-    pass
+except Exception:  # noqa: BLE001   (no Pillow: any file will do for the library)
+    for c in ("570/library_600x900.jpg", "1091500_library_600x900.jpg"):
+        open(f"{steam}/appcache/librarycache/{c}", "wb").write(b"\xff\xd8\xff\xd9")
 open(f"{steam}/userdata/1234/config/localconfig.vdf", "w").write(
     '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n'
     '\t\t\t\t{\n\t\t\t\t\t"570"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"-novid"\n\t\t\t\t\t}\n\t\t\t\t}\n'
