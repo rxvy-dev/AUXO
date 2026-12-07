@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Auxo Games: the library (Steam, Lutris, Heroic, apps), Valve's file format, per-game settings,
+Steam launch options, GE-Proton (offline parts), controllers, and the app offscreen.
+
+  python3 tests/test-gamehub.py [--shots DIR]
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import sqlite3
+import struct
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PKG = os.path.join(HERE, "packages/auxo-tools/files")
+sys.path.insert(0, os.path.join(PKG, "lib"))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["AUXO_LIB"] = os.path.join(PKG, "lib")
+home = tempfile.mkdtemp()
+os.environ["HOME"] = home
+import auxo_gamehub as H  # noqa: E402
+
+shots = sys.argv[sys.argv.index("--shots") + 1] if "--shots" in sys.argv else None
+passed = failed = 0
+
+
+def check(name, ok):
+    global passed, failed
+    print(("  \033[32m✓\033[0m " if ok else "  \033[31m✗\033[0m ") + name)
+    passed, failed = passed + bool(ok), failed + (not ok)
+
+
+# a Steam with two libraries, a tool, covers in both layouts
+steam = os.path.join(home, ".local/share/Steam")
+lib2 = os.path.join(home, "Games/SteamLibrary")
+for d in (f"{steam}/steamapps", f"{lib2}/steamapps", f"{steam}/appcache/librarycache/570",
+          f"{steam}/userdata/1234/config"):
+    os.makedirs(d, exist_ok=True)
+open(f"{steam}/steamapps/libraryfolders.vdf", "w").write(
+    '"libraryfolders"\n{\n\t"0"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n\t"1"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n}\n' % (steam, lib2))
+for lib, appid, name, size in ((steam, "570", "Dota 2", 40_000_000_000), (lib2, "1091500", "Cyberpunk 2077", 70_000_000_000),
+                               (steam, "1493710", "Proton Experimental", 1)):
+    open(f"{lib}/steamapps/appmanifest_{appid}.acf", "w").write(
+        f'"AppState"\n{{\n\t"appid"\t\t"{appid}"\n\t"name"\t\t"{name}"\n\t"SizeOnDisk"\t\t"{size}"\n}}\n')
+walls = os.path.join(PKG, "share/wallpapers")
+try:
+    from PIL import Image
+    Image.open(f"{walls}/auxo-axo-rooftop.png").crop((1300, 0, 2740, 2160)).resize((600, 900)).save(
+        f"{steam}/appcache/librarycache/570/library_600x900.jpg")
+    Image.open(f"{walls}/auxo-axo-summit.png").crop((700, 0, 2140, 2160)).resize((600, 900)).save(
+        f"{steam}/appcache/librarycache/1091500_library_600x900.jpg")
+except Exception:  # noqa: BLE001
+    pass
+open(f"{steam}/userdata/1234/config/localconfig.vdf", "w").write(
+    '"UserLocalConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n\t\t\t\t"apps"\n'
+    '\t\t\t\t{\n\t\t\t\t\t"570"\n\t\t\t\t\t{\n\t\t\t\t\t\t"LaunchOptions"\t\t"-novid"\n\t\t\t\t\t}\n\t\t\t\t}\n'
+    '\t\t\t}\n\t\t}\n\t}\n}\n')
+# Lutris and Heroic
+os.makedirs(f"{home}/.local/share/lutris", exist_ok=True)
+con = sqlite3.connect(f"{home}/.local/share/lutris/pga.db")
+con.execute("create table games (id integer, name text, slug text, installed integer)")
+con.executemany("insert into games values (?, ?, ?, ?)", [(3, "Celeste", "celeste", 1), (4, "Not Installed", "x", 0)])
+con.commit()
+con.close()
+os.makedirs(f"{home}/.config/heroic/legendaryConfig/legendary", exist_ok=True)
+json.dump({"Fortnite": {"app_name": "Fortnite", "title": "Fortnite", "install_size": 30_000_000_000}},
+          open(f"{home}/.config/heroic/legendaryConfig/legendary/installed.json", "w"))
+os.makedirs(f"{home}/.local/share/applications", exist_ok=True)
+open(f"{home}/.local/share/applications/supertux2.desktop", "w").write(
+    "[Desktop Entry]\nName=SuperTux\nExec=supertux2 %U\nIcon=supertux\nCategories=Game;ArcadeGame;\n")
+open(f"{home}/.local/share/applications/steam.desktop", "w").write(
+    "[Desktop Entry]\nName=Steam\nExec=steam %U\nCategories=Game;\n")
+
+print("▲ Valve's KeyValues")
+d = H.vdf_load('"a"\n{\n\t"b"\t\t"say \\"hi\\""\n\t// a comment\n\t"c"\n\t{\n\t\t"d"\t"1"\n\t}\n}\n')
+check("nested keys, escaped quotes, comments", d == {"a": {"b": 'say "hi"', "c": {"d": "1"}}})
+check("dump and load again: the same", H.vdf_load(H.vdf_dump(d)) == d)
+
+print("▲ the library")
+games = H.library(home)
+names = [g["name"] for g in games]
+check("Steam (both libraries), not Proton", "Dota 2" in names and "Cyberpunk 2077" in names
+      and "Proton Experimental" not in names)
+check("Lutris (installed only), Heroic, apps (not Steam itself)", "Celeste" in names and "Not Installed" not in names
+      and "Fortnite" in names and "SuperTux" in names and "Steam" not in names)
+dota = next(g for g in games if g["name"] == "Dota 2")
+check("Steam covers, sizes and how to start them", dota["cover"].endswith("library_600x900.jpg")
+      and dota["launch"] == ["steam", "steam://rungameid/570"] and dota["size"] == 40_000_000_000)
+check("A to Z", names == sorted(names, key=str.lower))
+
+print("▲ per-game settings")
+check("GameMode on by default", H.profile_get(home, "steam:570")["gamemode"] is True)
+H.profile_set(home, "steam:570", {**H.DEFAULT_PROFILE, "overlay": True, "fps": 144, "gamescope": True,
+                                   "width": 1920, "height": 1080, "fsr": True})
+p = H.profile_get(home, "steam:570")
+argv, env = H.run_argv(p, ["%command%"], have=lambda x: True)
+check("profile → gamemoderun gamescope -w 1920 -h 1080 -F fsr -r 144 -- game",
+      argv[:2] == ["gamemoderun", "gamescope"] and "-F" in argv and argv[argv.index("-w") + 1] == "1920"
+      and argv[-2:] == ["--", "%command%"])
+check("…the overlay and an FPS cap in the environment", env.get("MANGOHUD") == "1" and env.get("DXVK_FRAME_RATE") == "144")
+argv2, _e = H.run_argv(p, ["game"], have=lambda x: False)
+check("missing tools are just left out", argv2 == ["game"])
+changed = H.steam_launch_option(home, "570", on=True)
+lo = H.vdf_load(open(f"{steam}/userdata/1234/config/localconfig.vdf").read())
+opt = lo["UserLocalConfigStore"]["Software"]["Valve"]["Steam"]["apps"]["570"]["LaunchOptions"]
+check("Steam launch options get auxo-game-run (keeping yours)", changed and opt == "-novid auxo-game-run %command%")
+check("…and it's backed up first", os.path.exists(f"{steam}/userdata/1234/config/localconfig.vdf.auxo-bak"))
+H.steam_launch_option(home, "1091500", on=True)
+lo = H.vdf_load(open(f"{steam}/userdata/1234/config/localconfig.vdf").read())
+check("a game with no options yet gets just the wrapper",
+      lo["UserLocalConfigStore"]["Software"]["Valve"]["Steam"]["apps"]["1091500"]["LaunchOptions"] == "auxo-game-run %command%")
+
+print("▲ GE-Proton and controllers")
+os.makedirs(os.path.join(H.compat_dir(home), "GE-Proton9-20"), exist_ok=True)
+os.makedirs(os.path.join(H.compat_dir(home), "GE-Proton10-4"), exist_ok=True)
+check("installed versions, newest first", H.proton_installed(home)[0] in ("GE-Proton9-20", "GE-Proton10-4")
+      and len(H.proton_installed(home)) == 2)
+check("remove one", H.proton_remove(home, "GE-Proton9-20") and H.proton_installed(home) == ["GE-Proton10-4"])
+check("remove stays inside compatibilitytools.d", not H.proton_remove(home, "../../..") and not H.proton_remove(home, "..")
+      and not H.proton_remove(home, ".") and os.path.isdir(f"{steam}/steamapps"))
+ev = struct.pack("IhBB", 1000, 1, 0x01, 3)
+check("joystick events: button 3 down", H.js_event(ev) == ("button", 3, 1, False))
+devs = os.path.join(home, "devices")
+open(devs, "w").write('I: Bus=0003\nN: Name="Xbox Wireless Controller"\nH: Handlers=event17 js0\n\n'
+                      'I: Bus=0011\nN: Name="AT Translated Set 2 keyboard"\nH: Handlers=sysrq kbd event3\n')
+check("controllers from the kernel's list (not keyboards)", H.joysticks(devs) == [{"name": "Xbox Wireless Controller",
+                                                                                  "js": "/dev/input/js0"}])
+
+print("▲ the app (offscreen)")
+loader = importlib.machinery.SourceFileLoader("auxo_games_app", f"{PKG}/bin/auxo-games")
+spec = importlib.util.spec_from_loader(loader.name, loader)
+A = importlib.util.module_from_spec(spec)
+loader.exec_module(A)
+from PyQt6.QtWidgets import QApplication  # noqa: E402
+app = QApplication([])
+A.U.setup(app, 10.5)
+w = A.Games()
+w.resize(1280, 820)
+w.show()
+for _ in range(10):
+    app.processEvents()
+check("the library shows every game", w.lib.grid.count() == 5)
+w.lib.search.setText("cyber")
+check("search", w.lib.grid.count() == 1)
+w.lib.search.setText("")
+w.lib.grid.setCurrentRow(1)
+app.processEvents()
+check("picking one shows its settings", w.lib.current and w.lib.title.text() == w.lib.current["name"])
+if shots:
+    os.makedirs(shots, exist_ok=True)
+    w.lib.grid.setCurrentRow([g["name"] for g in w.lib.games].index("Dota 2"))
+    app.processEvents()
+    w.grab().save(os.path.join(shots, "games-library.png"))
+    w.stack.setCurrentIndex(2)
+    w.grab().save(os.path.join(shots, "games-controllers.png"))
+desk = open(f"{PKG}/applications/auxo-games.desktop").read()
+check("in the menu with its icon", "Exec=auxo-games" in desk and "Game;" in desk
+      and os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-games.svg"))
+print(f"\n{passed} passed, {failed} failed", flush=True)
+os._exit(1 if failed else 0)

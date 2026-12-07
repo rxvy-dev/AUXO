@@ -1,0 +1,575 @@
+#!/usr/bin/env python3
+"""auxo-games — Auxo Games: every game you have in one place.
+
+  Library      Steam, Lutris, Heroic and the games installed as apps, with their covers. Pick one:
+               play it, and set GameMode, the overlay, an FPS cap and gamescope (with FSR) for it.
+  Proton       GE-Proton: see what's installed, get a new version, remove old ones.
+  Controllers  your gamepads, and a live test of every button and stick.
+
+  auxo-games [library|proton|controllers]
+"""
+import hashlib
+import os
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_gamehub as H  # noqa: E402
+import auxo_ui as U  # noqa: E402
+from PyQt6.QtCore import QObject, QSize, Qt, QTimer, pyqtSignal  # noqa: E402
+from PyQt6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPixmap  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout,  # noqa: E402
+                             QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+                             QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+
+HOME = os.path.expanduser("~")
+CW, CH = 150, 225                               # cover size (Steam's 600×900 shape)
+SOURCES = {"steam": "Steam", "lutris": "Lutris", "heroic": "Heroic", "app": "Installed"}
+
+
+def cover_pixmap(g, w=CW, h=CH):
+    """The game's cover, rounded; no cover: a tile in a colour from its name, with its initials."""
+    pm = QPixmap(w, h)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    clip = QPainterPath()
+    clip.addRoundedRect(0, 0, w, h, 12, 12)
+    p.setClipPath(clip)
+    img = QPixmap(g.get("cover", "")) if g.get("cover") else QPixmap()
+    if not img.isNull():
+        img = img.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+        p.drawPixmap((w - img.width()) // 2, (h - img.height()) // 2, img)
+    else:
+        hue = int(hashlib.md5(g["name"].encode()).hexdigest()[:2], 16) * 360 // 256
+        grad = QLinearGradient(0, 0, w, h)
+        grad.setColorAt(0, QColor.fromHsv(hue, 150, 120))
+        grad.setColorAt(1, QColor.fromHsv((hue + 40) % 360, 170, 45))
+        p.fillRect(0, 0, w, h, grad)
+        icon = QIcon.fromTheme(g.get("icon", "")) if g.get("icon") else QIcon()
+        if not icon.isNull():
+            p.drawPixmap(w // 2 - 32, h // 2 - 52, icon.pixmap(64, 64))
+        words = [x for x in g["name"].replace(":", " ").split() if x[:1].isalnum()]
+        f = QFont(U.FONT)
+        f.setPixelSize(int(w * 0.28) if icon.isNull() else 18)
+        f.setWeight(QFont.Weight.Bold)
+        p.setFont(f)
+        p.setPen(QColor(255, 255, 255, 230))
+        text = "".join(x[0] for x in words[:2]).upper() if icon.isNull() else g["name"]
+        rect = pm.rect().adjusted(10, (h // 2 + 20) if not icon.isNull() else 0, -10, 0)
+        p.drawText(rect, Qt.AlignmentFlag.AlignHCenter | (Qt.AlignmentFlag.AlignTop if not icon.isNull()
+                                                          else Qt.AlignmentFlag.AlignVCenter) | Qt.TextFlag.TextWordWrap, text)
+    p.end()
+    return pm
+
+
+def steam_running():
+    return subprocess.run(["pgrep", "-x", "steam"], capture_output=True).returncode == 0
+
+
+class Signals(QObject):
+    progress = pyqtSignal(int, int)
+    done = pyqtSignal(object, str)
+    releases = pyqtSignal(object, str)
+    js = pyqtSignal(str, int, int)
+
+
+class Library(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.games = []
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(16)
+        left = QVBoxLayout()
+        top = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search your games")
+        self.search.textChanged.connect(self.fill)
+        top.addWidget(self.search, 1)
+        self.filters = QButtonGroup(self)
+        for i, (key, text) in enumerate([("all", "All")] + list(SOURCES.items())):
+            b = QPushButton(text)
+            b.setCheckable(True)
+            b.setObjectName("chip")
+            b.setProperty("src", key)
+            b.setChecked(i == 0)
+            b.clicked.connect(self.fill)
+            self.filters.addButton(b)
+            top.addWidget(b)
+        left.addLayout(top)
+        self.grid = QListWidget()
+        self.grid.setViewMode(QListWidget.ViewMode.IconMode)
+        self.grid.setIconSize(QSize(CW, CH))
+        self.grid.setGridSize(QSize(CW + 22, CH + 50))
+        self.grid.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.grid.setMovement(QListWidget.Movement.Static)
+        self.grid.setWordWrap(True)
+        self.grid.setUniformItemSizes(True)
+        self.grid.currentItemChanged.connect(self.show_game)
+        self.grid.itemDoubleClicked.connect(lambda _it: self.play())
+        left.addWidget(self.grid, 1)
+        self.empty = QLabel("No games found yet. Install Steam, Lutris or Heroic from the App Store, or turn on "
+                            "Gaming in Settings → System — your games show up here by themselves.")
+        self.empty.setWordWrap(True)
+        self.empty.setObjectName("muted")
+        self.empty.hide()
+        left.addWidget(self.empty)
+        lay.addLayout(left, 1)
+
+        # the game you picked
+        self.side = QFrame()
+        self.side.setObjectName("card")
+        self.side.setFixedWidth(330)
+        sl = QVBoxLayout(self.side)
+        sl.setContentsMargins(18, 18, 18, 18)
+        sl.setSpacing(10)
+        self.cover = QLabel()
+        self.cover.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        sl.addWidget(self.cover)
+        self.title = QLabel("")
+        self.title.setObjectName("h2")
+        self.title.setWordWrap(True)
+        sl.addWidget(self.title)
+        self.meta = QLabel("")
+        self.meta.setObjectName("muted")
+        sl.addWidget(self.meta)
+        self.playb = QPushButton("Play")
+        self.playb.setObjectName("primary")
+        self.playb.setMinimumHeight(40)
+        self.playb.clicked.connect(self.play)
+        sl.addWidget(self.playb)
+        perf = QLabel("Performance")
+        perf.setObjectName("h3")
+        sl.addWidget(perf)
+        self.gm = QCheckBox("GameMode: full speed")
+        self.gm.setToolTip("Feral GameMode: the CPU and GPU stay at full speed while you play")
+        self.ov = QCheckBox("Overlay: FPS, temperatures")
+        self.fps = QComboBox()
+        for v in (0, 30, 60, 75, 90, 120, 144, 165, 240):
+            self.fps.addItem("No limit" if not v else f"{v} FPS", v)
+        self.gs = QCheckBox("Run in gamescope")
+        self.res = QComboBox()
+        for w, h in ((0, 0), (1280, 720), (1600, 900), (1920, 1080), (2560, 1440), (3840, 2160)):
+            self.res.addItem("Screen's own resolution" if not w else f"{w}×{h}", f"{w}x{h}")
+        self.fsr = QCheckBox("Sharpen with FSR")
+        self.fsr.setToolTip("AMD FidelityFX Super Resolution: the game renders smaller and gamescope sharpens it up")
+        row = QHBoxLayout()
+        row.addWidget(QLabel("FPS cap"))
+        row.addWidget(self.fps, 1)
+        sl.addWidget(self.gm)
+        sl.addWidget(self.ov)
+        sl.addLayout(row)
+        sl.addWidget(self.gs)
+        sl.addWidget(self.res)
+        sl.addWidget(self.fsr)
+        for w in (self.gm, self.ov, self.gs, self.fsr):
+            w.toggled.connect(self.save_profile)
+        for w in (self.fps, self.res):
+            w.activated.connect(self.save_profile)
+        self.steamb = QPushButton("Use these settings in Steam")
+        self.steamb.clicked.connect(self.to_steam)
+        sl.addWidget(self.steamb)
+        self.note = QLabel("")
+        self.note.setObjectName("muted")
+        self.note.setWordWrap(True)
+        sl.addWidget(self.note)
+        sl.addStretch(1)
+        lay.addWidget(self.side)
+        self.current = None
+        self.side.setEnabled(False)
+
+    def load(self):
+        self.games = H.library(HOME)
+        self.fill()
+
+    def source(self):
+        b = self.filters.checkedButton()
+        return b.property("src") if b else "all"
+
+    def fill(self):
+        q = self.search.text().strip().lower()
+        src = self.source()
+        self.grid.clear()
+        shown = [g for g in self.games if (src == "all" or g["source"] == src) and (not q or q in g["name"].lower())]
+        for g in shown:
+            it = QListWidgetItem(QIcon(cover_pixmap(g)), g["name"])
+            it.setData(Qt.ItemDataRole.UserRole, g)
+            it.setToolTip(f"{g['name']} · {SOURCES[g['source']]}")
+            self.grid.addItem(it)
+        self.empty.setVisible(not self.games)
+        if self.grid.count():
+            self.grid.setCurrentRow(0)
+
+    def show_game(self, it, _prev=None):
+        g = it.data(Qt.ItemDataRole.UserRole) if it else None
+        self.current = g
+        self.side.setEnabled(bool(g))
+        if not g:
+            return
+        self.cover.setPixmap(cover_pixmap(g, 210, 315))
+        self.title.setText(g["name"])
+        self.meta.setText(SOURCES[g["source"]] + (f" · {H.human_size(g['size'])}" if g.get("size") else ""))
+        prof = H.profile_get(HOME, g.key)
+        for w in (self.gm, self.ov, self.gs, self.fsr, self.fps, self.res):
+            w.blockSignals(True)
+        self.gm.setChecked(prof["gamemode"])
+        self.ov.setChecked(prof["overlay"])
+        self.gs.setChecked(prof["gamescope"])
+        self.fsr.setChecked(prof["fsr"])
+        self.fps.setCurrentIndex(max(0, self.fps.findData(prof["fps"])))
+        self.res.setCurrentIndex(max(0, self.res.findData(f"{prof['width']}x{prof['height']}")))
+        for w in (self.gm, self.ov, self.gs, self.fsr, self.fps, self.res):
+            w.blockSignals(False)
+        self.res.setEnabled(self.gs.isChecked())
+        self.fsr.setEnabled(self.gs.isChecked())
+        self.steamb.setVisible(g["source"] == "steam")
+        self.note.setText({"steam": "Steam reads these when the game starts through Auxo (click ‘Use these settings in "
+                                    "Steam’ once, with Steam closed).",
+                           "lutris": "Lutris games start through Lutris: set GameMode and MangoHud in the game's "
+                                     "options there too.",
+                           "heroic": "Heroic games start through Heroic: its game settings have GameMode and MangoHud.",
+                           "app": "These settings are used when you start the game from here."}[g["source"]])
+
+    def profile(self):
+        w, h = (int(x) for x in (self.res.currentData() or "0x0").split("x"))
+        return {"gamemode": self.gm.isChecked(), "overlay": self.ov.isChecked(), "fps": self.fps.currentData() or 0,
+                "gamescope": self.gs.isChecked(), "width": w, "height": h, "fsr": self.fsr.isChecked()}
+
+    def save_profile(self, *_a):
+        if not self.current:
+            return
+        self.res.setEnabled(self.gs.isChecked())
+        self.fsr.setEnabled(self.gs.isChecked())
+        H.profile_set(HOME, self.current.key, self.profile())
+        self.win.status(f"Saved for {self.current['name']}")
+
+    def play(self):
+        g = self.current
+        if not g:
+            return
+        argv = g["launch"]
+        env = dict(os.environ)
+        if g["source"] == "app":
+            argv, extra = H.run_argv(self.profile(), argv)
+            env.update(extra)
+        try:
+            subprocess.Popen(argv, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            self.win.status(f"Starting {g['name']}…")
+        except OSError as e:
+            self.win.status(f"Couldn't start it: {e.strerror}")
+
+    def to_steam(self):
+        g = self.current
+        if not g or g["source"] != "steam":
+            return
+        if steam_running():
+            QMessageBox.information(self, "Auxo Games", "Close Steam first (Steam → Exit): it rewrites its settings "
+                                                        "when it quits, and would undo this.")
+            return
+        changed = H.steam_launch_option(HOME, g["id"], on=True)
+        self.win.status(f"{g['name']}: Steam now starts it with your Auxo settings" if changed
+                        else "Steam's settings for it weren't found yet: start the game in Steam once, then try again")
+
+
+class Proton(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.sig = Signals()
+        self.sig.releases.connect(self.got_releases)
+        self.sig.progress.connect(self.got_progress)
+        self.sig.done.connect(self.installed)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        intro = QLabel("GE-Proton is a version of Proton with extra fixes for games (videos, launchers, anti-cheat). "
+                       "After installing one, pick it per game in Steam: right-click the game → Properties → "
+                       "Compatibility.")
+        intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        lay.addWidget(intro)
+        h = QLabel("Installed")
+        h.setObjectName("h3")
+        lay.addWidget(h)
+        self.inst = QListWidget()
+        self.inst.setMaximumHeight(170)
+        lay.addWidget(self.inst)
+        rm = QPushButton("Remove the selected version")
+        rm.clicked.connect(self.remove)
+        lay.addWidget(rm, 0, Qt.AlignmentFlag.AlignLeft)
+        h = QLabel("Get a version")
+        h.setObjectName("h3")
+        lay.addWidget(h)
+        self.rels = QListWidget()
+        lay.addWidget(self.rels, 1)
+        row = QHBoxLayout()
+        self.check = QPushButton("Check for versions")
+        self.check.clicked.connect(self.fetch)
+        self.get = QPushButton("Install the selected version")
+        self.get.setObjectName("primary")
+        self.get.setEnabled(False)
+        self.get.clicked.connect(self.install)
+        self.bar = QProgressBar()
+        self.bar.hide()
+        row.addWidget(self.check)
+        row.addWidget(self.get)
+        row.addWidget(self.bar, 1)
+        lay.addLayout(row)
+        self.refresh()
+
+    def refresh(self):
+        self.inst.clear()
+        names = H.proton_installed(HOME)
+        for n in names:
+            self.inst.addItem(n)
+        if not names:
+            self.inst.addItem("None yet (Steam's own Proton is always there)")
+
+    def remove(self):
+        it = self.inst.currentItem()
+        if not it or it.text().startswith("None"):
+            return
+        if QMessageBox.question(self, "Auxo Games", f"Remove {it.text()}? Games set to it go back to Steam's Proton.") \
+                == QMessageBox.StandardButton.Yes:
+            H.proton_remove(HOME, it.text())
+            self.refresh()
+            self.win.status(f"Removed {it.text()}")
+
+    def fetch(self):
+        self.check.setEnabled(False)
+        self.win.status("Asking GitHub for GE-Proton versions…")
+
+        def work():
+            try:
+                self.sig.releases.emit(H.proton_releases(), "")
+            except Exception as e:  # noqa: BLE001
+                self.sig.releases.emit([], str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_releases(self, rels, err):
+        self.check.setEnabled(True)
+        self.rels.clear()
+        if err:
+            self.win.status(f"Couldn't reach GitHub: {err}")
+            return
+        have = set(H.proton_installed(HOME))
+        for r in rels:
+            it = QListWidgetItem(f"{r['name']}   ·   {r['date']}   ·   {H.human_size(r['size'])}"
+                                 + ("   (installed)" if r["name"] in have else ""))
+            it.setData(Qt.ItemDataRole.UserRole, r)
+            self.rels.addItem(it)
+        self.get.setEnabled(bool(rels))
+        self.win.status(f"{len(rels)} versions; the newest is first")
+
+    def install(self):
+        it = self.rels.currentItem() or self.rels.item(0)
+        if not it:
+            return
+        rel = it.data(Qt.ItemDataRole.UserRole)
+        self.get.setEnabled(False)
+        self.bar.show()
+        self.bar.setValue(0)
+        self.win.status(f"Downloading {rel['name']}…")
+
+        def work():
+            try:
+                path = H.proton_install(rel, HOME, lambda d, t: self.sig.progress.emit(d, t))
+                self.sig.done.emit(path, "")
+            except Exception as e:  # noqa: BLE001
+                self.sig.done.emit(None, str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_progress(self, done, total):
+        self.bar.setMaximum(max(1, total))
+        self.bar.setValue(done)
+
+    def installed(self, path, err):
+        self.bar.hide()
+        self.get.setEnabled(True)
+        self.refresh()
+        self.win.status(f"Couldn't install it: {err}" if err else
+                        f"Installed {os.path.basename(path)}. Restart Steam to see it.")
+
+
+class Controllers(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.sig = Signals()
+        self.sig.js.connect(self.got_event)
+        self.reader = None
+        self.stop = threading.Event()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        intro = QLabel("Plug in a controller (or pair it in Bluetooth): it shows up here. Pick it and press its "
+                       "buttons and move its sticks to test them. In Steam, Settings → Controller sets up the "
+                       "buttons for every game.")
+        intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        lay.addWidget(intro)
+        row = QHBoxLayout()
+        self.pick = QComboBox()
+        self.pick.activated.connect(self.open)
+        row.addWidget(self.pick, 1)
+        again = QPushButton("Look again")
+        again.clicked.connect(self.scan)
+        row.addWidget(again)
+        lay.addLayout(row)
+        h = QLabel("Buttons")
+        h.setObjectName("h3")
+        lay.addWidget(h)
+        self.btn_grid = QGridLayout()
+        self.btns = []
+        for i in range(16):
+            b = QLabel(str(i))
+            b.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            b.setFixedSize(46, 46)
+            b.setObjectName("pad")
+            self.btns.append(b)
+            self.btn_grid.addWidget(b, i // 8, i % 8)
+        lay.addLayout(self.btn_grid)
+        h = QLabel("Sticks and triggers")
+        h.setObjectName("h3")
+        lay.addWidget(h)
+        self.axes = []
+        for i in range(8):
+            r = QHBoxLayout()
+            lab = QLabel(f"Axis {i}")
+            lab.setFixedWidth(60)
+            bar = QProgressBar()
+            bar.setRange(-32767, 32767)
+            bar.setValue(0)
+            bar.setTextVisible(False)
+            r.addWidget(lab)
+            r.addWidget(bar)
+            self.axes.append(bar)
+            lay.addLayout(r)
+        lay.addStretch(1)
+        self.scan()
+
+    def scan(self):
+        self.pick.clear()
+        pads = H.joysticks()
+        for p in pads:
+            self.pick.addItem(p["name"], p["js"])
+        if not pads:
+            self.pick.addItem("No controllers found", "")
+        self.open()
+
+    def open(self, *_a):
+        self.stop.set()
+        dev = self.pick.currentData()
+        for b in self.btns:
+            b.setProperty("on", False)
+            b.style().polish(b)
+        if not dev:
+            return
+        self.stop = threading.Event()
+        stop = self.stop
+
+        def work():
+            try:
+                with open(dev, "rb", buffering=0) as f:
+                    import select
+                    while not stop.is_set():
+                        r, _w, _x = select.select([f], [], [], 0.3)
+                        if r:
+                            data = f.read(H.JS_SIZE)
+                            if len(data) == H.JS_SIZE:
+                                kind, num, val, _init = H.js_event(data)
+                                self.sig.js.emit(kind, num, val)
+            except OSError as e:
+                self.sig.js.emit("error", 0, e.errno or 0)
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_event(self, kind, num, val):
+        if kind == "button" and num < len(self.btns):
+            b = self.btns[num]
+            b.setProperty("on", bool(val))
+            b.style().unpolish(b)
+            b.style().polish(b)
+        elif kind == "axis" and num < len(self.axes):
+            self.axes[num].setValue(val)
+        elif kind == "error":
+            self.win.status("Couldn't read the controller (is it still plugged in?)")
+
+
+class Games(QWidget):
+    def __init__(self, page="library"):
+        super().__init__()
+        self.setWindowTitle("Auxo Games")
+        self.setWindowIcon(QIcon.fromTheme("auxo-games"))
+        self.resize(1240, 800)
+        c = U.colors()
+        self.setStyleSheet(U.qss(c) + f"""
+            QListWidget {{ background: transparent; border: none; }}
+            QListWidget::item {{ border-radius: 12px; padding: 6px; color: {c['fg']}; }}
+            QListWidget::item:selected {{ background: {U.rgba(c['accent'], 0.22)}; }}
+            QListWidget::item:hover {{ background: {U.rgba(c['fg'], 0.06)}; }}
+            QFrame#card {{ background: {c['bg2']}; border: 1px solid {c['line']}; border-radius: 16px; }}
+            QPushButton#chip {{ border-radius: 14px; padding: 6px 14px; }}
+            QPushButton#chip:checked {{ background: {c['accent']}; color: {c['accentFg']}; border-color: {c['accent']}; }}
+            QPushButton#tab {{ border: none; background: transparent; font-size: 15px; padding: 8px 14px;
+                               color: {c['muted']}; border-radius: 10px; }}
+            QPushButton#tab:checked {{ color: {c['fg']}; background: {U.rgba(c['fg'], 0.08)}; }}
+            QLabel#pad {{ background: {c['bg3']}; border-radius: 23px; color: {c['muted']}; }}
+            QLabel#pad[on="true"] {{ background: {c['accent']}; color: {c['accentFg']}; }}
+            QLabel#h3 {{ font-size: 14px; font-weight: 600; margin-top: 6px; }}
+            QProgressBar {{ border: none; border-radius: 4px; background: {c['bg3']}; height: 8px; }}
+            QProgressBar::chunk {{ border-radius: 4px; background: {c['accent']}; }}
+        """)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 18, 22, 12)
+        head = QHBoxLayout()
+        t = QLabel("Games")
+        t.setObjectName("h1")
+        head.addWidget(t)
+        head.addSpacing(18)
+        self.tabs = QButtonGroup(self)
+        self.stack = QStackedWidget()
+        self.lib, self.proton, self.pads = Library(self), Proton(self), Controllers(self)
+        for i, (key, text, w) in enumerate((("library", "Library", self.lib), ("proton", "Proton", self.proton),
+                                             ("controllers", "Controllers", self.pads))):
+            b = QPushButton(text)
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, i=i: self.stack.setCurrentIndex(i))
+            self.tabs.addButton(b, i)
+            head.addWidget(b)
+            self.stack.addWidget(w)
+        head.addStretch(1)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self.lib.load)
+        head.addWidget(refresh)
+        root.addLayout(head)
+        root.addWidget(self.stack, 1)
+        self.bar = QLabel("")
+        self.bar.setObjectName("muted")
+        root.addWidget(self.bar)
+        idx = {"library": 0, "proton": 1, "controllers": 2}.get(page, 0)
+        self.tabs.button(idx).setChecked(True)
+        self.stack.setCurrentIndex(idx)
+        QTimer.singleShot(0, self.lib.load)
+
+    def status(self, text):
+        self.bar.setText(text)
+
+
+def main():
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__.strip())
+        return 0
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("Auxo Games")
+    app.setDesktopFileName("auxo-games")
+    U.setup(app, 10.5)
+    w = Games((sys.argv[1:2] or ["library"])[0])
+    w.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
