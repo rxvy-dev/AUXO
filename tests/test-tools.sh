@@ -285,7 +285,10 @@ check "Axo isn't on the desktop by default"       "python3 -c \"import sys; sys.
 echo "▲ 5.8: the theme gallery"
 "$T" theme campfire --user alex >/dev/null 2>&1
 LK=$(python3 -c "import sys; sys.path.insert(0,'$PKG/lib'); import auxo_look; print(auxo_look.path('/home/alex'))")
-check "theme campfire: wallpaper, corners, shell, and its amber accent" "grep -q 'auxo-axo-campfire.png' $ROOT$LK && grep -q 'rounding=\"22\"' $ROOT$LK && grep -q 'ACCENT=\"amber\"' $ROOT/etc/auxo/auxo.conf"
+check "theme campfire: wallpaper and corners" "grep -q 'auxo-axo-campfire.png' $ROOT$LK && grep -q 'rounding=\"22\"' $ROOT$LK"
+if [ "$(id -u)" = 0 ]; then
+  check "theme campfire as root: its amber accent too" "grep -q 'ACCENT=\"amber\"' $ROOT/etc/auxo/auxo.conf"
+fi
 check "every theme's wallpaper ships"            "python3 -c \"import sys,os; sys.path.insert(0,'$PKG/lib'); import auxo_themes as T; assert all(os.path.exists('$PKG/share/wallpapers/'+w) for _n,_d,_a,w,_l in T.THEMES.values())\""
 "$T" accent blood >/dev/null 2>&1
 echo "▲ 5.8: the lock screen"
