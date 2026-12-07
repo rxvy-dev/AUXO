@@ -1,5 +1,50 @@
 # Changelog
 
+## 5.8 Horizon
+
+### A cleaner desktop
+- **Clean and rounded:** the shell (bar, launcher, quick settings, power menu, menus, sliders)
+  has soft corners, frosted panels and soft shadows. It uses Inter and smooth line icons, and
+  everything springs open. The 5.6 pixel look is still one click away: Look → Themes → Pixel
+  classic, or `auxo-tweak look set shell=pixel`.
+- **A bar you build yourself:** a floating, rounded bar at the top (or bottom). Pick its pieces
+  for the left, middle and right: the Auxo button, workspaces, the window title, clock, now
+  playing, tray, Wi-Fi/sound/battery, notifications, CPU and memory, battery, power. Under it
+  sits a dock with your pinned and open apps (size, magnify, hide until needed). Settings →
+  Bar, dock & widgets. The island is still a choice.
+- **Your main monitor:** pick it in Settings. The bar, dock, pop-ups and workspace 1 go there,
+  and XWayland games see it as the primary screen.
+- **No more auto lock or screen-off:** the screen never locks or turns off by itself unless you
+  choose a time in Settings → Bar, dock & widgets → When you're away.
+- **Themes:** twelve whole looks in one click (accent, wallpaper, light or dark, corners, icons):
+  Summit, Aurora, Stargazing, Campfire, Rooftop, Slate, Paper, Synthwave, Frost, Toxic, Pixel
+  classic, Eclipse. Settings → Look → Themes, or `auxo-tweak theme NAME`.
+- **A new lock screen:** your wallpaper softly blurred, a big clock, your picture and name, a
+  rounded password field, what's playing and the battery.
+
+### Axo
+- Axo isn't on your desktop any more: he has **his own room** (the Axo app). Pet him, give him
+  a snack, make him dance or nap, dress him up, pick his pet and play his games. He remembers
+  how happy, full and rested he is. "Let him hang out on my desktop" brings him back.
+- **Five new wallpapers with Axo:** Stargazing, Campfire, Rooftop, Desk and Summit.
+- **Axo does things for you, offline:** type in the launcher "dark mode", "volume 40",
+  "open steam", "wifi off", "timer 10 minutes", "note buy milk", "next song", "how much space is
+  left", "turn off auto lock"… No AI model, nothing in the background.
+
+### New apps
+- **Auxo Games:** every game in one place. Steam (every library), Lutris, Heroic and the games
+  installed as apps, all with their covers. For each game: GameMode, the overlay, an FPS cap,
+  gamescope with FSR (Steam games get them through their launch options). Plus GE-Proton
+  (download, check and install, remove) and a live controller tester.
+- **Auxo Notes:** notes and a to-do list, a "To do" desktop widget, and "note …" / "todo …"
+  from the launcher.
+
+### Fixes
+- **"Permission denied" in Settings:** changing the accent (and other system settings) left
+  files in your home owned by root, so the next Look change failed. Root commands now give
+  them back, `auxo-update` repairs older installs, and Settings offers a one-click fix if it
+  ever sees the error.
+
 ## 5.7 Aurora
 
 ### Play

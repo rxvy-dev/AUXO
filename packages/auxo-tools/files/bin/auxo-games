@@ -43,7 +43,7 @@ def cover_pixmap(g, w=CW, h=CH):
         img = img.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
         p.drawPixmap((w - img.width()) // 2, (h - img.height()) // 2, img)
     else:
-        hue = int(hashlib.md5(g["name"].encode()).hexdigest()[:2], 16) * 360 // 256
+        hue = int(hashlib.md5(g["name"].encode(), usedforsecurity=False).hexdigest()[:2], 16) * 360 // 256
         grad = QLinearGradient(0, 0, w, h)
         grad.setColorAt(0, QColor.fromHsv(hue, 150, 120))
         grad.setColorAt(1, QColor.fromHsv((hue + 40) % 360, 170, 45))

@@ -102,6 +102,30 @@ if [ ! -e /var/lib/auxo/firmware-restored ]; then
   fi
 fi
 
+# 5.8: no more locking or blanking the screen on its own (you can turn it back on in Settings →
+# Bar & dock), and the new floating bar instead of the island. Once per user.
+for h in /home/*; do
+  u=$(basename "$h")
+  id "$u" >/dev/null 2>&1 || continue
+  [ -e "$h/.config/auxo/idle.conf" ] || $SUDO auxo-tweak idle --lock never --screen never --user "$u" >/dev/null 2>&1 || true
+  if [ -f "$h/.config/auxo/shell.json" ] && ! grep -q '"v58"' "$h/.config/auxo/shell.json"; then
+    $SUDO python3 - "$h/.config/auxo/shell.json" <<'PY' || true
+import json, os, sys
+p = sys.argv[1]
+try:
+    c = json.load(open(p))
+except (OSError, ValueError):
+    c = {}
+if c.get("layout", "auxo") == "auxo" and "bar" not in c:
+    c["layout"] = "bar"
+c["v58"] = True
+st = os.stat(p)
+json.dump(c, open(p, "w"), indent=2)
+os.chown(p, st.st_uid, st.st_gid)
+PY
+  fi
+done
+
 # 5.8: older Auxo Settings left some files in your home owned by root ("permission denied" on Look
 # changes). Give them back (quick, and harmless when there's nothing to fix).
 $SUDO auxo-tweak fix-permissions >/dev/null 2>&1 || true

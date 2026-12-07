@@ -30,7 +30,7 @@
 
 #include "axo_pixel.h"
 
-#define VERSION "5.7 Aurora"
+#define VERSION "5.8 Horizon"
 #define MAXF 8
 #define MAXW 200 /* the layout never grows past this on huge framebuffer consoles */
 #define MAXH 64

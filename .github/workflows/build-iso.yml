@@ -49,6 +49,7 @@ jobs:
           python3 tests/test-login.py
           python3 tests/test-games.py
           python3 tests/test-music.py
+          python3 tests/test-gamehub.py
           pip install --quiet pillow
           python3 tests/test-features.py
           python3 tests/test-files.py

@@ -512,6 +512,9 @@ def write_user(home, look, accent, desktop=None):
     elif os.path.isdir(R(f"{home}/.local/share/icons/{auxo_mono.THEME}")):
         import shutil
         shutil.rmtree(R(f"{home}/.local/share/icons/{auxo_mono.THEME}"))
+    import auxo_lock                          # the lock screen (hyprlock) in the shell's style
+    write_file(f"{home}/.config/auxo/lock-hyprland.conf", auxo_lock.config(look, pal, R(home)))
+    touched.append(".config/auxo/lock-hyprland.conf")
     cfg = f"{home}/.config/auxo"
     for name, content in generate(look, accent).items():
         write_file(f"{cfg}/{name}", content)

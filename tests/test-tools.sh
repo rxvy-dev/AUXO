@@ -261,7 +261,7 @@ check "fix-permissions + every root command gives the home back" "grep -q 'def g
 if [ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1; then
   FR=$(mktemp -d); mkdir -p "$FR/home/nobody/.local/share/icons/Auxo/places" "$FR/home/nobody/.local/share/Steam/big"
   touch "$FR/home/nobody/.local/share/icons/Auxo/places/folder.svg" "$FR/home/nobody/.zshrc" "$FR/home/nobody/.local/share/Steam/big/x"
-  n=$(AUXO_ROOT="$FR" AUXO_DRY_RUN= python3 -c "import sys; sys.path.insert(0,'$PKG/lib'); import auxo_core as c; print(c.give_home_back('nobody'))")
+  n=$(AUXO_ROOT="$FR" AUXO_DRY_RUN='' python3 -c "import sys; sys.path.insert(0,'$PKG/lib'); import auxo_core as c; print(c.give_home_back('nobody'))")
   check "root-owned icons and dotfiles go back to the user (Steam's folder is left alone)" "[ \"\$(stat -c %U $FR/home/nobody/.local/share/icons/Auxo/places/folder.svg)\" = nobody ] && [ \"\$(stat -c %U $FR/home/nobody/.zshrc)\" = nobody ] && [ \"\$(stat -c %U $FR/home/nobody/.local/share/Steam/big/x)\" = root ] && [ $n -ge 4 ]"
   rm -rf "$FR"
 fi
@@ -288,6 +288,14 @@ LK=$(python3 -c "import sys; sys.path.insert(0,'$PKG/lib'); import auxo_look; pr
 check "theme campfire: wallpaper, corners, shell, and its amber accent" "grep -q 'auxo-axo-campfire.png' $ROOT$LK && grep -q 'rounding=\"22\"' $ROOT$LK && grep -q 'ACCENT=\"amber\"' $ROOT/etc/auxo/auxo.conf"
 check "every theme's wallpaper ships"            "python3 -c \"import sys,os; sys.path.insert(0,'$PKG/lib'); import auxo_themes as T; assert all(os.path.exists('$PKG/share/wallpapers/'+w) for _n,_d,_a,w,_l in T.THEMES.values())\""
 "$T" accent blood >/dev/null 2>&1
+echo "▲ 5.8: the lock screen"
+"$T" look set shell=rounded --user alex >/dev/null 2>&1
+LOCK="$ROOT/home/alex/.config/auxo/lock-hyprland.conf"
+check "rounded: a pill password field, the clock, what's playing" "grep -q 'rounding = -1' $LOCK && grep -q 'font_family = Inter Light' $LOCK && grep -q playerctl $LOCK"
+"$T" look set shell=pixel --user alex >/dev/null 2>&1
+check "pixel: the 5.6 lock screen"               "grep -q 'Pixelify Sans Bold' $LOCK && grep -q 'rounding = 0' $LOCK"
+"$T" look set shell=rounded --user alex >/dev/null 2>&1
+check "the rice's hyprlock.conf just loads it"   "grep -q 'source = ~/.config/auxo/lock-hyprland.conf' $PKG/share/auxo/rices/hyprland/hypr/hyprlock.conf"
 echo "▲ fast boot"
 "$T" fastboot on --no-initramfs --no-grub >/dev/null 2>&1
 check "fastboot on: hostonly + zstd initramfs"  "grep -q 'hostonly=\"yes\"' $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf && grep -q zstd $ROOT/etc/dracut.conf.d/10-auxo-fastboot.conf"

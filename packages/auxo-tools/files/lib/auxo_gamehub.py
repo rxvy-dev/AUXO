@@ -377,7 +377,7 @@ def proton_install(rel, home, progress=lambda done, total: None):
                 target = os.path.realpath(os.path.join(d, m.name))
                 if not target.startswith(os.path.realpath(d) + os.sep):
                     raise ValueError(f"unsafe path in the archive: {m.name}")
-            tf.extractall(d, filter="tar") if hasattr(tarfile, "data_filter") else tf.extractall(d)
+            tf.extractall(d, filter="tar") if hasattr(tarfile, "data_filter") else tf.extractall(d)  # nosec B202: every member checked above
         return os.path.join(d, rel["name"])
     finally:
         try:
