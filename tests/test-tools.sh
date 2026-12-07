@@ -305,7 +305,11 @@ mkdir -p "$UP/bin" "$UP/xbps.d"
 cat > "$UP/bin/xbps-install" <<'FAKE'
 #!/bin/sh
 echo "$*" >> "$UPD/log"
-case " $* " in *" -f "*) touch "$UPD/fixed"; exit 0 ;; esac
+case " $* " in
+  *" -f"*" hyprgraphics imlib2 "*) case " $* " in *" -fn "*) exit 0 ;; esac; touch "$UPD/fixed"; exit 0 ;;
+  *" -f"*" hyprgraphics "*)   # the newer libjxl breaks a Void package still built for the old one
+     echo "imlib2-1.13.0_1: broken, unresolvable shlib \`libjxl.so.0.12'"; exit 1 ;;
+esac
 [ -e "$UPD/fixed" ] && exit 0
 echo "hyprgraphics-0.1.3_50: broken, unresolvable shlib \`libjxl.so.0.12'"
 echo "hyprgraphics-0.1.3_50: broken, unresolvable shlib \`libjxl_threads.so.0.12'"
@@ -321,7 +325,7 @@ chmod +x "$UP/bin/"* "$UP/fetch"
   echo 'echo UPDATED'; } > "$UP/run.sh"
 out=$(UPD=$UP PATH="$UP/bin:$PATH" bash "$UP/run.sh" 2>&1)
 check "fetches Auxo's newest Hyprland before updating"  "grep -q 'releases/latest/download/hyprland-x86_64.tar' $UP/fetched && grep -q 'repository=$UP/hrepo' $UP/xbps.d/20-hyprland.conf && head -1 $UP/log | grep -q '^-Su'"
-check "a held-back Hyprland package: Auxo's build put back, then the update goes on" "grep -q -- '-f -R $UP/hrepo hyprgraphics' $UP/log && tail -1 $UP/log | grep -q '^-Su' && echo \"\$out\" | grep -q UPDATED && echo \"\$out\" | grep -q 'hyprgraphics (Hyprland) was built for'"
+check "a held-back Hyprland package: Auxo's build put back (with what else needs the newer library), then the update goes on" "grep -q -- '^-f -R $UP/hrepo hyprgraphics imlib2\$' $UP/log && tail -1 $UP/log | grep -q '^-Su' && echo \"\$out\" | grep -q UPDATED && echo \"\$out\" | grep -q 'hyprgraphics (Hyprland) was built for'"
 check "every Hyprland build gets a newer revision"      "grep -q 's/^revision=.*/revision=\$REV/' $HERE/packages/hyprland/build.sh"
 rm -rf "$UP"
 

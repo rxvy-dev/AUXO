@@ -64,7 +64,19 @@ if ! $SUDO xbps-install -Su "${yes[@]}"; then
   done
   if (( ${#ours[@]} )); then
     note "${ours[*]} (Hyprland) was built for Void's older libraries: putting Auxo's newer build in"
-    if $SUDO xbps-install -f "${yes[@]}" -R "$HREPO" "${ours[@]}" && $SUDO xbps-install -Su "${yes[@]}"; then
+    # Auxo's build may need the newer library, and other packages you have may still be built for the
+    # older one (imlib2, libavcodec…): those update in the same go. Find them all first.
+    pkgs=("${ours[@]}")
+    for _ in 1 2 3 4; do
+      more=$($SUDO xbps-install -fn -R "$HREPO" "${pkgs[@]}" 2>&1 \
+             | sed -n 's/^\(.*\)-[^-]*_[0-9]*: broken, unresolvable shlib.*/\1/p' | sort -u)
+      added=0
+      for p in $more; do
+        [[ " ${pkgs[*]} " == *" $p "* ]] || { pkgs+=("$p"); added=1; }
+      done
+      (( added )) || break
+    done
+    if $SUDO xbps-install -f "${yes[@]}" -R "$HREPO" "${pkgs[@]}" && $SUDO xbps-install -Su "${yes[@]}"; then
       :
     else
       note "Auxo's Hyprland build isn't up with Void yet. It's rebuilt every day: try again tomorrow."
