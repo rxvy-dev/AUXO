@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Axo
+GenericName=Axo's room
+Comment=Pet Axo, feed him, dress him up and play his games
+Exec=auxo-playroom
+Icon=auxo-playroom
+Categories=Game;KidsGame;
+Keywords=axo;pet;tamagotchi;robot;play;

@@ -22,9 +22,13 @@ Singleton {
     Behavior on accent { ColorAnimation { duration: 600; easing.type: Easing.OutCubic } }
     Behavior on accent2 { ColorAnimation { duration: 600; easing.type: Easing.OutCubic } }
 
-    readonly property string font: p.font || "Pixelify Sans"
+    // 5.8: two looks for the whole shell. "rounded" (the default): soft corners, frosted panels, soft
+    // shadows, Inter. "pixel": 5.6's square panels, solid outlines, hard drop shadows, the pixel font.
+    readonly property bool pixel: p.shellStyle === "pixel"
+    readonly property string font: p.font || (pixel ? "Pixelify Sans" : "Inter")
     readonly property string mono: p.mono || "Departure Mono"
     readonly property bool animations: p.animations === undefined ? true : p.animations
+    readonly property bool blur: p.blur === undefined ? true : p.blur
     readonly property bool scene: p.scene === true          // the wallpaper is an Auxo pixel scene
     // which one: "bloodmoon", "frost", "ember" … (the living sky moves differently in each)
     readonly property string sceneName: {
@@ -32,13 +36,18 @@ Singleton {
         return scene && m ? m[1] : ""
     }
 
-    // sizes: square pixel corners, solid 2px outlines, hard drop shadows (no blur, no glow);
-    // type sizes that land on the pixel font's grid
-    readonly property int radius: 0
-    readonly property int radiusBig: 0
-    readonly property int stroke: 2
-    readonly property int shadow: 6                 // how far the hard shadow sits down and right
-    readonly property color shadowColor: Qt.darker(accent, 1.7)   // a dark shade of the accent, solid
+    readonly property int radius: pixel ? 0 : 12           // buttons, rows, fields
+    readonly property int radiusBig: pixel ? 0 : 20        // panels and popups
+    readonly property int radiusSmall: pixel ? 0 : 8       // chips, small keys
+    readonly property int stroke: pixel ? 2 : 1
+    readonly property int shadow: pixel ? 6 : 0            // the pixel look's hard shadow offset
+    readonly property color shadowColor: Qt.darker(accent, 1.7)
+    // frosted panels: see-through when the compositor blurs behind them
+    readonly property real panelAlpha: pixel ? 0.97 : (blur ? 0.82 : 0.94)
+    readonly property color panelLine: pixel ? line : alpha(fg, 0.09)
+    readonly property color hover: pixel ? bg3 : alpha(fg, 0.07)
+    readonly property color selected: pixel ? fg : alpha(accent, 0.22)
+    readonly property color selectedText: pixel ? bg : fg
     readonly property int pad: 12
     readonly property int textS: 13
     readonly property int text: 15
@@ -48,8 +57,9 @@ Singleton {
 
     // motion
     readonly property int fast: animations ? 140 : 0
-    readonly property int normal: animations ? 260 : 0
-    readonly property int slow: animations ? 420 : 0
+    readonly property int normal: animations ? 240 : 0
+    readonly property int slow: animations ? 380 : 0
+    readonly property int easing: pixel ? Easing.OutCubic : Easing.OutQuint
 
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function mix(a, b, t) { return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1) }

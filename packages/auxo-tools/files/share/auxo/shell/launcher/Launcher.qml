@@ -157,7 +157,7 @@ color: "transparent"
     Rectangle {
         anchors.fill: parent
         color: "#000000"
-        opacity: Shell.launcher ? 0.62 : 0
+        opacity: Shell.launcher ? (Theme.pixel ? 0.62 : 0.38) : 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         MouseArea { anchors.fill: parent; onClicked: Shell.launcher = false }
     }
@@ -165,29 +165,32 @@ color: "transparent"
     Panel {
         id: panel
         title: "Launcher"
-        width: Math.min(parent.width - 80, 760)
-        height: 550
+        width: Math.min(parent.width - 80, 780)
+        height: 560
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: Shell.launcher ? -20 : 10
+        anchors.verticalCenterOffset: Shell.launcher ? -20 : 0
         opacity: Shell.launcher ? 1 : 0
-        scale: Shell.launcher ? 1 : 0.98
+        scale: Shell.launcher ? 1 : (Theme.pixel ? 0.98 : 0.94)
         Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
+        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
         MouseArea { anchors.fill: parent }       // clicks inside don't close it
 
         // search
         Rectangle {
             id: searchBox
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 20 }
-height: 52; radius: 0
-            color: Theme.bg2; border.width: Theme.stroke; border.color: input.activeFocus ? Theme.accent : Theme.line
-            Icon { id: sicon; name: "search"; size: 24; color: Theme.muted
-                   anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } }
+            height: 54; radius: Theme.pixel ? 0 : height / 2
+            color: Theme.pixel ? Theme.bg2 : Theme.alpha(Theme.fg, 0.07)
+            border.width: Theme.pixel ? Theme.stroke : 1
+            border.color: Theme.pixel ? (input.activeFocus ? Theme.accent : Theme.line) : Theme.alpha(Theme.accent, input.activeFocus ? 0.55 : 0)
+            Icon { id: sicon; name: "search"; size: 22; color: Theme.muted
+                   anchors { left: parent.left; leftMargin: Theme.pixel ? 16 : 20; verticalCenter: parent.verticalCenter } }
             TextInput {
                 id: input
                 anchors { left: sicon.right; leftMargin: 14; right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-color: Theme.fg; font.family: Theme.font; font.pixelSize: 22; renderType: Text.NativeRendering
+                color: Theme.fg; font.family: Theme.font; font.pixelSize: Theme.pixel ? 22 : 20
+                renderType: Theme.pixel ? Text.NativeRendering : Text.QtRendering
                 selectionColor: Theme.accent; selectedTextColor: Theme.accentFg
                 onTextChanged: win.query = text
                 Keys.onEscapePressed: Shell.launcher = false
@@ -198,7 +201,7 @@ color: Theme.fg; font.family: Theme.font; font.pixelSize: 22; renderType: Text.N
                 PText {
                     visible: !input.text; anchors.verticalCenter: parent.verticalCenter
                     text: "Search apps, files and settings"
-                    color: Theme.muted; font.pixelSize: 18
+                    color: Theme.muted; font.pixelSize: Theme.pixel ? 18 : 19
                 }
             }
         }
@@ -215,10 +218,10 @@ clip: true; spacing: 4
             delegate: Rectangle {
                 required property var modelData
                 required property int index
-                width: list.width; height: 54; radius: Theme.radius
-                // the chosen row is a solid block, like a selection on an old computer
-                color: index === win.current ? Theme.fg : rm.containsMouse ? Theme.bg2 : "transparent"
-                Rectangle { visible: index === win.current; width: 6; height: parent.height; color: Theme.accent }
+                width: list.width; height: 56; radius: Theme.radius
+                // the chosen row: a soft accent highlight (pixel look: a solid block, like an old computer)
+                color: index === win.current ? Theme.selected : rm.containsMouse ? Theme.hover : "transparent"
+                Rectangle { visible: Theme.pixel && index === win.current; width: 6; height: parent.height; color: Theme.accent }
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
                 Item {
                     id: ic; width: 36; height: 36
@@ -226,13 +229,14 @@ clip: true; spacing: 4
 Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
                             source: modelData.app ? Quickshell.iconPath(modelData.app.icon, "application-x-executable") : "" }
                     Icon { anchors.centerIn: parent; visible: !modelData.app; name: modelData.icon || "frame"; size: 24
-                           color: index === win.current ? Theme.bg : Theme.fg }
+                           color: index === win.current ? Theme.selectedText : Theme.fg }
                 }
                 Column {
                     anchors { left: ic.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1; color: index === win.current ? Theme.bg : Theme.fg }
+                    PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 2; font.weight: Font.Medium
+                            color: index === win.current ? Theme.selectedText : Theme.fg }
                     PText { width: parent.width; text: modelData.s || ""; font.pixelSize: Theme.textS
-                            color: index === win.current ? Theme.alpha(Theme.bg, 0.7) : Theme.muted }
+                            color: index === win.current ? Theme.alpha(Theme.selectedText, 0.7) : Theme.muted }
                 }
                 MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onEntered: win.current = index; onClicked: win.run(index) }
@@ -244,7 +248,8 @@ PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1;
         Item {
             visible: win.query === ""
             anchors { top: searchBox.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 20 }
-            PText { id: appsTitle; text: "Apps"; color: Theme.muted; font.pixelSize: Theme.textS }
+            PText { id: appsTitle; text: Theme.pixel ? "Apps" : "All apps"; color: Theme.muted; font.pixelSize: Theme.textS
+                    font.weight: Font.Medium; leftPadding: Theme.pixel ? 0 : 6 }
             GridView {
                 id: appGrid
                 anchors { top: appsTitle.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: hints.top; bottomMargin: 16 }
@@ -258,12 +263,14 @@ PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1;
                     required property var modelData
                     width: appGrid.cellWidth; height: appGrid.cellHeight
                     Rectangle {
-                        anchors { fill: parent; margins: 3 }
-                        radius: 0
-                        border.width: am.containsMouse ? Theme.stroke : 0; border.color: Theme.line
-                        color: am.containsMouse ? Theme.bg3 : "transparent"
+                        anchors { fill: parent; margins: 4 }
+                        radius: Theme.radius + 4
+                        border.width: Theme.pixel && am.containsMouse ? Theme.stroke : 0; border.color: Theme.line
+                        color: am.containsMouse ? Theme.hover : "transparent"
+                        scale: am.pressed ? 0.95 : 1
+                        Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: Theme.fast } }
-                        Image { id: ai; width: 40; height: 40; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 14 }
+                        Image { id: ai; width: 44; height: 44; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 14 }
                                 source: Quickshell.iconPath(modelData.icon, "application-x-executable"); asynchronous: true }
                         PText { anchors { top: ai.bottom; topMargin: 10; horizontalCenter: parent.horizontalCenter }
                                 width: parent.width - 10; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: Theme.textS }
@@ -281,7 +288,9 @@ PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 1;
                     Row {
                         required property var modelData
                         spacing: 8
-                        Rectangle { width: 22; height: 22; color: Theme.bg3; border.width: Theme.stroke; border.color: Theme.line
+                        Rectangle { width: 24; height: 24; radius: Theme.radiusSmall
+                                    color: Theme.pixel ? Theme.bg3 : Theme.alpha(Theme.fg, 0.08)
+                                    border.width: Theme.pixel ? Theme.stroke : 0; border.color: Theme.line
                                     PText { anchors.centerIn: parent; text: modelData[0]; font.pixelSize: Theme.textS; color: Theme.fg } }
                         PText { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: Theme.muted; font.pixelSize: Theme.textS }
                     }

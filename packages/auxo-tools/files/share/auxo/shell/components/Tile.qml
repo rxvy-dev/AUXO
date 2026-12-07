@@ -12,19 +12,23 @@ Item {
     signal toggled()
     signal more()
     implicitHeight: 58
-    readonly property int lift: mouse.pressed ? 0 : 3
+    readonly property int lift: Theme.pixel && !mouse.pressed ? 3 : 0
 
-    Rectangle { x: 3; y: 3; width: parent.width - 3; height: parent.height - 3; color: Theme.shadowColor }
+    Rectangle { visible: Theme.pixel; x: 3; y: 3; width: parent.width - 3; height: parent.height - 3; color: Theme.shadowColor }
     Rectangle {
         id: face
-        x: 3 - t.lift; y: 3 - t.lift
-        width: parent.width - 3; height: parent.height - 3
-        color: t.on ? Theme.accent : mouse.containsMouse ? Theme.bg3 : Theme.bg2
-        border.width: Theme.stroke
+        x: Theme.pixel ? 3 - t.lift : 0; y: Theme.pixel ? 3 - t.lift : 0
+        width: parent.width - (Theme.pixel ? 3 : 0); height: parent.height - (Theme.pixel ? 3 : 0)
+        radius: Theme.pixel ? 0 : height / 2
+        scale: !Theme.pixel && mouse.pressed ? 0.97 : 1
+        Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+        color: t.on ? Theme.accent : mouse.containsMouse ? (Theme.pixel ? Theme.bg3 : Theme.alpha(Theme.fg, 0.12))
+                                                          : (Theme.pixel ? Theme.bg2 : Theme.alpha(Theme.fg, 0.07))
+        border.width: Theme.pixel ? Theme.stroke : 0
         border.color: t.on ? Theme.accent : mouse.containsMouse ? Theme.muted : Theme.line
         Behavior on color { ColorAnimation { duration: Theme.fast } }
         Row {
-            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: Theme.pixel ? 12 : 16; verticalCenter: parent.verticalCenter }
             spacing: 10
             Icon { name: t.icon; size: 20; color: t.on ? Theme.accentFg : Theme.fg; anchors.verticalCenter: parent.verticalCenter }
             Column {

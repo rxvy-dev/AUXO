@@ -21,7 +21,7 @@ color: "transparent"
         id: dim
         anchors.fill: parent
         color: "#000000"
-        opacity: win.open ? 0.72 : 0
+        opacity: win.open ? (Theme.pixel ? 0.72 : 0.45) : 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
         MouseArea { anchors.fill: parent; onClicked: win.close() }
     }
@@ -31,7 +31,7 @@ color: "transparent"
         opacity: win.open ? 1 : 0
         scale: win.open ? 1 : 0.92
         Behavior on opacity { NumberAnimation { duration: Theme.normal } }
-        Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
         focus: win.open
         Keys.onEscapePressed: win.close()
     }

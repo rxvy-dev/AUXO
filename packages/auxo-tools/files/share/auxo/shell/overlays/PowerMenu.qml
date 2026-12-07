@@ -37,20 +37,24 @@ Sheet {
                     required property int index
                     readonly property bool hot: o.current === index
                     width: 128; height: 128
-                    Rectangle { x: Theme.shadow; y: Theme.shadow; width: parent.width; height: parent.height
-                                color: Theme.shadowColor }
-                    Rectangle {   // the chosen one is a solid block
+                    scale: hot && !Theme.pixel ? 1.04 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
+                    SoftShadow { anchors.fill: parent; radius: 28; strength: hot ? 1.2 : 0.7 }
+                    Rectangle {   // rounded: frosted, the chosen one in your accent (pixel look: a solid block)
                         anchors.fill: parent
-                        color: hot ? Theme.fg : Theme.bg2
-                        border.width: Theme.stroke; border.color: hot ? Theme.fg : Theme.line
-                        Rectangle { visible: hot; width: parent.width; height: 6; color: Theme.accent }
+                        radius: Theme.pixel ? 0 : 28
+                        color: hot ? (Theme.pixel ? Theme.fg : Theme.accent) : Theme.alpha(Theme.bg2, Theme.panelAlpha)
+                        border.width: Theme.stroke; border.color: hot ? (Theme.pixel ? Theme.fg : Theme.accent) : Theme.panelLine
+                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        Rectangle { visible: hot && Theme.pixel; width: parent.width; height: 6; color: Theme.accent }
                     }
                     Column {
                         anchors.centerIn: parent; spacing: 14
                         Icon { anchors.horizontalCenter: parent.horizontalCenter; name: modelData.icon; size: 36
-                               color: hot ? Theme.bg : Theme.fg }
+                               color: hot ? (Theme.pixel ? Theme.bg : Theme.accentFg) : Theme.fg }
                         PText { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t; font.pixelSize: Theme.text
-                                color: hot ? Theme.bg : Theme.muted }
+                                font.weight: Font.Medium
+                                color: hot ? (Theme.pixel ? Theme.bg : Theme.accentFg) : Theme.muted }
                     }
                     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onEntered: o.current = index; onClicked: o.run(index) }

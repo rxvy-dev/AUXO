@@ -1,12 +1,12 @@
 import QtQuick
 import qs
 
-// Text in the Auxo pixel font, kept crisp.
+// Text in the shell's font (Inter, or the pixel font in the pixel look, kept crisp).
 Text {
     color: Theme.fg
     font.family: Theme.font
     font.pixelSize: Theme.text
-    renderType: Text.NativeRendering
+    renderType: Theme.pixel ? Text.NativeRendering : Text.QtRendering
     font.hintingPreference: Font.PreferFullHinting
     elide: Text.ElideRight
     verticalAlignment: Text.AlignVCenter

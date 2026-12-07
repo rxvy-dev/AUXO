@@ -718,8 +718,9 @@ class Settings(QMainWindow):
         self.wall_btns = QButtonGroup(self)
         walls = [("accent", "Auxo (follows your accent)")]
         wd = f"{ROOT}/usr/share/wallpapers"
-        # 5.6: calm ones for work and every day first, then gaming, then the rest
-        first = ["slate", "contour", "paper", "ridge", "aurora", "dunes", "synthwave", "hexgrid", "nebula"]
+        # 5.8: Axo's own first, then 5.6's calm ones for work and every day, then gaming, then the rest
+        first = ["axo-stargazing", "axo-campfire", "axo-rooftop", "axo-desk", "axo-summit",
+                 "slate", "contour", "paper", "ridge", "aurora", "dunes", "synthwave", "hexgrid", "nebula"]
         files = sorted(os.listdir(wd)) if os.path.isdir(wd) else []
         rank = lambda f: (first.index(f[5:].rsplit(".", 1)[0]) if f.startswith("auxo-") and f[5:].rsplit(".", 1)[0] in first
                           else len(first), f)
@@ -727,7 +728,8 @@ class Settings(QMainWindow):
             if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and "occasion" not in f:
                 stem = f.rsplit(".", 1)[0]
                 walls.append((f"/usr/share/wallpapers/{f}",
-                              stem[5:].replace("mood-", "").title() if stem.startswith("auxo-") else stem))
+                              stem[5:].replace("mood-", "").replace("axo-", "Axo: ").title().replace("Axo: ", "Axo · ")
+                              if stem.startswith("auxo-") else stem))
         pics = os.path.join(HOME, "Pictures", "Wallpapers")
         for f in sorted(os.listdir(pics))[:12] if os.path.isdir(pics) else []:
             if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):

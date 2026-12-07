@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// A square pixel button with an icon and an optional label under it.
+// A button with an icon and an optional label under it (rounded, or square in the pixel look).
 Rectangle {
     id: b
     property string icon: "frame"
@@ -14,12 +14,14 @@ Rectangle {
     signal rightClicked()
     implicitWidth: label ? 84 : 36
     implicitHeight: label ? 72 : 36
-    radius: 0
-    color: active ? Theme.accent : mouse.containsMouse ? Theme.bg3 : "transparent"
-    border.width: mouse.containsMouse && !active ? Theme.stroke : 0
+    radius: Theme.radius
+    color: active ? Theme.accent : mouse.containsMouse ? Theme.hover : "transparent"
+    border.width: Theme.pixel && mouse.containsMouse && !active ? Theme.stroke : 0
     border.color: Theme.line
     Behavior on color { ColorAnimation { duration: Theme.fast } }
-    transform: Translate { y: mouse.pressed ? 2 : 0 }
+    transform: Translate { y: Theme.pixel && mouse.pressed ? 2 : 0 }
+    scale: !Theme.pixel && mouse.pressed ? 0.94 : 1
+    Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
 
     Column {
         anchors.centerIn: parent

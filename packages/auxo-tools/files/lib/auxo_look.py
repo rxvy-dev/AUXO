@@ -28,7 +28,7 @@ DEFAULTS = {
     "mode": "dark",              # dark | light
     "wallpaper": "accent",       # accent (your accent's pixel scene: Bloodmoon for blood, Frost for ice …) | /path
     "colors": "wallpaper",       # wallpaper (the colours follow the picture) | accent (your Auxo accent)
-    "ui_font": "Pixelify Sans",
+    "ui_font": "Inter",          # 5.8: clean and rounded (the pixel font is still there: shell=pixel)
     "mono_font": "Departure Mono",
     "font_size": "10",           # points
     "gaps": "8",                 # pixels between windows (tiling desktops); the screen edge gets more
@@ -40,6 +40,7 @@ DEFAULTS = {
     "bar": "top",                # top | bottom
     "apps": "on",                # on: every GTK/Qt app, icon and terminal in the Auxo colours (AUXO 5)
     "icons": "papirus",          # papirus (Papirus, folders in your accent) | mono (Auxo Mono: line icons in your accent)
+    "shell": "rounded",          # rounded (soft corners, blur, soft shadows) | pixel (square, hard shadows, pixel font)
 }
 
 # what each value may be: (kind, choices-or-range)
@@ -59,6 +60,7 @@ RULES = {
     "bar": ("choice", ("top", "bottom")),
     "apps": ("choice", ("on", "off")),
     "icons": ("choice", ("papirus", "mono")),
+    "shell": ("choice", ("rounded", "pixel")),
 }
 
 # which desktops each setting reaches (shown by `auxo-tweak look` and the settings app)
@@ -78,13 +80,14 @@ REACH = {
     "bar": "Plasma, Xfce, Cinnamon, Chrono, Hyprland, Sway, i3",
     "apps": "GTK and Qt apps, icons, terminals (not Plasma)",
     "icons": "GTK and Qt apps, the file manager, every desktop but Plasma",
+    "shell": "the Auxo Shell: bar, launcher, menus, quick settings",
 }
 
 LABELS = {
     "mode": "Light or dark", "wallpaper": "Wallpaper", "colors": "Colours from", "ui_font": "Interface font", "mono_font": "Terminal font",
     "font_size": "Font size", "gaps": "Gaps", "rounding": "Rounded corners", "border": "Window borders",
     "blur": "Blur", "transparency": "Transparency", "animations": "Animations", "bar": "Bar position", "apps": "Theme every app",
-    "icons": "Icons",
+    "icons": "Icons", "shell": "Menus and bar",
 }
 
 
@@ -110,6 +113,11 @@ def load(home):
                     look[k] = validate(k, v)
                 except LookError:
                     pass                  # a bad hand edit falls back to the default
+        # from 5.7 and older (no "shell" line yet): the 5.6.1 pixel font was the default, not a choice,
+        # so move to the new clean look; anyone can go back with shell=pixel
+        text = open(R(path(home))).read()
+        if not re.search(r"^shell=", text, re.M) and look["ui_font"] == "Pixelify Sans":
+            look["ui_font"] = DEFAULTS["ui_font"]
     except OSError:
         pass
     return look
@@ -559,7 +567,10 @@ PRESETS = {
         "animations": "on"}),
     "retro": ("Retro", "Square, solid and monospaced, like a terminal from the 80s", {
         "gaps": "0", "rounding": "0", "border": "2", "blur": "off", "transparency": "off", "animations": "off",
-        "ui_font": "Fira Code"}),
+        "ui_font": "Fira Code", "shell": "pixel"}),
+    "pixel": ("Pixel", "Auxo 5.6's pixel look: square menus, hard shadows, the pixel font", {
+        "gaps": "8", "rounding": "0", "border": "2", "blur": "off", "transparency": "on", "animations": "on",
+        "ui_font": "Pixelify Sans", "shell": "pixel"}),
     "mac": ("Mac-style", "Liquid Glass: generous gaps, round corners, thin borders, lots of blur", {
         "gaps": "10", "rounding": "16", "border": "1", "blur": "on", "transparency": "on", "animations": "on"}),
     "classic": ("Classic", "1998: square, solid, no blur or animations (the retro style)", {

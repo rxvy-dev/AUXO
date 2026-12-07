@@ -6,7 +6,7 @@ import qs
 import qs.components
 import qs.services
 
-// The Auxo island: a black pill at the top of the screen that changes shape for what's going on:
+// The Auxo island: a floating pill at the top of the screen that changes shape for what's going on:
 // the time and status, now playing, volume/brightness, a new notification, and the control center.
 PanelWindow {
     id: win
@@ -53,11 +53,10 @@ PanelWindow {
         notif: [500, Math.max(92, notifCard.implicitHeight + 20)], control: [560, Math.min(700, control.implicitHeight + 32)]
     })
 
-    // a hard pixel shadow under the island
-    Rectangle {
-        x: pill.x + Theme.shadow; y: pill.y + Theme.shadow
-        width: pill.width; height: pill.height
-        color: Theme.shadowColor
+    // its shadow: soft (or the pixel look's hard one)
+    SoftShadow {
+        x: pill.x; y: pill.y; width: pill.width; height: pill.height
+        radius: pill.radius; strength: 1.2; spread: 14; drop: 6
     }
 
     Rectangle {
@@ -66,13 +65,14 @@ PanelWindow {
         y: 8
         width: win.sizes[win.mode][0]
         height: win.sizes[win.mode][1]
-        radius: 0
-        color: "#000000"
+        // a pill when it's small, a rounded card when it opens up
+        radius: Theme.pixel ? 0 : (win.mode === "idle" || win.mode === "osd" ? height / 2 : 24)
+        color: Theme.pixel ? "#000000" : Qt.rgba(0.02, 0.02, 0.03, Theme.blur ? 0.9 : 0.97)
         border.width: Theme.stroke
-        border.color: Theme.line
+        border.color: Theme.panelLine
         clip: true
-        Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
-        Behavior on height { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        Behavior on width { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
+        Behavior on height { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
         Behavior on radius { NumberAnimation { duration: Theme.normal } }
         Behavior on border.color { ColorAnimation { duration: Theme.normal } }
 
@@ -94,7 +94,7 @@ PanelWindow {
             AuxoLogo {
                 id: launchLogo
                 width: 18; height: 18
-                anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; leftMargin: Theme.pixel ? 14 : 18; verticalCenter: parent.verticalCenter }
                 MouseArea { id: lm; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleLauncher() }
             }
@@ -105,7 +105,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 8
                 Rectangle {
-                    width: 22; height: 22; radius: 0; color: Theme.bg3; clip: true
+                    width: 22; height: 22; radius: Theme.pixel ? 0 : 6; color: Theme.bg3; clip: true
                     anchors.verticalCenter: parent.verticalCenter
                     Image { anchors.fill: parent; source: Media.art; fillMode: Image.PreserveAspectCrop; smooth: false }
                 }
@@ -113,7 +113,7 @@ PanelWindow {
                 Equalizer { playing: Media.playing; anchors.verticalCenter: parent.verticalCenter }
                 HoverHandler { onHoveredChanged: if (hovered) { win.hoverMedia = true; leaveMedia.stop() } }
             }
-            StatusIcons { anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } }
+            StatusIcons { anchors { right: parent.right; rightMargin: Theme.pixel ? 16 : 20; verticalCenter: parent.verticalCenter } }
         }
 
         // ── now playing, big
@@ -140,9 +140,9 @@ spacing: 12
             }
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 100; height: 8; radius: 0; color: Theme.bg3
+                width: parent.width - 100; height: 8; radius: Theme.pixel ? 0 : 4; color: Theme.bg3
                 Rectangle {
-                    height: parent.height; radius: 2
+                    height: parent.height; radius: Theme.pixel ? 0 : 4
                     width: parent.width * Math.min(1, win.osdKind === "brightness" ? Brightness.value : Audio.muted ? 0 : Audio.volume)
                     Behavior on width { NumberAnimation { duration: Theme.fast } }
                     gradient: Gradient { orientation: Gradient.Horizontal

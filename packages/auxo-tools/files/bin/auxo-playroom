@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""auxo-playroom — Axo's room. He isn't on your desktop any more (unless you want him there), but
+he lives here: pet him, give him a snack, make him dance or nap, dress him up, pick his pet, and
+play his games. He remembers how happy, full and rested he is.
+
+  auxo-playroom          open his room
+  auxo-playroom --pet    open it and pet him straight away
+"""
+import json
+import math
+import os
+import random
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_axo_art as A  # noqa: E402
+import auxo_ui as U  # noqa: E402
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer  # noqa: E402
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel,  # noqa: E402
+                             QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share"), "auxo", "axo-pet.json")
+W, H = 192, 108                       # the room, in pixels (scaled up whole)
+# how fast he gets hungry, sleepy and bored (points an hour, out of 100)
+DECAY = {"happy": 4.0, "full": 6.0, "rest": 3.0}
+LINES = {
+    "pet": ["Hehe, that tickles!", "More pets please.", "I like you.", "*happy beeps*", "Best human."],
+    "snack": ["Crunchy bytes, my favourite!", "Mmm, cookies (the browser kind).", "Om nom nom.", "Thank you!"],
+    "dance": ["Watch this!", "Bit by bit, beat by beat!", "I've been practising.", "Dance break!"],
+    "nap": ["Just five minutes…", "Zzz…", "Wake me up if something compiles."],
+    "full": ["I'm full! Maybe later.", "No more, I'll pop."],
+    "tired": ["I'm a bit sleepy…", "Can we nap?"],
+    "hungry": ["Is it snack time?", "My battery's on empty… snack?"],
+    "hello": ["Hi! Welcome to my room.", "Oh, it's you! Hi!", "You came to visit!"],
+}
+
+
+def load_state():
+    st = {"happy": 80.0, "full": 70.0, "rest": 90.0, "t": time.time(), "pets": 0, "snacks": 0}
+    try:
+        st.update(json.load(open(STATE)))
+    except (OSError, ValueError):
+        pass
+    hours = max(0.0, (time.time() - st.get("t", time.time())) / 3600)
+    for k, rate in DECAY.items():
+        st[k] = max(0.0, min(100.0, st[k] - rate * hours))
+    st["t"] = time.time()
+    return st
+
+
+def save_state(st):
+    try:
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        st["t"] = time.time()
+        with open(STATE, "w") as f:
+            json.dump(st, f)
+    except OSError:
+        pass
+
+
+def axo_cfg():
+    try:
+        import auxo_axo
+        return auxo_axo.load_config(HOME)
+    except Exception:  # noqa: BLE001
+        return {"mode": "off", "outfit": "none", "pet": "none"}
+
+
+def run(*argv):
+    try:
+        subprocess.Popen(list(argv), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
+class Room(QWidget):
+    """The room: a window onto the night sky, a rug, a shelf, his pet, and Axo. Click him to pet him."""
+
+    def __init__(self, play):
+        super().__init__()
+        self.play = play
+        self.setMinimumSize(W * 3, H * 3)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.mood, self.frame, self.until = "wave", 0, time.time() + 2.5
+        self.hearts = []            # [x, y, born]
+        self.food = None            # (x, born)
+        self.zs = []
+        self.ox = self.oy = 0
+        self.strips, self.meta, self.pet_strip = {}, {"moods": {}, "w": 22, "h": 24}, None
+        self.stars = [(random.randrange(18, 74), random.randrange(14, 44), random.random()) for _ in range(18)]
+        self.load_sprites()
+        t = QTimer(self)
+        t.timeout.connect(self.tick)
+        t.start(110)
+        self._t = 0
+
+    def load_sprites(self):
+        cfg = axo_cfg()
+        c = U.colors()
+        key = f"{c['accent']}{c.get('accent2', c['accent'])}-{cfg.get('outfit', 'none')}-{cfg.get('pet', 'none')}".replace("#", "")
+        d = os.path.join(HOME, ".cache/auxo/playroom", key)
+        try:
+            custom = None
+            if cfg.get("outfit") == A.CUSTOM:
+                custom = json.load(open(os.path.join(HOME, ".config/auxo/axo-outfit.json")))
+            if not os.path.exists(os.path.join(d, "axo.json")):
+                A.write_strips(d, c["accent"], c.get("accent2", c["accent"]), outfit=cfg.get("outfit", "none"),
+                               custom=custom, pet=cfg.get("pet", "none"))
+            self.meta = json.load(open(os.path.join(d, "axo.json")))
+            self.strips = {m: QPixmap(os.path.join(d, f"axo-{m}.png")) for m in self.meta["moods"]}
+            p = os.path.join(d, "pet.png")
+            self.pet_strip = QPixmap(p) if cfg.get("pet", "none") != "none" and os.path.exists(p) else None
+        except Exception:  # noqa: BLE001 — no art: the room still draws
+            self.strips = {}
+
+    def act(self, mood, secs=3.0):
+        if mood not in self.strips:
+            mood = "happy" if "happy" in self.strips else "idle"
+        self.mood, self.frame, self.until = mood, 0, time.time() + secs
+
+    def tick(self):
+        self._t += 1
+        if time.time() > self.until:
+            st = self.play.st
+            self.mood = "sleepy" if st["rest"] < 25 else "idle"
+        n = max(1, self.meta["moods"].get(self.mood, 1))
+        if self._t % 2 == 0:
+            self.frame = (self.frame + 1) % n
+        now = time.time()
+        self.hearts = [h for h in self.hearts if now - h[2] < 1.6]
+        if self.food and now - self.food[1] > 2.4:
+            self.food = None
+        if self.mood == "sleepy" and self._t % 6 == 0:
+            self.zs.append([0, now])
+        self.zs = [z for z in self.zs if now - z[1] < 2.2]
+        self.update()
+
+    def axo_rect(self, s):
+        w, h = self.meta["w"], self.meta["h"]
+        x = (W - w) // 2
+        y = 84 - h
+        return QRectF(self.ox + x * s, self.oy + y * s, w * s, h * s)
+
+    def mousePressEvent(self, e):
+        self.play.do("pet")
+
+    def paintEvent(self, _e):
+        s = max(1, min(self.width() // W, self.height() // H))
+        self.ox, self.oy = (self.width() - W * s) // 2, (self.height() - H * s) // 2
+        p = QPainter(self)
+        c = U.colors()
+        acc = QColor(c["accent"])
+        p.fillRect(self.rect(), QColor("#0b0a0d"))
+
+        def px(x, y, w, h, col):
+            p.fillRect(QRectF(self.ox + x * s, self.oy + y * s, w * s, h * s), QColor(col))
+
+        night = time.localtime().tm_hour >= 19 or time.localtime().tm_hour < 7
+        # the wall and the floor
+        px(0, 0, W, 78, "#1b1820")
+        for y in range(0, 78, 6):                    # wallpaper stripes
+            px(0, y, W, 1, "#201c26")
+        px(0, 78, W, 30, "#2a2018")
+        for x in range(0, W, 16):                    # floorboards
+            px(x, 78, 1, 30, "#22190f")
+        px(0, 78, W, 2, "#3a2a1d")
+        # the window: sky, stars or sun, a moon in your accent
+        px(14, 10, 64, 40, "#3a3442")
+        sky = "#0c1430" if night else "#4f86c6"
+        px(16, 12, 60, 36, sky)
+        for (sx, sy, ph) in self.stars if night else []:
+            if (self._t // 4 + int(ph * 10)) % 7:
+                px(sx, sy, 1, 1, "#e8e6f0")
+        mc = acc if night else QColor("#ffd66b")
+        for dy in range(-5, 6):
+            half = int(math.sqrt(max(0, 30 - dy * dy)))
+            px(62 - half, 22 + dy, half * 2, 1, mc.name())
+        px(45, 12, 2, 36, "#3a3442")
+        px(16, 29, 60, 2, "#3a3442")
+        px(12, 50, 68, 3, "#4a4252")
+        # a shelf with books and a plant
+        px(118, 28, 52, 3, "#5a4030")
+        for i, col in enumerate(("#c0392b", "#2e86de", "#27ae60", acc.name(), "#f1c40f")):
+            px(122 + i * 5, 18 + (i % 2) * 2, 4, 10 - (i % 2) * 2, col)
+        px(152, 20, 10, 8, "#7a4a2a")
+        px(150, 14, 4, 6, "#2ecc71")
+        px(156, 12, 4, 8, "#27ae60")
+        px(160, 15, 3, 5, "#2ecc71")
+        # a little PC on a desk (he's a computer helper after all)
+        px(130, 56, 44, 3, "#5a4030")
+        px(134, 59, 3, 19, "#4a3426")
+        px(167, 59, 3, 19, "#4a3426")
+        px(142, 40, 22, 15, "#222028")
+        px(144, 42, 18, 11, acc.darker(150).name())
+        px(146, 44, 8, 1, acc.name())
+        px(146, 47, 12, 1, acc.lighter(130).name())
+        px(150, 55, 6, 1, "#222028")
+        # the rug
+        px(66, 84, 60, 10, acc.darker(260).name())
+        px(68, 86, 56, 6, acc.darker(200).name())
+        for x in range(70, 122, 6):
+            px(x, 88, 3, 1, acc.darker(140).name())
+        # his food bowl, when there's food
+        if self.food:
+            px(108, 82, 10, 3, "#d0d0d8")
+            if time.time() - self.food[1] < 1.6:
+                px(110, 80, 6, 2, "#d9a066")
+        # his pet, beside him
+        if self.pet_strip and not self.pet_strip.isNull():
+            pw, ph = self.meta.get("pw", 12), self.meta.get("ph", 10)
+            n = max(1, self.meta.get("petFrames", 1))
+            fr = self.pet_strip.copy((self._t // 3 % n) * pw, 0, pw, ph)
+            p.drawPixmap(QRectF(self.ox + 64 * s, self.oy + (84 - ph) * s, pw * s, ph * s).toRect(), fr)
+        # Axo (a soft shadow, then him)
+        r = self.axo_rect(s)
+        p.fillRect(QRectF(r.x() + 3 * s, r.bottom() - s, r.width() - 6 * s, 2 * s), QColor(0, 0, 0, 90))
+        strip = self.strips.get(self.mood) or self.strips.get("idle")
+        if strip and not strip.isNull():
+            w, h = self.meta["w"], self.meta["h"]
+            n = max(1, self.meta["moods"].get(self.mood, 1))
+            bob = 1 if self.mood == "dance" and self.frame % 2 else 0
+            img = strip.copy((self.frame % n) * w, 0, w, h)
+            p.drawPixmap(r.translated(0, -bob * s).toRect(), img)
+        # hearts and Zs float up
+        now = time.time()
+        for hx, hy, born in self.hearts:
+            k = now - born
+            y = hy - k * 14
+            for dx, dy in ((0, 0), (1, 0), (3, 0), (4, 0), (0, 1), (1, 1), (2, 1), (3, 1), (4, 1),
+                           (1, 2), (2, 2), (3, 2), (2, 3)):
+                px(hx + dx, int(y) + dy, 1, 1, "#ff5a7a")
+        for _i, born in self.zs:
+            k = now - born
+            f = QFont(U.PIXEL)
+            f.setPixelSize(int(5 * s))
+            p.setFont(f)
+            p.setPen(QColor(220, 220, 255, int(255 * (1 - k / 2.2))))
+            p.drawText(QPointF(self.ox + (104 + k * 6) * s, self.oy + (58 - k * 10) * s), "z")
+        p.end()
+
+
+class Playroom(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Axo")
+        self.setWindowIcon(QIcon.fromTheme("auxo-playroom"))
+        self.resize(1100, 640)
+        self.st = load_state()
+        c = U.colors()
+        self.setStyleSheet(U.qss(c) + f"""
+            QLabel#says {{ background: {c['bg2']}; border: 1px solid {c['line']}; border-radius: 12px;
+                           padding: 10px 14px; font-size: 15px; }}
+            QProgressBar {{ border: none; border-radius: 5px; background: {c['bg3']}; height: 10px; }}
+            QProgressBar::chunk {{ border-radius: 5px; background: {c['accent']}; }}
+            QPushButton#act {{ font-size: 15px; padding: 10px 14px; border-radius: 12px; }}
+        """)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(16, 16, 16, 16)
+        root.setSpacing(16)
+        left = QVBoxLayout()
+        self.room = Room(self)
+        left.addWidget(self.room, 1)
+        self.says = QLabel("")
+        self.says.setObjectName("says")
+        self.says.setWordWrap(True)
+        left.addWidget(self.says)
+        acts = QHBoxLayout()
+        for key, text in (("pet", "Pet him"), ("snack", "Give a snack"), ("dance", "Dance!"), ("nap", "Nap time")):
+            b = QPushButton(text)
+            b.setObjectName("act")
+            b.clicked.connect(lambda _=False, k=key: self.do(k))
+            acts.addWidget(b)
+        left.addLayout(acts)
+        root.addLayout(left, 3)
+
+        side = QVBoxLayout()
+        side.setSpacing(10)
+        title = QLabel("Axo")
+        title.setObjectName("h1")
+        side.addWidget(title)
+        self.bars = {}
+        form = QFormLayout()
+        for key, text in (("happy", "Happy"), ("full", "Full"), ("rest", "Rested")):
+            bar = QProgressBar()
+            bar.setRange(0, 100)
+            bar.setTextVisible(False)
+            self.bars[key] = bar
+            form.addRow(text, bar)
+        side.addLayout(form)
+        cfg = axo_cfg()
+        form2 = QFormLayout()
+        self.outfit = QComboBox()
+        for k, (name, _px) in A.OUTFITS.items():
+            self.outfit.addItem(name, k)
+        if os.path.exists(os.path.join(HOME, ".config/auxo/axo-outfit.json")):
+            self.outfit.addItem("The one I drew", A.CUSTOM)
+        self.outfit.setCurrentIndex(max(0, self.outfit.findData(cfg.get("outfit", "none"))))
+        self.outfit.activated.connect(lambda _i: self.dress("outfit", self.outfit.currentData()))
+        form2.addRow("Outfit", self.outfit)
+        self.petpick = QComboBox()
+        for k, (name, _fr) in A.PETS.items():
+            self.petpick.addItem(name, k)
+        self.petpick.setCurrentIndex(max(0, self.petpick.findData(cfg.get("pet", "none"))))
+        self.petpick.activated.connect(lambda _i: self.dress("pet", self.petpick.currentData()))
+        form2.addRow("His pet", self.petpick)
+        side.addLayout(form2)
+        draw = QPushButton("Draw him an outfit…")
+        draw.clicked.connect(lambda: run("auxo-paint", "--outfit"))
+        side.addWidget(draw)
+        games = QLabel("Play with him")
+        games.setObjectName("h2")
+        side.addWidget(games)
+        for cmd, text in (("auxo-jump", "Axo Jump"), ("auxo-mines", "Minesweeper"), ("auxo-chess", "Chess with Axo")):
+            b = QPushButton(text)
+            b.clicked.connect(lambda _=False, c=cmd: run(c))
+            side.addWidget(b)
+        side.addStretch(1)
+        self.desk = QCheckBox("Let him hang out on my desktop")
+        self.desk.setChecked(cfg.get("mode", "off") != "off")
+        self.desk.toggled.connect(lambda v: run("auxo-axo", "mode", "corner" if v else "off"))
+        side.addWidget(self.desk)
+        note = QLabel("He sits in the corner and says hi now and then. Off by default.")
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        side.addWidget(note)
+        wrap = QWidget()
+        wrap.setLayout(side)
+        wrap.setFixedWidth(300)
+        root.addWidget(wrap)
+        self.refresh()
+        self.say(random.choice(LINES["hello"]))
+        t = QTimer(self)
+        t.timeout.connect(self.drift)
+        t.start(60_000)
+
+    def say(self, text):
+        self.says.setText(text)
+
+    def refresh(self):
+        for k, bar in self.bars.items():
+            bar.setValue(int(self.st[k]))
+
+    def drift(self):
+        """A minute passes: he gets a little hungrier, sleepier and lonelier."""
+        for k, rate in DECAY.items():
+            self.st[k] = max(0.0, self.st[k] - rate / 60)
+        self.refresh()
+        save_state(self.st)
+        if self.st["full"] < 20 and random.random() < 0.3:
+            self.say(random.choice(LINES["hungry"]))
+
+    def do(self, what):
+        st, room = self.st, self.room
+        if what == "pet":
+            st["happy"] = min(100, st["happy"] + 8)
+            st["pets"] = st.get("pets", 0) + 1
+            room.act("happy", 2.2)
+            for _ in range(3):
+                room.hearts.append([random.randrange(int(W / 2) - 10, int(W / 2) + 8), 56, time.time()])
+            self.say(random.choice(LINES["pet"]))
+        elif what == "snack":
+            if st["full"] > 92:
+                room.act("oops", 2)
+                self.say(random.choice(LINES["full"]))
+            else:
+                st["full"] = min(100, st["full"] + 25)
+                st["happy"] = min(100, st["happy"] + 4)
+                st["snacks"] = st.get("snacks", 0) + 1
+                room.food = (108, time.time())
+                room.act("excited", 2.4)
+                self.say(random.choice(LINES["snack"]))
+        elif what == "dance":
+            if st["rest"] < 15:
+                room.act("yawn", 2)
+                self.say(random.choice(LINES["tired"]))
+            else:
+                st["rest"] = max(0, st["rest"] - 6)
+                st["happy"] = min(100, st["happy"] + 10)
+                room.act("dance", 4.5)
+                self.say(random.choice(LINES["dance"]))
+        elif what == "nap":
+            st["rest"] = min(100, st["rest"] + 35)
+            room.act("sleepy", 6)
+            self.say(random.choice(LINES["nap"]))
+        self.refresh()
+        save_state(st)
+
+    def dress(self, kind, value):
+        run("auxo-axo", kind, value)
+        cfg = axo_cfg()
+        cfg[kind] = value                         # draw the new look now, before auxo-axo has saved it
+        QTimer.singleShot(700, self._reload)
+        self.room.act("celebrate" if value != "none" else "wave", 2.5)
+        self.say("Ooh, how do I look?" if value != "none" else "Back to plain old me.")
+
+    def _reload(self):
+        self.room.load_sprites()
+
+
+def main():
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print(__doc__.strip())
+        return 0
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("Axo")
+    app.setDesktopFileName("auxo-playroom")
+    U.setup(app, 10.5)
+    w = Playroom()
+    w.show()
+    if "--pet" in sys.argv:
+        w.do("pet")
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -13,7 +13,7 @@ import re
 
 CONFIG = ".config/auxo/axo.json"
 MODES = ("corner", "walk", "bar", "off")          # where he lives (Settings → Axo)
-DEFAULTS = {"mode": "corner", "talk": True, "ai": False, "aether": True, "tips": True, "corner": "bottom-right",
+DEFAULTS = {"mode": "off", "talk": True, "ai": False, "aether": True, "tips": True, "corner": "bottom-right", "v58": True,
             "outfit": "none", "pet": "none"}
 CORNERS = ("bottom-right", "bottom-left", "top-right", "top-left")
 
@@ -28,10 +28,22 @@ TERMINALS = re.compile(r"^(kitty|foot|alacritty|wezterm|xterm|org\.wezfurlong\.w
 
 def load_config(home):
     cfg = dict(DEFAULTS)
+    saved = {}
     try:
-        cfg.update(json.load(open(os.path.join(home, CONFIG))))
+        saved = json.load(open(os.path.join(home, CONFIG)))
+        cfg.update(saved)
     except (OSError, ValueError):
         pass
+    # 5.8: Axo isn't on the desktop by default any more (play with him in the Axo app). Configs from
+    # before 5.8 that still had the old default ("corner") move off once; pick a place in Settings → Axo.
+    if saved and "v58" not in saved:
+        if saved.get("mode") == "corner":
+            cfg["mode"] = "off"
+        cfg["v58"] = True
+        try:
+            save_config(home, cfg)
+        except OSError:
+            pass
     if cfg.get("mode") not in MODES:
         cfg["mode"] = DEFAULTS["mode"]
     return cfg

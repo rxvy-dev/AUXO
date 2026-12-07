@@ -112,7 +112,8 @@ def build(accent, look=None, wallpaper=None):
               "source": source, "accentName": accent, "wallpaper": wallpaper or "",
               # an Auxo pixel scene (Bloodmoon, the moods): the shell can bring its sky to life
               "scene": bool(wallpaper) and os.path.basename(os.path.realpath(wallpaper)).startswith(("auxo-bloodmoon", "auxo-mood-", "auxo-occasion-")),
-              "font": look.get("ui_font", "Pixelify Sans"), "mono": look.get("mono_font", "Departure Mono"),
+              "font": look.get("ui_font", "Inter"), "mono": look.get("mono_font", "Departure Mono"),
+              "shellStyle": look.get("shell", "rounded"),
               "animations": look.get("animations", "on") == "on", "blur": look.get("blur", "on") == "on"})
     return p
 

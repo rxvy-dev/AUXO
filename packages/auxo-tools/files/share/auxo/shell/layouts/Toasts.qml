@@ -8,9 +8,12 @@ import qs.services
 // New notifications as cards in the corner (Windows: bottom right, Mac: top right); 5 s each.
 PanelWindow {
     id: win
-    readonly property bool top: Config.layout === "mac"
+    readonly property bool top: Config.layout === "mac" || (Config.layout === "bar" && Config.barPosition === "top")
+    screen: Config.mainScreens()[0] || null
     anchors { right: true; top: win.top; bottom: !win.top }
-margins { right: 12; top: 10; bottom: 10 + (Config.layout === "windows" ? 50 : Config.layout === "retro" ? 34 : 0) }
+    margins { right: 12; top: 10 + (Config.layout === "bar" ? Config.barHeight + 14 : 0)
+              bottom: 10 + (Config.layout === "windows" ? 50 : Config.layout === "retro" ? 34
+                            : Config.layout === "bar" ? (Config.barPosition === "bottom" ? Config.barHeight + 14 : Config.dockOn && !Config.dockAutohide ? Config.dockSize + 30 : 0) : 0) }
     implicitWidth: 400
     implicitHeight: Math.max(1, col.implicitHeight)
     exclusionMode: ExclusionMode.Ignore

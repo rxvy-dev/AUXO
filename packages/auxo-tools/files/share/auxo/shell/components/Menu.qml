@@ -16,6 +16,7 @@ PopupWindow {
     function openAt(item) { anchor.item = item; visible = true }
     Panel {
         anchors.fill: parent
+        radius: Theme.pixel ? 0 : 14
         Column {
             id: col
             anchors { fill: parent; margins: 6 }
@@ -24,12 +25,12 @@ Repeater {
                 Rectangle {
                     required property var modelData
                     width: col.width; height: 34; radius: Theme.radius
-                    color: mm.containsMouse ? Theme.accent : "transparent"
+                    color: mm.containsMouse ? (Theme.pixel ? Theme.accent : Theme.selected) : "transparent"
                     Row {
                         anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
 spacing: 10
-                        Icon { name: modelData.icon || "frame"; size: 16; color: mm.containsMouse ? Theme.accentFg : Theme.fg }
-                        PText { text: modelData.t; font.pixelSize: Theme.textS + 1; color: mm.containsMouse ? Theme.accentFg : Theme.fg }
+                        Icon { name: modelData.icon || "frame"; size: 16; color: mm.containsMouse && Theme.pixel ? Theme.accentFg : Theme.fg }
+                        PText { text: modelData.t; font.pixelSize: Theme.textS + 1; color: mm.containsMouse && Theme.pixel ? Theme.accentFg : Theme.fg }
                     }
                     MouseArea { id: mm; anchors.fill: parent; hoverEnabled: true
                                 onClicked: { menu.visible = false; modelData.run() } }

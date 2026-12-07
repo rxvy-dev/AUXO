@@ -4,13 +4,15 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs
+import qs.bar
 import qs.island
 import qs.launcher
 import qs.layouts
 import qs.overlays
 import qs.services
 
-// Auxo 5.5 "Eclipse": the Auxo Shell (Axo lives here now).
+// The Auxo Shell (Axo lives here).
+//   layout "bar":     a floating bar you build yourself + a dock (5.8, the default)
 //   layout "auxo":    the island at the top + the command center (Super)
 //   layout "windows": a taskbar with Start in the middle
 //   layout "mac":     a menu bar and a dock
@@ -25,6 +27,15 @@ ShellRoot {
         model: Config.sky && Theme.scene && Theme.animations && Config.layout !== "retro" && Live.scene === "" ? Quickshell.screens : []
         Sky {}
     }
+    Variants {      // 5.8: the floating bar you build yourself, and the dock (on your main monitor)
+        model: Config.layout === "bar" ? Config.barScreens() : []
+        AuxoBar {}
+    }
+    Variants {
+        model: Config.layout === "bar" && Config.dockOn ? Config.mainScreens() : []
+        Dock {}
+    }
+    LazyLoader { active: Config.layout !== "auxo"; Osd {} }
     Variants {
         model: Config.layout === "auxo" ? Quickshell.screens : []
         Island {}
@@ -48,7 +59,7 @@ ShellRoot {
     LazyLoader { active: Config.layout === "retro"; RetroStart {} }
     Occasion {}
     AxoBuddy {}
-    LazyLoader { active: Config.layout !== "auxo"; ControlPopup { top: Config.layout === "mac" } }
+    LazyLoader { active: Config.layout !== "auxo"; ControlPopup { top: Config.layout === "mac" || (Config.layout === "bar" && Config.barPosition === "top") } }
     LazyLoader { active: Config.layout !== "auxo"; Toasts { } }
 
     Launcher {}
