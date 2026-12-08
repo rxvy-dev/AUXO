@@ -29,11 +29,40 @@ BOARDS = {
                  "dark": ("#6b2a1f", "#3f130d"), "frame": ("#3d1610", "#1f0906"), "inlay": "#e0bc80", "label": "#f0d6a8"},
     "marble": {"name": "Marble", "kind": "marble", "light": ("#eceae6", "#cfcac2"),
                "dark": ("#3b4a52", "#1d272d"), "frame": ("#2d2a28", "#151312"), "inlay": "#b89b5e", "label": "#d9cfbd"},
+    # rendered in Blender (branding/chess3d): a real board photographed from straight above
+    "walnut-photo": {"name": "Walnut & maple (photoreal)", "kind": "photo", "file": "board-walnut.jpg",
+                     "light": ("#e6cfa2", "#c9a873"), "dark": ("#7a4f2c", "#4f2f17"), "frame": ("#4a2c17", "#2a170b"),
+                     "inlay": "#d8b77c", "label": "#e9d3a6"},
+    "marble-photo": {"name": "Marble (photoreal)", "kind": "photo", "file": "board-marble.jpg",
+                     "light": ("#eceae6", "#cfcac2"), "dark": ("#3b4a52", "#1d272d"), "frame": ("#2d2a28", "#151312"),
+                     "inlay": "#b89b5e", "label": "#e6dccb"},
     "tournament": {"name": "Tournament (green & cream)", "kind": "vinyl", "light": ("#eeeed2", "#e4e4c4"),
                    "dark": ("#769656", "#678a49"), "frame": ("#2f3a25", "#1d2516"), "inlay": "#c8c8a0", "label": "#dfe3c8"},
 }
 FLAT = {"auxo": "Auxo (your accent)", "classic": "Classic flat", "retro": "Retro 98", "mono": "Eclipse (black & white)"}
-PIECE_SETS = {"staunton": "Staunton (real-looking)", "pixel": "Pixel (Auxo)"}
+PIECE_SETS = {"photo": "Boxwood & ebony (photoreal)", "staunton": "Staunton (drawn)", "pixel": "Pixel (Auxo)"}
+# the rendered boards and pieces (branding/chess3d/chessset.py)
+ART_DIR = os.environ.get("AUXO_CHESS_ART", "/usr/share/auxo/chess")
+# the rendered board's frame, as a share of its side (chessset.py makes it the same as board_geometry's)
+PHOTO_FRAME = 0.065
+# photoreal pieces stand taller than their square: where their foot is (share of the picture's height)
+# and where it goes in the square (share of the square's height)
+PHOTO_FOOT = (0.75, 0.62)
+
+
+def available(set_or_theme):
+    """Are a rendered set's / board's files there? (Otherwise the app falls back to the drawn ones.)"""
+    if set_or_theme == "photo":
+        return all(os.path.exists(os.path.join(ART_DIR, f"{c}{k}.png")) for c in "wb" for k in "KQRBNP")
+    b = BOARDS.get(set_or_theme)
+    if b and b["kind"] == "photo":
+        return os.path.exists(os.path.join(ART_DIR, b["file"]))
+    return True
+
+
+def foot(set_name):
+    """(where the foot is in the picture, where it goes in the square), as shares of the heights."""
+    return PHOTO_FOOT if set_name == "photo" and available("photo") else (0.5, 0.5)
 
 
 def _c(h, a=255):
@@ -215,6 +244,23 @@ def board_image(theme, size, coords=True, flipped=False):
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    if b["kind"] == "photo" and available(theme):
+        # the render, scaled so its 64 squares land exactly on ours (the frame takes what's left)
+        src = QImage(os.path.join(ART_DIR, b["file"]))
+        inner = src.width() * (1 - 2 * PHOTO_FRAME)
+        k = cell * 8 / inner
+        w = src.width() * k
+        p.save()
+        if flipped:
+            p.translate(size, size)
+            p.rotate(180)
+        p.drawImage(QRectF(x0 - src.width() * PHOTO_FRAME * k, y0 - src.width() * PHOTO_FRAME * k, w, w), src)
+        p.restore()
+        if coords:
+            _engrave(p, b, x0, y0, cell, flipped)
+        p.end()
+        _BOARD_CACHE[key] = img
+        return img
     # the frame: mitred planks, grain running round the board
     fr = _material(theme, "frame", size, 260, 11).scaled(size, max(8, x0 + 2), Qt.AspectRatioMode.IgnoreAspectRatio,
                                                         Qt.TransformationMode.SmoothTransformation)
@@ -299,26 +345,31 @@ def board_image(theme, size, coords=True, flipped=False):
     p.fillRect(QRectF(x0, y0, cell * 8, cell * 8), QBrush(sheen))
     # coordinates engraved in the frame
     if coords:
-        f = QFont("DejaVu Serif")
-        f.setPixelSize(max(9, int(x0 * 0.46)))
-        f.setBold(True)
-        p.setFont(f)
-        for i in range(8):
-            fl = "abcdefgh"[7 - i if flipped else i]
-            rk = str(8 - i if not flipped else i + 1)
-            for dx, dy, col in ((1, 1, _c("#ffffff", 55)), (0, 0, _c("#000000", 150))):
-                p.setPen(col)
-                for rect, t in ((QRectF(x0 + i * cell + dx, y0 + 8 * cell + dy, cell, x0), fl),
-                                (QRectF(dx, y0 + i * cell + dy, x0, cell), rk)):
-                    p.drawText(rect, Qt.AlignmentFlag.AlignCenter, t)
-            p.setPen(_c(b["label"], 210))
-            p.drawText(QRectF(x0 + i * cell, y0 + 8 * cell + 0.5, cell, x0), Qt.AlignmentFlag.AlignCenter, fl)
-            p.drawText(QRectF(0, y0 + i * cell + 0.5, x0, cell), Qt.AlignmentFlag.AlignCenter, rk)
+        _engrave(p, b, x0, y0, cell, flipped)
     p.end()
     if len(_BOARD_CACHE) > 8:
         _BOARD_CACHE.clear()
     _BOARD_CACHE[key] = img
     return img
+
+
+def _engrave(p, b, x0, y0, cell, flipped):
+    """a–h and 1–8, cut into the frame."""
+    f = QFont("DejaVu Serif")
+    f.setPixelSize(max(9, int(x0 * 0.46)))
+    f.setBold(True)
+    p.setFont(f)
+    for i in range(8):
+        fl = "abcdefgh"[7 - i if flipped else i]
+        rk = str(8 - i if not flipped else i + 1)
+        for dx, dy, col in ((1, 1, _c("#ffffff", 55)), (0, 0, _c("#000000", 150))):
+            p.setPen(col)
+            for rect, t in ((QRectF(x0 + i * cell + dx, y0 + 8 * cell + dy, cell, x0), fl),
+                            (QRectF(dx, y0 + i * cell + dy, x0, cell), rk)):
+                p.drawText(rect, Qt.AlignmentFlag.AlignCenter, t)
+        p.setPen(_c(b["label"], 210))
+        p.drawText(QRectF(x0 + i * cell, y0 + 8 * cell + 0.5, cell, x0), Qt.AlignmentFlag.AlignCenter, fl)
+        p.drawText(QRectF(0, y0 + i * cell + 0.5, x0, cell), Qt.AlignmentFlag.AlignCenter, rk)
 
 
 # ── Staunton pieces ─────────────────────────────────────────────────────────────────────────────
@@ -562,7 +613,14 @@ def piece_pixmap(p, set_name, cell):
     key = (p, set_name, cell)
     if key in _PIECE_CACHE:
         return _PIECE_CACHE[key]
-    if set_name == "pixel":
+    if set_name == "photo" and not available("photo"):
+        set_name = "staunton"
+    if set_name == "photo":
+        # the rendered piece: 1¼ squares wide and 2½ tall (it stands taller than its square)
+        src = QImage(os.path.join(ART_DIR, ("w" if p.isupper() else "b") + p.upper() + ".png"))
+        pm = QPixmap.fromImage(src.scaled(int(cell * 1.25), int(cell * 2.5), Qt.AspectRatioMode.IgnoreAspectRatio,
+                                          Qt.TransformationMode.SmoothTransformation))
+    elif set_name == "pixel":
         px = max(2, cell // 14)
         pm = QPixmap.fromImage(pixel_image(p, px))
     else:

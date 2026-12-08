@@ -114,12 +114,13 @@ fi
 # Only on installs with a desktop; a package that isn't there is skipped.
 if [[ ! "$(conf DESKTOP)" =~ ^(none|)$ ]]; then
   need=()
-  for p in python3-pyqt6-multimedia python3-pyqt6-dbus python3-mutagen; do
+  # 5.10: Auxo Chess's 3D view (Qt Quick 3D)
+  for p in python3-pyqt6-multimedia python3-pyqt6-dbus python3-mutagen python3-pyqt6-declarative qt6-quick3d; do
     xbps-query "$p" >/dev/null 2>&1 || need+=("$p")
   done
   if (( ${#need[@]} )); then
-    step "New in Auxo 5.7"
-    $SUDO xbps-install -y "${need[@]}" || note "couldn't install ${need[*]} (Auxo Music needs them)"
+    step "What the new apps need"
+    $SUDO xbps-install -y "${need[@]}" || note "couldn't install ${need[*]} (Auxo Music and Chess's 3D view need them)"
   fi
 fi
 

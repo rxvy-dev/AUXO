@@ -33,7 +33,7 @@ from PyQt6.QtGui import (QBrush, QColor, QFont, QKeySequence, QPainter, QPainter
                          QPolygonF, QShortcut)
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,  # noqa: E402
                              QFormLayout, QHBoxLayout, QLabel, QListWidget, QMenu, QMessageBox, QPushButton,
-                             QSizePolicy, QVBoxLayout, QWidget)
+                             QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 try:
     from PyQt6.QtMultimedia import QSoundEffect  # noqa: E402
@@ -57,8 +57,8 @@ DEFAULTS = {
     "autoqueen": False,         # promote to a queen without asking
     "talk": True,               # Axo's speech bubble
     "desktop": False,           # Axo on the desktop says it too (auxo-axo say)
-    "theme": "walnut",          # a real board (auxo_chess_art.BOARDS) or a flat one (auxo, classic, retro, mono)
-    "pieces": "staunton",       # staunton (real-looking) or pixel
+    "theme": "walnut-photo",    # a real board (auxo_chess_art.BOARDS: photoreal or drawn) or a flat one
+    "pieces": "photo",          # photo (rendered boxwood & ebony), staunton (drawn) or pixel
     "speed": "natural",         # instant, natural (a little pause, like he's thinking)
     "flip": False,              # look at the board from black's side
     "sound": True,              # pieces knock on the board
@@ -79,6 +79,15 @@ def load_conf():
         pass
     if c["theme"] not in THEMES:
         c["theme"] = DEFAULTS["theme"]
+    # 5.10: the photoreal set and board. Anyone still on 5.7's defaults gets them once.
+    if not c.get("v510"):
+        if c["theme"] == "walnut" and c["pieces"] == "staunton":
+            c["theme"], c["pieces"] = "walnut-photo", "photo"
+        c["v510"] = True
+    if not ART.available(c["pieces"]):
+        c["pieces"] = "staunton"
+    if not ART.available(c["theme"]):
+        c["theme"] = "walnut"
     return c
 
 
@@ -196,6 +205,12 @@ class Board(QWidget):
     def pix(self, p, cell):
         return ART.piece_pixmap(p, self.game.conf["pieces"], cell)
 
+    def draw_piece(self, qp, p, x, y, cell):
+        """A piece on the square at (x, y): photoreal ones stand on their foot, taller than the square."""
+        pm = self.pix(p, cell)
+        at, to = ART.foot(self.game.conf["pieces"])
+        qp.drawPixmap(int(x + (cell - pm.width()) / 2), int(y + cell * to - pm.height() * at), pm)
+
     # moves slide
     def animate(self, before, m):
         if not self.game.conf["animate"] or not self.isVisible():
@@ -263,17 +278,14 @@ class Board(QWidget):
             qp.drawEllipse(r)
         # pieces
         moving = {a[3] for a in self.anims}
-        for s, p in enumerate(pos.b):
-            if p == "." or (self.drag and self.drag[0] == s) or s in moving:
-                continue
-            r = self.rect_of(s)
-            pm = self.pix(p, cell)
-            qp.drawPixmap(r.x() + (cell - pm.width()) // 2, r.y() + (cell - pm.height()) // 2, pm)
+        # back to front: a tall piece is overlapped by the one in front of it
+        todo = [(self.rect_of(s).y(), self.rect_of(s).x(), p) for s, p in enumerate(pos.b)
+                if not (p == "." or (self.drag and self.drag[0] == s) or s in moving)]
         for p, a, b, _t in self.anims:
-            t = self.anim_t
-            pt = a + (b - a) * t
-            pm = self.pix(p, cell)
-            qp.drawPixmap(int(pt.x()) + (cell - pm.width()) // 2, int(pt.y()) + (cell - pm.height()) // 2, pm)
+            pt = a + (b - a) * self.anim_t
+            todo.append((pt.y(), pt.x(), p))
+        for y, x, p in sorted(todo, key=lambda t: t[0]):
+            self.draw_piece(qp, p, x, y, cell)
         # where the picked piece can go
         if g.conf["legal"] and self.sel is not None and g.live():
             for m in g.legal:
@@ -387,6 +399,10 @@ class Board(QWidget):
         if e.button() == Qt.MouseButton.RightButton:
             self.rpress = s
             return
+        self.press_square(s, pt)
+
+    def press_square(self, s, pt=None):
+        """A click on square s (from the 2D board, or the 3D view with no drag)."""
         self.arrows, self.marks = [], set()
         g = self.game
         g.hint_arrow = None
@@ -402,7 +418,8 @@ class Board(QWidget):
         p = g.pos.b[s]
         if p != "." and (p.isupper() == (g.pos.turn == "w")):
             self.sel = s
-            self.drag = (s, pt)
+            if pt is not None:
+                self.drag = (s, pt)
         else:
             self.sel = None
         self.update()
@@ -710,7 +727,11 @@ class Game(QWidget):
         self.board.moved.connect(self.you_moved)
         self.evalbar = EvalBar(self)
         root.addWidget(self.evalbar)
-        root.addWidget(self.board, 3)
+        # the board, flat (2D) or the real set in 3D (Qt Quick 3D, made when first asked for)
+        self.views = QStackedWidget()
+        self.views.addWidget(self.board)
+        self.view3d = None
+        root.addWidget(self.views, 3)
 
         side = QVBoxLayout()
         side.setSpacing(10)
@@ -773,9 +794,12 @@ class Game(QWidget):
         side.addLayout(row)
         row = QHBoxLayout()
         self.b_flip = QPushButton("Flip board")
+        self.b_3d = QPushButton("3D view")
+        self.b_3d.setCheckable(True)
+        self.b_3d.setToolTip("The real set on its board in 3D: drag to walk round it, scroll to come closer")
         self.b_pgn = QPushButton("Save PGN")
         self.b_copy = QPushButton("Copy PGN")
-        for b in (self.b_flip, self.b_pgn, self.b_copy):
+        for b in (self.b_flip, self.b_3d, self.b_pgn, self.b_copy):
             row.addWidget(b)
         side.addLayout(row)
         self.b_new.clicked.connect(lambda: self.new_game())
@@ -784,6 +808,9 @@ class Game(QWidget):
         self.b_resign.clicked.connect(self.resign)
         self.b_set.clicked.connect(self.settings)
         self.b_flip.clicked.connect(self.flip)
+        self.b_3d.toggled.connect(self.set_3d)
+        if self.conf.get("view3d"):                         # it opens the way you left it
+            QTimer.singleShot(0, lambda: self.b_3d.setChecked(True))
         self.b_pgn.clicked.connect(self.save_pgn)
         self.b_copy.clicked.connect(self.copy_pgn)
         self.level_label = QLabel("")
@@ -1090,6 +1117,30 @@ class Game(QWidget):
         self.say(C.axo_line("resign", self.rng), "happy")
         self.game_over()
 
+    def set_3d(self, on):
+        """Switch between the flat board and the 3D one (installing what it needs, once, if asked)."""
+        import auxo_chess3d
+        if on and self.view3d is None:
+            missing = auxo_chess3d.available()
+            if missing:
+                if missing == "auxo-tools":
+                    QMessageBox.information(self, "Auxo Chess", "The 3D set isn't installed. Update Auxo (auxo-update).")
+                elif QMessageBox.question(self, "Auxo Chess", "The 3D view needs Qt Quick 3D (" + missing + ", about 30 MB). "
+                                          "Install it now? (asks for your password)") == QMessageBox.StandardButton.Yes:
+                    import subprocess
+                    r = subprocess.run(["pkexec", "xbps-install", "-Sy"] + missing.split())
+                    if r.returncode == 0:
+                        QMessageBox.information(self, "Auxo Chess", "Done. Open Auxo Chess again to play in 3D.")
+                self.b_3d.blockSignals(True)
+                self.b_3d.setChecked(False)
+                self.b_3d.blockSignals(False)
+                return
+            self.view3d = auxo_chess3d.make(self.board)
+            self.views.addWidget(self.view3d)
+        self.views.setCurrentWidget(self.view3d if on else self.board)
+        self.conf["view3d"] = bool(on)
+        save_conf(self.conf)
+
     def flip(self):
         self.conf["flip"] = not self.conf["flip"]
         save_conf(self.conf)
@@ -1183,7 +1234,11 @@ class Game(QWidget):
         qp = QPainter(img)
         qp.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         for i, p in enumerate(gone):
-            qp.drawPixmap(i * (size - 10), 0, ART.piece_pixmap(p, self.conf["pieces"], size))
+            pm = ART.piece_pixmap(p, self.conf["pieces"], size)
+            if pm.height() > size:                       # a tall photoreal piece: fit it in the strip
+                pm = pm.scaledToHeight(int(size * 1.25), Qt.TransformationMode.SmoothTransformation)
+                pm = pm.copy(0, max(0, pm.height() - size - 2), pm.width(), size)
+            qp.drawPixmap(i * (size - 10), 0, pm)
         # material lead of the side that took these
         mat = lambda w: sum(C.VALUE[p.upper()] for p in self.pos.b if p != "." and p.isupper() == w)  # noqa: E731
         lead = (mat(not white_side) - mat(white_side)) // 100

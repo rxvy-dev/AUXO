@@ -174,8 +174,42 @@ for theme in M.THEMES:
 check("every board theme draws", True)
 print("▲ the real boards, the clock, looking back, PGN")
 import auxo_chess_art as ART  # noqa: E402
-check("five real boards and the flat ones", set(ART.BOARDS) == {"walnut", "ebony", "rosewood", "marble", "tournament"}
+check("five drawn boards, two photoreal ones and the flat ones",
+      set(ART.BOARDS) == {"walnut", "ebony", "rosewood", "marble", "tournament", "walnut-photo", "marble-photo"}
       and {"auxo", "classic", "retro", "mono"} <= set(M.THEMES))
+print("▲ 5.10: the photoreal set and the 3D view")
+ART.ART_DIR = os.path.join(PKG, "share/auxo/chess")
+check("the rendered pieces and boards ship with Auxo", ART.available("photo") and ART.available("walnut-photo")
+      and ART.available("marble-photo"))
+check("new games: the photoreal board and pieces", M.DEFAULTS["pieces"] == "photo" and M.DEFAULTS["theme"] == "walnut-photo")
+tall = ART.piece_pixmap("K", "photo", 80)
+check("a photoreal piece stands taller than its square (1¼ × 2½) and has a see-through background",
+      tall.width() == 100 and tall.height() == 200 and tall.toImage().pixelColor(2, 2).alpha() == 0)
+check("…light boxwood and dark ebony", tall.toImage().pixelColor(50, 140).lightness() >
+      ART.piece_pixmap("k", "photo", 80).toImage().pixelColor(50, 140).lightness() + 40)
+check("…its foot lands in its own square", ART.foot("photo") == ART.PHOTO_FOOT and ART.foot("staunton") == (0.5, 0.5))
+pimg = ART.board_image("walnut-photo", 600)
+px0, py0, pcell = ART.board_geometry(600)
+check("the photoreal board: its squares on the app's squares (a1 dark, b1 light)",
+      pimg.pixelColor(px0 + pcell // 2, py0 + 7 * pcell + pcell // 2).lightness() + 40
+      < pimg.pixelColor(px0 + pcell + pcell // 2, py0 + 7 * pcell + pcell // 2).lightness())
+import auxo_chess3d as C3  # noqa: E402
+start = C.Position.start()
+sl = C3.track(None, start.b)
+check("3D: one slot per piece", len(sl) == 32 and all(start.b[x["sq"]] == x["p"] for x in sl))
+p2 = start.play(start.parse("e2e4"))
+sl2 = C3.track(sl, p2.b)
+moved = [a for a, b2 in zip(sl, sl2) if a["sq"] != b2["sq"]]
+check("3D: a move moves that piece's slot (so it slides)", len(moved) == 1 and moved[0]["sq"] == 12
+      and [x for x in sl2 if x["sq"] == 28][0]["p"] == "P")
+cap = C.Position.from_fen("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1")
+s1 = C3.track(None, cap.b)
+s2 = C3.track(s1, cap.play(cap.parse("e4d5")).b)
+check("3D: a taken piece leaves the board", sum(1 for x in s2 if x["sq"] < 0) == 1
+      and [x for x in s2 if x["sq"] == 35][0]["p"] == "P")
+check("3D: the view's scene ships", os.path.exists(os.path.join(ART.ART_DIR, "board3d.qml"))
+      and all(os.path.exists(os.path.join(ART.ART_DIR, f"{c}-{k}.glb")) for c in "wb"
+              for k in ("king", "queen", "rook", "bishop", "knight", "pawn")))
 img = ART.board_image("walnut", 600)
 x0, y0, cell = ART.board_geometry(600)
 dark, light = img.pixelColor(x0 + cell + cell // 2, y0 + cell // 2), img.pixelColor(x0 + cell // 2, y0 + cell // 2)
