@@ -59,6 +59,10 @@ if (( ok )); then
   echo "booted — waiting 40s for the text installer on tty1, then a screenshot"
   sleep 40
   check "auxo: starting the installer" "the installer started on tty1"
+  # 5.10: which installer is up: Auxo Setup (full screen) or the text installer it fell back to, and why
+  grep -a -E "auxo: (starting Auxo Setup|Auxo Setup)|auxo-setup: " "$LOG" | head -30 | sed 's/^/  /'
+  if grep -aq "auxo: Auxo Setup is on the screen" "$LOG"; then echo "  ✓ Auxo Setup is on the screen (full screen)"
+  else echo "  · Auxo Setup didn't come up here: the text installer instead (see above)"; fi
   sed -n '/auxo: tty1 screen/,/auxo: end of screen/p' "$LOG" | head -60
   if grep -q "auxo: the installer exited" "$LOG"; then echo "  ✗ the installer quit: $(grep -a 'auxo: the installer exited' "$LOG" | tail -1)"; fail=1; fi
   qmp "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$OUT/screen.ppm\"}}"

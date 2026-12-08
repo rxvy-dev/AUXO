@@ -449,6 +449,8 @@ def real_gpu():
     """A real graphics driver (not a VM's or the firmware framebuffer): the full effects. Otherwise the
     scene is drawn in software, so Setup leaves out the glow, the depth of field and the antialiasing."""
     import glob
+    if os.environ.get("LIBGL_ALWAYS_SOFTWARE") or os.environ.get("AUXO_SETUP_LITE") == "1":
+        return False
     for card in glob.glob("/sys/class/drm/card[0-9]"):
         try:
             if os.path.basename(os.path.realpath(os.path.join(card, "device", "driver"))) in GPU_DRIVERS:
@@ -466,7 +468,7 @@ def main(demo=False, shots=None):
     setup = Setup(demo)
     view = QQuickView()
     view.rootContext().setContextProperty("setup", setup)
-    view.rootContext().setContextProperty("lite", not real_gpu() and not shots and os.environ.get("AUXO_SETUP_LITE") != "0")
+    view.rootContext().setContextProperty("lite", not real_gpu() and not shots)
     view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
     view.setSource(QUrl.fromLocalFile(QML))
     if view.errors():

@@ -19,13 +19,26 @@ fi
 # 5.10: Auxo Setup first: full screen, drawn straight on the display (Qt on KMS/EGL, no desktop).
 # The text installer runs instead when you boot with auxo.text, when you pick it in Setup (exit 3),
 # or when the graphics can't start (any other failure).
+# A graphics card Mesa can't drive in 3D (a VM's, or one too new for the open drivers) gets a second go,
+# drawn in software (llvmpipe): slower, but Setup draws a lighter scene there.
+setup() {
+    QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_ALWAYS_SET_MODE=1 QT_QPA_EGLFS_HIDECURSOR=0 "$@" \
+        auxo-installer --setup 2>>/tmp/auxo-setup.log
+}
 rc=1
 if ! grep -qw auxo.text /proc/cmdline; then
     echo "auxo: starting Auxo Setup (full screen)" > /dev/ttyS0 2>/dev/null
-    QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_ALWAYS_SET_MODE=1 QT_QPA_EGLFS_HIDECURSOR=0 \
-        auxo-installer --setup 2>/tmp/auxo-setup.log
+    setup env
     rc=$?
-    [ "$rc" = 0 ] || echo "auxo: Auxo Setup exited (code $rc): the text installer instead" > /dev/ttyS0 2>/dev/null
+    if [ "$rc" != 0 ] && [ "$rc" != 3 ]; then
+        echo "auxo: Auxo Setup exited (code $rc); again, drawn in software" > /dev/ttyS0 2>/dev/null
+        setup env LIBGL_ALWAYS_SOFTWARE=1 AUXO_SETUP_LITE=1
+        rc=$?
+    fi
+    if [ "$rc" != 0 ]; then
+        echo "auxo: Auxo Setup exited (code $rc): the text installer instead" > /dev/ttyS0 2>/dev/null
+        tail -n 12 /tmp/auxo-setup.log 2>/dev/null | sed 's/^/auxo-setup: /' > /dev/ttyS0 2>/dev/null
+    fi
 fi
 if [ "$rc" != 0 ]; then
     chvt 1 2>/dev/null; clear
