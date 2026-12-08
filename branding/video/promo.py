@@ -142,7 +142,7 @@ _VIG = {}
 
 
 def watermark(canvas, alpha=0.75):
-    text_block(canvas, ["auxo linux *5.10*"], H - 300, size=40, weight="Bold", fill=(230, 220, 220), alpha=alpha)
+    text_block(canvas, ["auxo*linux*.com"], H - 300, size=40, weight="Bold", fill=(230, 220, 220), alpha=alpha)
 
 
 # ── encoding ───────────────────────────────────────────────────────────────────────────────────────
@@ -295,7 +295,7 @@ def update_scenes(A):
         vignette(c, 90)
         text_block(c, ["*new wallpapers*"], 300, 92, "Black")
         text_block(c, [name], 420, 56, "Bold", fill=(235, 228, 228))
-        text_block(c, ["free download: github.com/rxvy-dev/AUXO"], 1440, 38, "Bold", fill=(230, 220, 220), alpha=0.9)
+        text_block(c, ["free download: *auxolinux.com*"], 1440, 46, "Black", fill=(245, 240, 240), alpha=1.0, stroke=4)
         return c
 
     # 8 · the chess smash, straight from the 3D table (same clock as chesscap.py)
@@ -365,7 +365,7 @@ def update_scenes(A):
         text_block(c, ["update now"], 330, 96, "Black", alpha=clamp(pop(t, 0)))
         if t >= BAR:
             text_block(c, ["*Auxo Linux 5.10 Ember*"], 1000, 68, "Black", alpha=clamp(k))
-            text_block(c, ["github.com/rxvy-dev/AUXO"], 1100, 46, "Bold", fill=(235, 228, 228), alpha=clamp(k))
+            text_block(c, ["auxolinux.com"], 1100, 64, "Black", fill=(245, 240, 240), alpha=clamp(k))
         return c
 
     return [
@@ -445,7 +445,7 @@ def main():
             break
         start += sc.seconds
     hit = start + 20.625 if kind == "all" else 20.625
-    M.save(music, M.make(bars=bars, drop=2, hits=[hit], seed={"update": 7, "chess": 11, "all": 9}[kind]))
+    M.save(music, M.make_smooth(bars=bars, drop=2, hits=[hit], seed={"update": 7, "chess": 11, "all": 9}[kind]))
     build(scenes, out, music, work, only)
 
 

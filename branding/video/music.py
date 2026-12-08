@@ -1,4 +1,5 @@
-"""Music for Auxo's videos, synthesized from nothing (no samples, no one else's music): dark synthwave / phonk.
+"""Music for Auxo's videos, synthesized from nothing (no samples, no one else's music).
+--style smooth (the default): calm dark synthwave with a melody. --style phonk: the busy one.
 
   python3 music.py OUT.wav --bars 16 [--bpm 128] [--drop 4] [--hits 9.5,22.1] [--seed 5]
 
@@ -187,6 +188,98 @@ def make(bars=16, bpm=128, drop=4, hits=(), seed=5, fade_in=True):
     return stereo
 
 
+def tri(f, n):
+    t = np.arange(n) / SR
+    return 2 * np.abs(2 * ((t * f) % 1.0) - 1) - 1
+
+
+def space(x, mix=0.25):
+    """A soft room: a few spread echoes, darkened (a cheap reverb)."""
+    out = x.copy()
+    for d, g in ((0.031, 0.5), (0.047, 0.42), (0.071, 0.35), (0.113, 0.27), (0.167, 0.2), (0.241, 0.14)):
+        k = int(d * SR)
+        out[k:] += x[:-k] * g
+    return x * (1 - mix) + lp(out, 3500) * mix
+
+
+def make_smooth(bars=16, bpm=128, drop=2, hits=(), seed=9):
+    """Smooth dark synthwave: half-time drums, a warm pad, a soft plucked arp, a sub bass and a melody.
+    Calmer than make(): nothing busy in the highs, so it doesn't wear on you."""
+    rng = np.random.default_rng(seed)
+    beat = 60 / bpm
+    bar = 4 * beat
+    total = bars * bar + 3.0
+    n = int(total * SR)
+    drums, bass, pad_t, keys, lead, fx = (np.zeros(n) for _ in range(6))
+    side = np.ones(n)
+    chords = [(57, (57, 60, 64, 69)), (53, (53, 57, 60, 65)), (48, (52, 55, 60, 64)), (55, (55, 59, 62, 67))]
+    # the melody: two bars, answered by two more (beats from the bar start, MIDI note, beats long)
+    tune = [[(0, 76, 1.5), (1.5, 74, 0.5), (2, 72, 2)], [(0, 69, 3), (3, 72, 1)],
+            [(0, 72, 1.5), (1.5, 74, 0.5), (2, 76, 1), (3, 79, 1)], [(0, 74, 4)]]
+    k = kick()
+    k = lp(k, 2500)
+    for b in range(bars):
+        t0 = b * bar
+        root, notes = chords[b % 4]
+        on = b >= drop
+        ln = int(bar * SR)
+        # pad: slow, warm, detuned; it opens up at the drop
+        pad = sum(saw(midi(m), ln, d, rng) for m in notes for d in (-0.005, 0.0, 0.005))
+        pad = lp(pad, 1100 if on else 600 + 120 * b) * env(ln, 0.35, 3.0, 0.85, 0.4, bar - 0.05) * 0.035
+        place(pad_t, pad, t0)
+        # keys: a soft pluck on the 8ths, going up and down the chord
+        order = [0, 2, 1, 3, 2, 1, 3, 2]
+        for e8 in range(8):
+            m = notes[order[e8]] + 12
+            ln2 = int(beat * 1.5 * SR)
+            note = (tri(midi(m), ln2) * 0.7 + saw(midi(m), ln2) * 0.3) * env(ln2, 0.003, 0.22, 0.0)
+            place(keys, lp(note, 2200 if on else 1300) * (0.06 if on else 0.045), t0 + e8 * beat / 2)
+        if not on:
+            continue
+        # drums, half-time: kick on 1 and the "and" of 2, the clap on 3, quiet swung hats
+        for kb in (0, 1.5):
+            place(drums, k, t0 + kb * beat, 0.85)
+            i0 = int((t0 + kb * beat) * SR)
+            dk = np.minimum(1, 0.35 + np.arange(int(0.35 * SR)) / (0.35 * SR) * 0.65)
+            side[i0:i0 + len(dk)] = np.minimum(side[i0:i0 + len(dk)], dk[:max(0, n - i0)])
+        place(drums, lp(clap(rng), 6000), t0 + 2 * beat, 0.55)
+        for e8 in range(8):
+            swing = 0.06 * beat if e8 % 2 else 0.0
+            place(drums, lp(hat(rng, open_=(e8 == 7)), 11000), t0 + e8 * beat / 2 + swing, 0.32 if e8 % 2 else 0.22)
+        # sub bass: the root, held, a soft sine with a little grit
+        ln3 = int(bar * SR)
+        tt = np.arange(ln3) / SR
+        sub = np.sin(2 * np.pi * midi(root - 24) * tt) + 0.25 * np.tanh(2 * np.sin(2 * np.pi * midi(root - 12) * tt))
+        place(bass, sub * env(ln3, 0.02, 2.0, 0.8, 0.1, bar - 0.08) * 0.3, t0)
+        # the melody, from the drop on, then every other phrase lifted an octave
+        phrase = tune[(b - drop) % 4]
+        up = 12 if ((b - drop) // 4) % 2 else 0
+        for st, m, dur in phrase:
+            ln4 = int(dur * beat * SR)
+            tt4 = np.arange(ln4) / SR
+            f = midi(m + up) * (1 + 0.004 * np.sin(2 * np.pi * 5.2 * tt4) * np.clip(tt4 * 3, 0, 1))   # a gentle vibrato
+            ph = 2 * np.pi * np.cumsum(f) / SR
+            tone = (np.sin(ph) + 0.35 * np.sin(2 * ph) + 0.12 * np.sin(3 * ph))
+            tone = tone * env(ln4, 0.04, 0.6, 0.6, 0.12, dur * beat - 0.06) * 0.07
+            place(lead, tone, t0 + st * beat)
+    if drop > 0:
+        place(fx, riser(rng, bar * 1.0) * 0.6, (drop - 1) * bar)
+        place(fx, lp(impact(rng), 5000) * 0.7, drop * bar)
+    for h in hits:
+        place(fx, lp(impact(rng), 6000) * 0.85, h)
+    mix = drums + (bass + space(pad_t, 0.35) + space(keys, 0.3)) * side + space(lead, 0.3) + fx
+    mix = hp(mix, 30)
+    mix /= max(1e-9, np.abs(mix).max())
+    mix = np.tanh(mix * 1.3) / np.tanh(1.3)
+    mix[:int(0.5 * SR)] *= np.linspace(0, 1, int(0.5 * SR))
+    end = int(bars * bar * SR)
+    mix[end:] *= np.exp(-np.arange(n - end) / SR * 1.8)
+    mix /= max(1e-9, np.abs(mix).max()) / 0.85
+    left = mix
+    right = np.roll(mix, int(0.0009 * SR)) * 0.98
+    return np.stack([left, right], axis=1)
+
+
 def save(path, stereo):
     data = (np.clip(stereo, -1, 1) * 32767).astype("<i2")
     with wave.open(path, "wb") as w:
@@ -204,9 +297,10 @@ def main():
     ap.add_argument("--drop", type=int, default=4)
     ap.add_argument("--hits", default="")
     ap.add_argument("--seed", type=int, default=5)
+    ap.add_argument("--style", choices=("smooth", "phonk"), default="smooth")
     a = ap.parse_args()
     hits = [float(x) for x in a.hits.split(",") if x]
-    save(a.out, make(a.bars, a.bpm, a.drop, hits, a.seed))
+    save(a.out, (make_smooth if a.style == "smooth" else make)(a.bars, a.bpm, a.drop, hits, a.seed))
     print(a.out, f"{a.bars * 4 * 60 / a.bpm:.2f}s")
 
 
