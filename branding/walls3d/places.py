@@ -120,52 +120,10 @@ def text(body, size, loc, rot, m, font=None, extrude=0.01, align="CENTER"):
     return ob
 
 
-def person(x, y, seat_z, facing=0.0, scale=1.0, standing=False, seed=0):
-    """A person, from behind or the front: soft metaball body, head, shoulders and arms; out of focus they
-    read as people (they're there for the room, not for close-ups)."""
-    rnd = random.Random(seed)
-    mb = bpy.data.metaballs.new("person")
-    mb.resolution = 0.03
-    mb.render_resolution = 0.015
-    mb.threshold = 0.5
-    ob = bpy.data.objects.new("person", mb)
-    bpy.context.collection.objects.link(ob)
-    base = 0.0 if standing else seat_z
-    s = scale
-
-    def el(kind, co, r, size=None):
-        e = mb.elements.new(type=kind)
-        e.co = co
-        e.radius = r
-        if size:
-            e.size_x, e.size_y, e.size_z = size
-        return e
-    hip = (0.95 if standing else 0.1)
-    el("ELLIPSOID", (0, 0, hip * s), 0.3 * s, (0.8, 0.6, 0.6))                         # hips
-    el("ELLIPSOID", (0, 0.02, (hip + 0.3) * s), 0.32 * s, (0.78, 0.5, 0.95))           # torso
-    el("ELLIPSOID", (0, 0.03, (hip + 0.5) * s), 0.2 * s, (1.9, 0.75, 0.55))            # shoulders
-    el("ELLIPSOID", (0, 0.02, (hip + 0.64) * s), 0.11 * s, (0.8, 0.8, 1.2))            # neck
-    el("ELLIPSOID", (0, 0.0, (hip + 0.8) * s), 0.15 * s, (0.8, 0.88, 1.0))             # head
-    if rnd.random() < 0.6:                                                              # hair
-        el("ELLIPSOID", (0, 0.035, (hip + 0.76) * s), 0.15 * s, (0.85, 0.75, 1.15 + rnd.random() * 0.6))
-    for side in (-1, 1):                                                                # arms, forward to the counter
-        el("ELLIPSOID", (side * 0.24 * s, -0.06 * s, (hip + 0.33) * s), 0.09 * s, (0.75, 1.0, 2.2))
-        el("ELLIPSOID", (side * 0.2 * s, -0.2 * s, (hip + 0.2) * s), 0.075 * s, (0.8, 2.0, 0.8))
-    if standing:
-        for side in (-1, 1):
-            el("ELLIPSOID", (side * 0.1 * s, 0, 0.45 * s), 0.11 * s, (1, 1, 4.2))
-    ob.location = (x, y, base)
-    ob.rotation_euler = (0, 0, facing)
-    cloth = mat(f"cloth{seed}", rnd.choice(((0.015, 0.015, 0.02, 1), (0.03, 0.02, 0.018, 1), (0.01, 0.012, 0.02, 1),
-                                            (0.04, 0.01, 0.01, 1))), rough=0.8)
-    ob.data.materials.append(cloth)
-    return ob
-
-
 # ── the bar ───────────────────────────────────────────────────────────────────────────────────
 def bar(sc):
-    """A dim bar at night: a red AUXO LINUX LED sign on the brick wall, bottles glowing on the shelves,
-    people at the counter, warm lamps."""
+    """A dim bar after closing: a red AUXO LINUX LED sign on the brick wall, bottles glowing on the shelves,
+    empty stools, warm lamps."""
     rnd = random.Random(7)
     sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.002, 0.0015, 0.0012, 1)
     plane(30, m=wood("floor", (0.01, 0.006, 0.004, 1), (0.03, 0.016, 0.01, 1), rough=0.5, coat=0.2))
@@ -205,13 +163,9 @@ def bar(sc):
         bevel=0.01)
     metal = mat("brass", (0.8, 0.55, 0.25, 1), rough=0.25, metal=1)
     seat = mat("leather", (0.05, 0.008, 0.006, 1), rough=0.5)
-    people = [(-1.7, 0.9, 0.2, 0.0), (-0.55, 0.85, -0.15, 1.0), (1.35, 0.9, 0.1, 0.96)]
     for x in (-2.6, -1.7, -0.55, 0.4, 1.35, 2.3):
         cylinder(0.02, 0.72, (x, 0.85, 0.36), metal)
         cylinder(0.19, 0.06, (x, 0.85, 0.75), seat, verts=48)
-    for i, (x, y, turn, sc_) in enumerate(people):
-        person(x, y, 0.78, facing=turn + math.pi, scale=sc_, seed=i + 3)
-    person(0.85, 2.35, 0, facing=0.25, scale=1.0, standing=True, seed=11)          # behind the bar
     # drinks on the counter
     for x in (-1.6, -0.45, 1.45, 2.2):
         g = mat("drink", (1, 0.6, 0.25, 1), rough=0.02, trans=1, ior=1.4)
@@ -230,7 +184,7 @@ def bar(sc):
         lo.location = (x, 1.45, 2.45)
     li = area(25, (0, 2.6, 3.4), (0, 0, 0), size=3.5, size_y=0.6, color=(1.0, 0.25, 0.2))
     aim(li, (0, 3.2, 2.0))
-    camera((0.7, -2.3, 1.5), (-0.1, 3.1, 2.25), lens=30, dof=5.85, fstop=2.0)
+    camera((0.7, -2.3, 1.5), (-0.1, 3.1, 2.25), lens=32, dof=5.85, fstop=2.2)
     glow(sc, mix=-0.6, threshold=1.0, size=8)
 
 

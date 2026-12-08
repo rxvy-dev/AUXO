@@ -12,7 +12,9 @@ T="$PKG/bin/auxo-tweak"
 pass=0; fail=0
 ok()   { printf '  \e[32m✓\e[0m %s\n' "$1"; pass=$((pass+1)); }
 bad()  { printf '  \e[31m✗\e[0m %s\n' "$1"; fail=$((fail+1)); }
-check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+# pipefail off inside a check: `cmd | grep -q x` stops reading at the match, and a cmd still writing then
+# dies of SIGPIPE, which pipefail would count as a failure (it happens under load)
+check() { local r; set +o pipefail; eval "$2"; r=$?; set -o pipefail; if [ "$r" = 0 ]; then ok "$1"; else bad "$1"; fi; }
 mark_installed() { mkdir -p "$ROOT/var/db/xbps/.auxo-test"; for p in "$@"; do : > "$ROOT/var/db/xbps/.auxo-test/$p"; done; }
 unmark() { for p in "$@"; do rm -f "$ROOT/var/db/xbps/.auxo-test/$p"; done; }
 enabled() { [ -L "$ROOT/etc/runit/runsvdir/default/$1" ]; }

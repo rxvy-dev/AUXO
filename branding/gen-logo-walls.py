@@ -16,7 +16,7 @@ import random
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 from shapely.affinity import scale as sscale, translate
 from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
@@ -254,8 +254,9 @@ def minimal_contour():
 
 
 def save(img, name):
-    path = os.path.join(OUT, f"{name}.png")
-    img.save(path, optimize=True)
+    """Smooth, grainy pictures as JPEG (a PNG of film grain is 6 MB; this is 1–2 MB and looks the same)."""
+    path = os.path.join(OUT, f"{name}.jpg")
+    img.save(path, quality=94, optimize=True, progressive=True, subsampling=0)
     return [path]
 
 

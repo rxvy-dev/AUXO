@@ -63,14 +63,14 @@ DESKTOP_INFO = {
 
 
 def release():
-    """The version and codename from os-release ("5.9 Drift"), for the header."""
+    """The version and codename from os-release ("5.10 Ember"), for the header."""
     try:
         d = dict(l.rstrip().split("=", 1) for l in open("/etc/os-release") if "=" in l)
         if d.get("ID") == "auxo" and d.get("VERSION"):
             return d["VERSION"].strip('"')
     except OSError:
         pass
-    return "5.9 Drift"
+    return "5.10 Ember"
 
 def conf():
     out = {}
@@ -98,6 +98,18 @@ def my_shell():
 
 
 # ── drawn previews ────────────────────────────────────────────────────
+
+def wall_name(stem):
+    """auxo-axo-campfire → "Axo · Campfire", auxo-logo-neon → "Logo · Neon", auxo-mood-ocean → "Ocean"."""
+    if not stem.startswith("auxo-"):
+        return stem
+    name = stem[5:].replace("mood-", "")
+    for kind in ("axo", "logo", "pixel", "minimal"):
+        if name.startswith(kind + "-"):
+            return kind.title() + " · " + name[len(kind) + 1:].replace("-", " ").title().replace("Crt", "CRT")
+    return name.replace("-", " ").title()
+
+
 class LookPreview(QWidget):
     """A tiny desktop that redraws as you move the sliders."""
 
@@ -722,7 +734,10 @@ class Settings(QMainWindow):
         walls = [("accent", "Auxo (follows your accent)")]
         wd = f"{ROOT}/usr/share/wallpapers"
         # 5.8: Axo's own first, then 5.6's calm ones for work and every day, then gaming, then the rest
+        # 5.10: the logo wallpapers next
         first = ["axo-stargazing", "axo-campfire", "axo-rooftop", "axo-desk", "axo-summit",
+                 "logo-obsidian", "logo-neon", "logo-glass", "logo-chrome", "logo-slate", "logo-bar", "logo-arcade",
+                 "pixel-peak", "pixel-city", "pixel-crt", "minimal-red", "minimal-contour",
                  "slate", "contour", "paper", "ridge", "aurora", "dunes", "synthwave", "hexgrid", "nebula"]
         files = sorted(os.listdir(wd)) if os.path.isdir(wd) else []
         rank = lambda f: (first.index(f[5:].rsplit(".", 1)[0]) if f.startswith("auxo-") and f[5:].rsplit(".", 1)[0] in first
@@ -730,9 +745,7 @@ class Settings(QMainWindow):
         for f in sorted(files, key=rank):
             if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")) and "occasion" not in f:
                 stem = f.rsplit(".", 1)[0]
-                walls.append((f"/usr/share/wallpapers/{f}",
-                              stem[5:].replace("mood-", "").replace("axo-", "Axo: ").title().replace("Axo: ", "Axo · ")
-                              if stem.startswith("auxo-") else stem))
+                walls.append((f"/usr/share/wallpapers/{f}", wall_name(stem)))
         pics = os.path.join(HOME, "Pictures", "Wallpapers")
         for f in sorted(os.listdir(pics))[:12] if os.path.isdir(pics) else []:
             if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
