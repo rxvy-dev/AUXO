@@ -25,6 +25,8 @@ for a in "$@"; do
 done
 
 SUDO=""; [[ $EUID -ne 0 ]] && SUDO="sudo"
+# Ctrl+C stops the whole update (not just the download it's in the middle of)
+trap 'printf "\n"; note "stopped: nothing more was changed. Run auxo-update again to finish."; exit 130' INT
 STAMP="${XDG_STATE_HOME:-$HOME/.local/state}/auxo/last-update"
 
 if [[ -f /etc/snapper/configs/root ]] && command -v snapper >/dev/null; then
@@ -47,7 +49,7 @@ step "Packages"
 # Hyprland moves together with them: when Void moves a library on (libjxl 0.12 → 0.13, say), the old
 # Hyprland build would otherwise hold the whole update back ("broken, unresolvable shlib").
 if [[ -x $FETCH ]] && { xbps-query hyprland >/dev/null 2>&1 || [[ -f ${XBPSD:-/etc/xbps.d}/20-hyprland.conf ]]; }; then
-  if $SUDO "$FETCH" "https://github.com/$RELEASES/releases/latest/download/hyprland-x86_64.tar" "$HREPO"; then
+  if $SUDO "$FETCH" "https://github.com/$RELEASES/releases/latest/download/hyprland-x86_64.tar" "$HREPO" "Auxo's Hyprland (about 50 MB)"; then
     printf '# added by auxo-update: Auxo'"'"'s own hyprland packages\nrepository=%s\n' "$HREPO" \
       | $SUDO tee "${XBPSD:-/etc/xbps.d}/20-hyprland.conf" >/dev/null
   else
@@ -90,7 +92,7 @@ fi
 # Auxo's own tools aren't in Void's repos: each Auxo build publishes them on GitHub
 if [[ -x $FETCH ]]; then
   step "Auxo tools"
-  if $SUDO "$FETCH" "https://github.com/$RELEASES/releases/latest/download/auxo-packages-x86_64.tar" /var/lib/auxo/auxo-repo; then
+  if $SUDO "$FETCH" "https://github.com/$RELEASES/releases/latest/download/auxo-packages-x86_64.tar" /var/lib/auxo/auxo-repo "Auxo's tools (about 20 MB)"; then
     mine=(auxo-tools)
     for p in auxo-installer cybervis aether; do xbps-query "$p" >/dev/null 2>&1 && mine+=("$p"); done
     $SUDO xbps-install -u "${yes[@]}" -R /var/lib/auxo/auxo-repo "${mine[@]}" || note "couldn't update Auxo's tools"

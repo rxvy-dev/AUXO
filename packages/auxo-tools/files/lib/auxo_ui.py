@@ -173,11 +173,29 @@ def _chevron(color, way="down"):
     return path
 
 
+def app_font():
+    """The font Auxo's apps use: your interface font (Settings → Look → Fonts, or auxo-tweak font),
+    or Inter when that one isn't installed."""
+    load_fonts()
+    try:
+        import auxo_look
+        want = auxo_look.load(os.path.expanduser("~")).get("ui_font", FONT)
+    except (ImportError, OSError, ValueError):
+        return FONT
+    try:
+        from PyQt6.QtGui import QFontDatabase
+        if want in QFontDatabase.families():
+            return want
+    except (ImportError, RuntimeError):
+        pass
+    return FONT
+
+
 def setup(app, size=10.5):
-    """Load Auxo's fonts and make Inter the app font; rounded menus and drop-downs."""
+    """Load Auxo's fonts and make yours (Inter, unless you picked another) the app font; rounded menus."""
     from PyQt6.QtGui import QFont
     load_fonts()
-    f = QFont(FONT)
+    f = QFont(app_font())
     f.setPointSizeF(size)
     f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
     app.setFont(f)
@@ -195,8 +213,9 @@ def qss(c=None, accent=None):
     hov = mix(bg3, fg, 0.06)                 # hover on buttons and rows
     line2 = mix(line, fg, 0.12)              # a line you can just see on hover
     on = c.get("accentFg", "#ffffff")
+    font = app_font()
     return f"""
-    QWidget {{ background: {bg}; color: {fg}; font-family: "{FONT}"; font-size: 10.5pt;
+    QWidget {{ background: {bg}; color: {fg}; font-family: "{font}"; font-size: 10.5pt;
                selection-background-color: {a}; selection-color: {on}; }}
     QLabel {{ background: transparent; }}
     QLabel#h1 {{ font-size: 19pt; font-weight: 600; margin-bottom: 2px; }}

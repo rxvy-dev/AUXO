@@ -25,6 +25,13 @@
   screen, the "graphics disabled" boot entry, or `auxo.text` on the kernel command line. It also starts by
   itself if the graphics can't.
 
+### auxo-update shows what it's downloading
+- At "Packages", `auxo-update` downloads Auxo's Hyprland (about 50 MB) and Auxo's tools. It now shows a
+  progress bar and what it's getting, instead of a silent screen that looked frozen.
+- It skips the download when nothing has changed since your last update, and gives up on a stalled
+  connection instead of waiting forever.
+- Ctrl+C stops the whole update, not just the download it was in the middle of.
+
 ### The volume popup always shows
 - Changing the volume with the keys always shows the popup now, in Hyprland and Sway. `auxo-update` fixes
   your own config too.

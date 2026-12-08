@@ -95,6 +95,16 @@ check "no signing key to accept"               "! echo \"\$out\" | grep -q 'sign
 check "auxo-fetch-repo is packaged and parses" "sh -n $PKG/libexec/auxo-fetch-repo && grep -q auxo-fetch-repo $HERE/packages/build-xbps.sh"
 FR=$(mktemp -d); mkdir -p "$FR/src"; printf 'x' > "$FR/src/a-1_1.x86_64.xbps"; printf 'r' > "$FR/src/x86_64-repodata"; tar -cf "$FR/p.tar" -C "$FR/src" .
 check "auxo-fetch-repo makes a local repo from an archive" "PATH=\"$FR/bin:\$PATH\" sh $PKG/libexec/auxo-fetch-repo file://$FR/p.tar $FR/repo && [ -f $FR/repo/a-1_1.x86_64.xbps ] && [ -f $FR/repo/x86_64-repodata ]"
+# 5.10: an unchanged archive isn't downloaded again; a stalled one gives up; Ctrl+C stops auxo-update
+PORT=$(( 20000 + RANDOM % 20000 ))
+( cd "$FR" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 ) & HTTP=$!
+sleep 1
+sh "$PKG/libexec/auxo-fetch-repo" "http://127.0.0.1:$PORT/p.tar" "$FR/web" test >/dev/null 2>&1
+check "…from the web, remembering its date"           "[ -f $FR/web/a-1_1.x86_64.xbps ] && [ -f $FR/web.stamp ]"
+check "…and not downloading it again when unchanged"  "sh $PKG/libexec/auxo-fetch-repo http://127.0.0.1:$PORT/p.tar $FR/web test 2>&1 | grep -q 'already the newest'"
+kill "$HTTP" 2>/dev/null
+check "downloads say what they are, with timeouts"   "grep -q -- '--speed-limit' $PKG/libexec/auxo-fetch-repo && grep -q -- '--progress-bar' $PKG/libexec/auxo-fetch-repo && grep -q \"Auxo's Hyprland (about 50 MB)\" $PKG/bin/auxo-update"
+check "Ctrl+C stops the whole update"                 "grep -q \"trap .*exit 130' INT\" $PKG/bin/auxo-update"
 rm -rf "$FR"
 check "installs hyprland + session base"     "echo \"\$out\" | grep -E 'xbps-install -y .*hyprland' | grep -q elogind"
 check "skips packages already installed"     "! echo \"\$out\" | grep -E 'xbps-install -y .* konsole( |$)' >/dev/null"
