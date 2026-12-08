@@ -64,7 +64,16 @@
 - **Pixel art:** a mountain peak, a city at night and a CRT screen.
 - **Dark minimal:** a red line and a contour map.
 - All of them are also downloadable from the
-  [wallpapers release](https://github.com/rxvy-dev/AUXO/releases/tag/wallpapers).
+  [wallpapers release](https://github.com/rxvy-dev/AUXO/releases/tag/wallpapers-5.10).
+
+### Wallpapers follow your theme
+- **Change the theme and your wallpaper changes with it.** Every Auxo wallpaper has a version in every
+  accent: the red neon, the glow and the lights turn your accent's colour, keeping the light, shadows and
+  reflections. Pick Neon on the blue theme and it's blue; switch to emerald and it's green.
+- The scenes made for one accent (Bloodmoon, Frost, Verdant…) become your new accent's scene when you
+  change the theme. Picking one for another accent still gets you that one.
+- Your own pictures are never touched. Turn it off in Settings → Look ("Auxo's wallpapers follow the theme")
+  or with `auxo-tweak look set wall_theme=off`.
 
 ## 5.9 Drift
 

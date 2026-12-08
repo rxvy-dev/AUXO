@@ -476,6 +476,20 @@ check "light mode: lighter colours"           "grep -q '^mode=\"light' $LC/look.
 "$T" wallpaper /usr/share/wallpapers/auxo-cyan.png --user alex --no-apply >/dev/null 2>&1
 check "wallpaper follows the choice"          "[ \$(readlink $LC/wallpaper.png) = /usr/share/wallpapers/auxo-cyan.png ]"
 check "missing wallpaper refused"             "! \"$T\" wallpaper /nope.png --user alex >/dev/null 2>&1"
+# 5.10: an Auxo wallpaper follows the theme (needs Pillow, as the Auxo shell has)
+if python3 -c "import PIL" 2>/dev/null; then
+  python3 -c "from PIL import Image, ImageDraw; im = Image.new('RGB', (160, 90), (5, 4, 5)); ImageDraw.Draw(im).line((30, 80, 80, 10, 130, 80), fill=(235, 30, 45), width=8); im.save('$ROOT/usr/share/wallpapers/auxo-logo-test.jpg')"
+  "$T" wallpaper /usr/share/wallpapers/auxo-logo-test.jpg --user alex >/dev/null 2>&1
+  "$T" accent cyan --user alex --no-grub >/dev/null 2>&1
+  check "change the theme: the wallpaper turns your accent"  "[ \$(readlink $LC/wallpaper.png) = /home/alex/.cache/auxo/walls/cyan/auxo-logo-test.jpg ] && [ -s $A/.cache/auxo/walls/cyan/auxo-logo-test.jpg ]"
+  "$T" look set wall_theme=off --user alex >/dev/null 2>&1
+  check "…turn it off: the original again"                   "[ \$(readlink $LC/wallpaper.png) = /usr/share/wallpapers/auxo-logo-test.jpg ]"
+  "$T" look set wall_theme=on --user alex --no-apply >/dev/null 2>&1
+  "$T" wallpaper /usr/share/wallpapers/auxo-mood-frost.png --user alex >/dev/null 2>&1
+  check "pick a scene made for another accent: you get it"  "[ \$(readlink $LC/wallpaper.png) = /usr/share/wallpapers/auxo-mood-frost.png ]"
+  "$T" accent emerald --user alex --no-grub >/dev/null 2>&1
+  check "…change the theme: it becomes that accent's scene" "[ \$(readlink $LC/wallpaper.png) = /usr/share/wallpapers/auxo-mood-verdant.png ]"
+fi
 "$T" look reset --user alex --no-apply >/dev/null 2>&1
 check "reset brings the defaults back"        "grep -q 'gaps_out = 16' $LC/look-hyprland.conf && ! grep -q '^mode=\"light' $LC/look.conf"
 "$T" mood toxic --user alex --no-apply >/dev/null 2>&1

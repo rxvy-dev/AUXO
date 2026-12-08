@@ -751,7 +751,8 @@ class Settings(QMainWindow):
             if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
                 walls.append((os.path.join(pics, f), f.rsplit(".", 1)[0]))
         for i, (path, name) in enumerate(walls):
-            src = auxo_look.wallpaper({"wallpaper": "accent"}, conf().get("ACCENT", DEFAULT)) if path == "accent" else path
+            src = auxo_look.wallpaper({"wallpaper": path, "_home": HOME, "wall_theme": self.look.get("wall_theme", "on")},
+                                      conf().get("ACCENT", DEFAULT))       # your accent's variant, once it's made
             b = QToolButton()
             b.setCheckable(True)
             b.setChecked(self.look["wallpaper"] == path)
@@ -768,6 +769,11 @@ class Settings(QMainWindow):
             self.wall_btns.addButton(b)
             grid.addWidget(b, i // 4, i % 4)
         lay.addLayout(grid)
+        self.wall_theme_box = QCheckBox("Auxo's wallpapers follow the theme (change the theme and the wallpaper "
+                                        "changes colour with it; your own pictures stay as they are)")
+        self.wall_theme_box.setChecked(self.look.get("wall_theme", "on") == "on")
+        self.wall_theme_box.toggled.connect(lambda v: self.set_look("wall_theme", "on" if v else "off", now=True))
+        lay.addWidget(self.wall_theme_box)
         pick = QPushButton("Choose an image…")
         pick.clicked.connect(self.choose_wallpaper)
         prow = QHBoxLayout()
@@ -964,6 +970,9 @@ class Settings(QMainWindow):
             b.setChecked(self.look[k] == "on")
             b.blockSignals(False)
         self.anim.setCurrentIndex(max(0, self.anim.findData(self.look["animations"])))
+        self.wall_theme_box.blockSignals(True)
+        self.wall_theme_box.setChecked(self.look.get("wall_theme", "on") == "on")
+        self.wall_theme_box.blockSignals(False)
         self.appicons_box.blockSignals(True)
         self.appicons_box.setChecked(self.look.get("app_icons", "theme") == "theme")
         self.appicons_box.blockSignals(False)

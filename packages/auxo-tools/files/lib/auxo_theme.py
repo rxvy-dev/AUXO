@@ -473,6 +473,9 @@ def apply_user(user, accent, autostart=True, desktop=None):
     link = R(f"{cfg}/wallpaper.png")
     if os.path.lexists(link):
         os.remove(link)
+    if look.get("wall_theme", "on") == "on" and look["wallpaper"] != "accent":
+        import auxo_wallvariant           # 5.10: an Auxo wallpaper in your accent (made once, then kept)
+        auxo_wallvariant.ensure(home, look["wallpaper"], accent, R, look.get("wall_accent") or None)
     os.symlink(auxo_look.wallpaper(look, accent), link)
     # gaps, corners, fonts, transparency, bar position … for every desktop that reads files
     auxo_look.write_user(home, look, accent, desktop or read_conf().get("DESKTOP"))

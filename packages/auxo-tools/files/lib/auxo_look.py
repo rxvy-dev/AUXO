@@ -41,6 +41,8 @@ DEFAULTS = {
     "apps": "on",                # on: every GTK/Qt app, icon and terminal in the Auxo colours (AUXO 5)
     "icons": "papirus",          # papirus (Papirus, folders in your accent) | mono (Auxo Mono: line icons in your accent)
     "app_icons": "theme",        # theme (Auxo's own app icons in your accent and style, 5.10) | original
+    "wall_theme": "on",          # on: an Auxo wallpaper changes with the theme (its variant in your accent, 5.10) | off
+    "wall_accent": "",           # the accent you had when you picked the wallpaper (set by save(): not a choice)
     "shell": "rounded",          # rounded (soft corners, blur, soft shadows) | pixel (square, hard shadows, pixel font)
 }
 
@@ -62,6 +64,8 @@ RULES = {
     "apps": ("choice", ("on", "off")),
     "icons": ("choice", ("papirus", "mono")),
     "app_icons": ("choice", ("theme", "original")),
+    "wall_theme": ("choice", ("on", "off")),
+    "wall_accent": ("choice", ("",) + tuple(ACCENTS)),
     "shell": ("choice", ("rounded", "pixel")),
 }
 
@@ -83,6 +87,7 @@ REACH = {
     "apps": "GTK and Qt apps, icons, terminals (not Plasma)",
     "icons": "GTK and Qt apps, the file manager, every desktop but Plasma",
     "app_icons": "Auxo's apps in the launcher, the dock and every menu",
+    "wall_theme": "the wallpaper on every desktop",
     "shell": "the Auxo Shell: bar, launcher, menus, quick settings",
 }
 
@@ -90,7 +95,7 @@ LABELS = {
     "mode": "Light or dark", "wallpaper": "Wallpaper", "colors": "Colours from", "ui_font": "Interface font", "mono_font": "Terminal font",
     "font_size": "Font size", "gaps": "Gaps", "rounding": "Rounded corners", "border": "Window borders",
     "blur": "Blur", "transparency": "Transparency", "animations": "Animations", "bar": "Bar position", "apps": "Theme every app",
-    "icons": "Icons", "app_icons": "Auxo app icons", "shell": "Menus and bar",
+    "icons": "Icons", "app_icons": "Auxo app icons", "wall_theme": "Wallpaper follows the theme", "shell": "Menus and bar",
 }
 
 
@@ -126,10 +131,16 @@ def load(home):
             look["animations"] = "calm"
     except OSError:
         pass
+    look["_home"] = home                  # not saved: lets wallpaper() find your themed variants
     return look
 
 
 def save(home, look):
+    # a new wallpaper remembers the accent it was picked with: a scene made for another accent (Frost while
+    # you're on blood) stays until you change the theme, then follows it
+    if look.get("wallpaper") != load(home).get("wallpaper"):
+        from auxo_core import read_conf
+        look = dict(look, wall_accent=read_conf().get("ACCENT", DEFAULT))
     lines = ["# Auxo look settings — change them with Auxo Settings or `auxo-tweak look set KEY=VALUE`",
              f"# {MOTION_MARK}"]
     lines += [f'{k}="{look[k]}"' for k in DEFAULTS]
@@ -198,6 +209,12 @@ def palette(accent, mode="dark"):
 def wallpaper(look, accent):
     w = look.get("wallpaper", "accent")
     if w != "accent" and os.path.exists(R(w)):
+        # 5.10: an Auxo wallpaper follows the theme: its variant in your accent, once it's been made
+        if look.get("wall_theme", "on") == "on":
+            import auxo_wallvariant
+            v = auxo_wallvariant.variant(look.get("_home"), w, accent, look.get("wall_accent") or None)
+            if v and os.path.exists(R(v)):
+                return v
         return w
     # AUXO 5: every accent has its own pixel scene; the AUXO 4 gradient wallpaper if it's missing
     scene = f"{WALLDIR}/{scene_file(accent if accent in ACCENTS else DEFAULT)}"

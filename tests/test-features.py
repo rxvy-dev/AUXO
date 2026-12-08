@@ -663,5 +663,56 @@ tw = load_script("auxo_tweak_retro", f"{PKG}/bin/auxo-tweak")
 check("auxo-tweak style 98 / win98 / classic → retro", all(tw.rice_name(n) == "hyprland-retro"
       for n in ("retro", "98", "win98", "classic")))
 
+print("▲ 5.10: Auxo's wallpapers follow the theme")
+import colorsys  # noqa: E402
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+import auxo_core  # noqa: E402
+import auxo_wallvariant as WV  # noqa: E402
+WD = "/usr/share/wallpapers"
+check("a scene made for one accent swaps for your accent's own when the theme changes (Bloodmoon → Frost)",
+      WV.variant("/home/a", f"{WD}/auxo-bloodmoon.png", "ice", "blood") == f"{WD}/auxo-mood-frost.png"
+      and WV.variant("/home/a", f"{WD}/auxo-blood.png", "cyan", "blood") == f"{WD}/auxo-cyan.png")
+check("…but picking Frost while you're on blood gets you Frost (until the theme changes)",
+      WV.variant("/home/a", f"{WD}/auxo-mood-frost.png", "blood", "blood") is None
+      and WV.variant("/home/a", f"{WD}/auxo-mood-frost.png", "blood", None) is None)
+check("…the others get a recoloured copy in your cache, per accent",
+      WV.variant("/home/a", f"{WD}/auxo-logo-neon.jpg", "cyan") == "/home/a/.cache/auxo/walls/cyan/auxo-logo-neon.jpg"
+      and WV.variant("/home/a", f"{WD}/auxo-pixel-city.png", "emerald").endswith("/emerald/auxo-pixel-city.png"))
+check("…your own pictures and the festive ones are never touched",
+      WV.variant("/home/a", "/home/a/Pictures/me.jpg", "cyan") is None
+      and WV.variant("/home/a", f"{WD}/auxo-occasion-christmas.png", "cyan") is None)
+root = tempfile.mkdtemp()
+os.makedirs(f"{root}{WD}")
+os.makedirs(f"{root}/home/a")
+try:
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (320, 180), (6, 4, 5))
+    ImageDraw.Draw(im).line((60, 160, 160, 20, 260, 160), fill=(235, 30, 45), width=14)   # a red neon peak
+    im.save(f"{root}{WD}/auxo-logo-neon.jpg", quality=95)
+    old = auxo_core.ROOT
+    auxo_core.ROOT = root
+    try:
+        got = WV.ensure("/home/a", f"{WD}/auxo-logo-neon.jpg", "cyan", auxo_core.R)
+        out = Image.open(f"{root}{got}").convert("RGB")
+        r, g, b = out.getpixel((160, 30))
+        h = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)[0] * 360
+        check("the red neon turns your accent's colour (cyan), the dark stays dark",
+              got.endswith("/cyan/auxo-logo-neon.jpg") and 170 < h < 210 and max(out.getpixel((5, 5))) < 30)
+        look = dict(LK.DEFAULTS, wallpaper=f"{WD}/auxo-logo-neon.jpg", _home="/home/a")
+        check("the desktop shows the variant (wallpaper() picks it up)", LK.wallpaper(look, "cyan") == got)
+        check("…and the original when you turn it off, or for a theme it hasn't been made for",
+              LK.wallpaper(dict(look, wall_theme="off"), "cyan") == f"{WD}/auxo-logo-neon.jpg"
+              and LK.wallpaper(look, "violet") == f"{WD}/auxo-logo-neon.jpg")
+    finally:
+        auxo_core.ROOT = old
+except ImportError:
+    check("(no Pillow here: the wallpaper stays as it is)", True)
+shutil.rmtree(root, ignore_errors=True)
+check("on unless you turn it off, in Settings and auxo-tweak look", LK.DEFAULTS["wall_theme"] == "on"
+      and LK.validate("wall_theme", "off") == "off" and "wall_theme_box" in open(f"{PKG}/bin/auxo-settings").read())
+check("changing the theme makes the variant before the wallpaper is set",
+      "auxo_wallvariant.ensure(home" in open(f"{PKG}/lib/auxo_theme.py").read())
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
