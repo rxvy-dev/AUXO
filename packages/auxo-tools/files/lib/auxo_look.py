@@ -40,6 +40,7 @@ DEFAULTS = {
     "bar": "top",                # top | bottom
     "apps": "on",                # on: every GTK/Qt app, icon and terminal in the Auxo colours (AUXO 5)
     "icons": "papirus",          # papirus (Papirus, folders in your accent) | mono (Auxo Mono: line icons in your accent)
+    "app_icons": "theme",        # theme (Auxo's own app icons in your accent and style, 5.10) | original
     "shell": "rounded",          # rounded (soft corners, blur, soft shadows) | pixel (square, hard shadows, pixel font)
 }
 
@@ -60,6 +61,7 @@ RULES = {
     "bar": ("choice", ("top", "bottom")),
     "apps": ("choice", ("on", "off")),
     "icons": ("choice", ("papirus", "mono")),
+    "app_icons": ("choice", ("theme", "original")),
     "shell": ("choice", ("rounded", "pixel")),
 }
 
@@ -80,6 +82,7 @@ REACH = {
     "bar": "Plasma, Xfce, Cinnamon, Chrono, Hyprland, Sway, i3",
     "apps": "GTK and Qt apps, icons, terminals (not Plasma)",
     "icons": "GTK and Qt apps, the file manager, every desktop but Plasma",
+    "app_icons": "Auxo's apps in the launcher, the dock and every menu",
     "shell": "the Auxo Shell: bar, launcher, menus, quick settings",
 }
 
@@ -87,7 +90,7 @@ LABELS = {
     "mode": "Light or dark", "wallpaper": "Wallpaper", "colors": "Colours from", "ui_font": "Interface font", "mono_font": "Terminal font",
     "font_size": "Font size", "gaps": "Gaps", "rounding": "Rounded corners", "border": "Window borders",
     "blur": "Blur", "transparency": "Transparency", "animations": "Animations", "bar": "Bar position", "apps": "Theme every app",
-    "icons": "Icons", "shell": "Menus and bar",
+    "icons": "Icons", "app_icons": "Auxo app icons", "shell": "Menus and bar",
 }
 
 
@@ -550,6 +553,8 @@ def write_user(home, look, accent, desktop=None):
     elif os.path.isdir(R(f"{home}/.local/share/icons/{auxo_mono.THEME}")):
         import shutil
         shutil.rmtree(R(f"{home}/.local/share/icons/{auxo_mono.THEME}"))
+    import auxo_appicons                      # Auxo's own app icons in the same colours and style
+    touched += auxo_appicons.write(home, pal, look, write_file, R)
     import auxo_lock                          # the lock screen (hyprlock) in the shell's style
     write_file(f"{home}/.config/auxo/lock-hyprland.conf", auxo_lock.config(look, pal, R(home)))
     touched.append(".config/auxo/lock-hyprland.conf")

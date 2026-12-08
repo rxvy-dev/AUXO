@@ -329,6 +329,19 @@ check "a held-back Hyprland package: Auxo's build put back (with what else needs
 check "every Hyprland build gets a newer revision"      "grep -q 's/^revision=.*/revision=\$REV/' $HERE/packages/hyprland/build.sh"
 rm -rf "$UP"
 
+echo "▲ 5.10: Auxo's app icons follow the theme"
+mkdir -p "$ROOT/usr/share/icons/hicolor/scalable/apps"
+cp "$PKG/share/icons/hicolor/scalable/apps/auxo-settings.svg" "$PKG/share/icons/hicolor/scalable/apps/auxo-music.svg" "$ROOT/usr/share/icons/hicolor/scalable/apps/"
+"$T" look set app_icons=theme --user alex >/dev/null 2>&1
+AI="$ROOT/home/alex/.local/share/icons/hicolor/scalable/apps"
+check "a themed copy in your own icon folder, in the accent" "grep -q 'auxo-appicons: themed copy' $AI/auxo-settings.svg && ! grep -q '#8b5cf6' $AI/auxo-settings.svg"
+check "dark pixel-art icons are kept as drawn"   "! test -f $AI/auxo-music.svg"
+"$T" look set mode=light --user alex >/dev/null 2>&1
+check "light mode: a white tile"                 "grep -q 'stop-color=\"#ffffff\"' $AI/auxo-settings.svg"
+"$T" look set app_icons=original --user alex >/dev/null 2>&1
+check "original: the copies go"                  "! test -f $AI/auxo-settings.svg"
+"$T" look set mode=dark --user alex >/dev/null 2>&1
+
 echo "▲ 5.10: the volume popup"
 check "volume keys always show the popup (also at 100%, 0 and muted)" "[ \$(grep -c 'DEFAULT_AUDIO_SINK@.*; auxo-shell osd volume$' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf) = 3 ] && [ \$(grep -c 'DEFAULT_AUDIO_SINK@.*; auxo-shell osd volume$' $PKG/share/auxo/rices/sway/sway/config) = 3 ]"
 check "auxo-update fixes the keys in your own config" "grep -q 'auxo-shell osd volume/' $PKG/bin/auxo-update"
