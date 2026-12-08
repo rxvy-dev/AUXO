@@ -6,7 +6,6 @@ A minor (Am - F - C - G). The intro is a filtered pad and arp; at bar --drop the
 bass come in. --hits puts an impact (a boom and a crash) at those seconds: line them up with the cuts.
 """
 import argparse
-import math
 import wave
 
 import numpy as np
