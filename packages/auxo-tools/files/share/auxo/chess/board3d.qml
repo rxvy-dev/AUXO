@@ -34,7 +34,8 @@ Item {
     property string over: ""        // "" playing · "you" won (he smashes the board) · "axo" won · "draw"
     property string speech: ""
     property bool armed: false      // after the first sync: opening on a lost game doesn't smash it again
-    property bool salty: false      // salty Axo (Settings): what he yells as his fists land
+    property bool salty: false
+    property real textScale: 1      // the bubble's text (bigger for videos)      // salty Axo (Settings): what he yells as his fists land
     signal squareClicked(int sq)
     signal smashed()
 
@@ -132,7 +133,8 @@ Item {
             next()
         } else b.go(st.delay || 0, st.lift, st.ms, st.land, () => next())
     }
-    Timer { id: breath; interval: 150; onTriggered: root.next() }      // a beat between one hand job and the next
+    // the beats and waits run on the animation clock (not timers), so they keep time with everything else
+    SequentialAnimation { id: breath; PauseAnimation { duration: 150 } ScriptAction { script: root.next() } }   // a beat between hand jobs
 
     // ── what Axo is doing ───────────────────────────────────────────────────────────────────────────
     property string act: "play"     // play · windup · slam · sulk · cheer · shrug
@@ -150,6 +152,7 @@ Item {
 
     PhysicsWorld {
         id: world
+        objectName: "world"
         scene: view.scene
         running: false
         gravity: Qt.vector3d(0, -9000, 0)
@@ -160,7 +163,7 @@ Item {
         onFrameDone: if (kick) { kick = false; root.launch() }
     }
     PhysicsMaterial { id: wood; staticFriction: 0.55; dynamicFriction: 0.45; restitution: 0.32 }
-    Timer { id: settle; interval: 9000; onTriggered: world.running = false }    // all down: stop simulating
+    SequentialAnimation { id: settle; PauseAnimation { duration: 9000 } ScriptAction { script: world.running = false } }   // all down
 
     View3D {
         id: view
@@ -192,10 +195,11 @@ Item {
 
         Node {
             id: orbit
+            objectName: "orbit"
             position: Qt.vector3d(0, 210, -170)
             eulerRotation: Qt.vector3d(-19, 0, 0)
             // further back in a narrow window, so the rows of taken pieces stay in view
-            PerspectiveCamera { id: cam; z: 2250 * Math.max(1, 1.12 * view.height / Math.max(1, view.width)); fieldOfView: 34; clipNear: 10; clipFar: 30000 }
+            PerspectiveCamera { id: cam; objectName: "cam"; z: 2250 * Math.max(1, 1.12 * view.height / Math.max(1, view.width)); fieldOfView: 34; clipNear: 10; clipFar: 30000 }
         }
 
         // a window to the front left, a cool fill, the sign's glow behind him
@@ -734,22 +738,23 @@ Item {
         Behavior on opacity { NumberAnimation { duration: 220 } }
         x: Math.min(root.width - width - 12, Math.max(12, at.x + 40))
         y: Math.max(12, at.y - height - 6)
-        width: Math.min(340, said.implicitWidth + 28)
-        height: said.implicitHeight + 20
-        radius: 16
+        width: Math.min(340 * root.textScale, said.implicitWidth + 28 * root.textScale)
+        height: said.implicitHeight + 20 * root.textScale
+        radius: 16 * root.textScale
         color: "#f2161214"
         border.color: root.accent
         border.width: 1.5
         Text {
             id: said
             anchors.centerIn: parent
-            width: Math.min(312, implicitWidth)
+            width: Math.min(312 * root.textScale, implicitWidth)
             text: bubble.text
             wrapMode: Text.WordWrap
             color: "#f4eeee"
-            font.pixelSize: 14
+            font.pixelSize: 14 * root.textScale
+            font.bold: root.textScale > 1
         }
-        Timer { id: hush; interval: 6000; onTriggered: bubble.opacity = 0 }
+        SequentialAnimation { id: hush; PauseAnimation { duration: 6000 } ScriptAction { script: bubble.opacity = 0 } }
         function show(t) {
             text = t
             const p = view.mapFrom3DScene(Qt.vector3d(150, 720, root.axoAt.z))
