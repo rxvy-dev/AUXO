@@ -38,6 +38,7 @@ jobs:
           python3 tests/test-installer.py
           python3 tests/test-tui.py
           python3 tests/test-installer-gui.py
+          python3 tests/test-setup.py
           python3 tests/test-summit.py
           python3 tests/test-settings.py
           python3 tests/test-monitor.py

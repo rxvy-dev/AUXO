@@ -1,5 +1,6 @@
 #!/bin/sh
-# Run by agetty on tty1 (see ./run). Other consoles (Alt+F2…F6) have normal logins.
+# Run by agetty on tty1 (see ./run): Auxo Setup, or the text installer. Other consoles (Alt+F2…F6)
+# have normal logins.
 export TERM=linux LANG=en_US.UTF-8 HOME=/root SHELL=/bin/bash PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
 cd /root 2>/dev/null || cd /
 # a readable but roomy font: about 190-240 columns on any screen, so the installer has space for
@@ -15,7 +16,21 @@ if grep -qw auxo.smoketest /proc/cmdline; then
       fold -w "${w:-80}" /dev/vcs1 | sed 's/[[:space:]]*$//' | grep -v '^$'; echo "auxo: end of screen"
       ps -eo pid,stat,args | grep -E 'auxo|plymouth|bootanim' | grep -v grep ) > /dev/ttyS0 2>&1 &
 fi
-auxo-installer
-rc=$?
+# 5.10: Auxo Setup first: full screen, drawn straight on the display (Qt on KMS/EGL, no desktop).
+# The text installer runs instead when you boot with auxo.text, when you pick it in Setup (exit 3),
+# or when the graphics can't start (any other failure).
+rc=1
+if ! grep -qw auxo.text /proc/cmdline; then
+    echo "auxo: starting Auxo Setup (full screen)" > /dev/ttyS0 2>/dev/null
+    QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_ALWAYS_SET_MODE=1 QT_QPA_EGLFS_HIDECURSOR=0 \
+        auxo-installer --setup 2>/tmp/auxo-setup.log
+    rc=$?
+    [ "$rc" = 0 ] || echo "auxo: Auxo Setup exited (code $rc): the text installer instead" > /dev/ttyS0 2>/dev/null
+fi
+if [ "$rc" != 0 ]; then
+    chvt 1 2>/dev/null; clear
+    auxo-installer
+    rc=$?
+fi
 echo "auxo: the installer exited (code $rc)" > /dev/ttyS0 2>/dev/null
 sleep 2

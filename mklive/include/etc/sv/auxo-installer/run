@@ -1,5 +1,6 @@
 #!/bin/sh
-# AUXO 5 live ISO: the text installer (auxo-tui) on the first console, in place of a login prompt.
+# AUXO 5 live ISO: the installer on the first console, in place of a login prompt (5.10: Auxo Setup,
+# full screen, falling back to the text installer, auxo-tui; see ./start).
 # agetty sets the console up properly (controlling terminal, sane modes) and, with -n -l, runs the
 # installer instead of asking for a login. runit starts it again whenever it exits.
 exec agetty --noclear -n -l /etc/sv/auxo-installer/start tty1 38400 linux

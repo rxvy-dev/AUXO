@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """auxo-installer — install Auxo Linux from the live system.
 
+  auxo-installer --setup                  Auxo Setup: full screen, no desktop needed (the live ISO's default)
   auxo-installer                          the graphical installer (in the live desktop)
   sudo auxo-installer                     the text installer (or: auxo-installer --tui)
   auxo-installer --dry-run                walk through it without touching any disk
@@ -52,6 +53,8 @@ def main():
     ap.add_argument("--no-tui", action="store_true", help="with --config: run without the interface")
     ap.add_argument("--gui", action="store_true", help="the graphical installer (default in a desktop session)")
     ap.add_argument("--tui", action="store_true", help="the text installer")
+    ap.add_argument("--setup", action="store_true", help="Auxo Setup: full screen, straight on the display")
+    ap.add_argument("--shots", help=argparse.SUPPRESS)          # with --setup --dry-run: screenshots of every step
     ap.add_argument("--progress", action="store_true", help=argparse.SUPPRESS)  # machine-readable, for the GUI
     ap.add_argument("--target", default=TARGET, help=argparse.SUPPRESS)
     ap.add_argument("--offline", action="store_true", help=argparse.SUPPRESS)
@@ -67,6 +70,15 @@ def main():
             test_disks = disks.parse_lsblk(json.load(open(os.environ["AUXO_TEST_DISKS"])))
         probe.dump(make_env(args), disks.probe() if test_disks is None else test_disks)
         return
+
+    # 5.10: Auxo Setup, full screen with no desktop (KMS/EGL). Exit 2 or 3: the text installer instead.
+    if args.setup:
+        try:
+            from auxo_install import setup_app
+        except ImportError as e:
+            print(f"auxo-installer: Auxo Setup needs PyQt6 with Qt Quick ({e})", file=sys.stderr)
+            sys.exit(2)
+        sys.exit(setup_app.main(demo=args.dry_run, shots=args.shots))
 
     # the graphical installer runs as you (Qt as root on Wayland is trouble); it starts the install
     # itself as root with --no-tui --progress. sudo auxo-installer keeps the text installer.

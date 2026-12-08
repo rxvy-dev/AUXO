@@ -199,7 +199,7 @@ def update_scenes(A):
     walls = [(n, img(f"auxo-logo-{n}.jpg")) for n in ("obsidian", "glass", "chrome", "neon", "slate", "bar", "arcade")]
     walls.append(("pixel city", img("auxo-pixel-city.png")))
     blurred = {n: cover(im, W, H, 1.0).filter(ImageFilter.GaussianBlur(28)) for n, im in walls}
-    launcher, control, power = img("crop-s58_launcher.png"), img("crop-s58_control.png"), img("crop-s58_power.png")
+    launcher, control = img("crop-s58_launcher.png"), img("crop-s58_control.png")
     menus, fetch_small, icons = img("qt-menus.png"), img("fetch-small.png"), Image.open(os.path.join(A, "appicons.png")).convert("RGB")
     chess = os.path.join(A, "chess")
     desk = img("s58_desk.png")

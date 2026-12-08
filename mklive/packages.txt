@@ -8,6 +8,15 @@ auxo-tools
 auxo-installer
 cybervis
 
+# Auxo Setup (5.10): the full-screen installer, drawn straight on the display (Qt on KMS/EGL, no desktop).
+# If the graphics can't start, the text installer runs instead.
+python3-pyqt6-gui
+python3-pyqt6-declarative
+qt6-quick3d
+qt6-svg
+mesa-dri
+font-inter
+
 # installer needs
 grub
 grub-x86_64-efi

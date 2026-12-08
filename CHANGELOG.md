@@ -13,6 +13,18 @@
 - `auxo-tweak overlay check` says what's missing; `auxo-tweak overlay test` opens the test.
 - `auxo-update` installs what the overlay needs (32-bit too) and turns it on again once.
 
+### Auxo Setup: a new installer
+- **The installer is now full screen and graphical, with no desktop needed.** The live USB starts it
+  straight on the display: Axo floats beside it in 3D as your guide, in a dark room of glowing light
+  columns, and talks you through each step.
+- Seven steps: language, keyboard and time, the drive (you see what's on each one), the look (pick a style
+  and a colour, and the whole screen, Axo included, changes to it), you, extras and apps, and a review.
+- **Play chess with Axo while it installs.** The real board and pieces, three levels, and he reacts to every
+  move. If the install finishes mid-game, you can finish the game first.
+- Same install engine as before. The text installer is still there: "Use the text installer" on the first
+  screen, the "graphics disabled" boot entry, or `auxo.text` on the kernel command line. It also starts by
+  itself if the graphics can't.
+
 ### The volume popup always shows
 - Changing the volume with the keys always shows the popup now, in Hyprland and Sway. `auxo-update` fixes
   your own config too.

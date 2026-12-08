@@ -132,6 +132,9 @@ i=$WORK/auxo-installer
 install -d "$i/usr/lib/auxo-installer/auxo_install" "$i/usr/bin"
 install -m755 "$HERE/installer/auxo-installer" "$i/usr/lib/auxo-installer/auxo-installer"
 install -m644 "$HERE"/installer/auxo_install/*.py "$i/usr/lib/auxo-installer/auxo_install/"
+# Auxo Setup (5.10): the full-screen installer's screens (Qt Quick, drawn straight on the display)
+install -d "$i/usr/lib/auxo-installer/auxo_install/setup_qml"
+install -m644 "$HERE"/installer/auxo_install/setup_qml/*.qml "$i/usr/lib/auxo-installer/auxo_install/setup_qml/"
 ln -s ../lib/auxo-installer/auxo-installer "$i/usr/bin/auxo-installer"
 # auxo-tui: the text installer's screens (C + ncurses); auxo-installer runs it on a console
 ${CC:-cc} -O2 -pipe -Wall -o "$i/usr/lib/auxo-installer/auxo-tui" "$HERE/installer/tui/auxo-tui.c" -lncursesw
@@ -174,7 +177,7 @@ xbps-create -A noarch -n "auxo-tools-${VERSION}_${REV}" \
   -F "/etc/auxo/auxo.conf" -H "https://auxolinux.com" -l "GPL-3.0-or-later" \
   -m "rxvy <https://github.com/rxvy-dev>" "$d"
 xbps-create -A x86_64 -n "auxo-installer-${VERSION}_${REV}" \
-  -s "Auxo GNU/Linux installer (text, on the console)" \
+  -s "Auxo GNU/Linux installer (Auxo Setup, full screen; and the text installer)" \
   -D "auxo-tools>=0 python3>=0 ncurses>=0 rsync>=0 gptfdisk>=0 parted>=0 btrfs-progs>=0 dosfstools>=0 xfsprogs>=0 e2fsprogs>=0 grub>=0" \
   -H "https://auxolinux.com" -l "GPL-3.0-or-later" -m "rxvy <https://github.com/rxvy-dev>" "$i"
 xbps-create -A x86_64 -n "cybervis-${CV_VERSION}_${REV}" \
