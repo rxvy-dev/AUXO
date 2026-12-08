@@ -128,6 +128,8 @@ check("…the text installer when it can't (or with auxo.text, or when you pick 
 pk = open(os.path.join(HERE, "mklive/packages.txt")).read()
 check("the ISO carries Qt Quick 3D, PyQt6 and Mesa for it", all(p in pk for p in ("python3-pyqt6-declarative", "qt6-quick3d",
                                                                                  "mesa-dri", "font-inter")))
+check("…and every PyQt6 piece Qt Quick needs (Void's declarative package doesn't pull in network or gui)",
+      all(f"python3-pyqt6-{m}" in pk for m in ("gui", "network", "declarative")))
 check("the installer package ships the screens", "setup_qml/*.qml" in open(os.path.join(HERE, "packages/build-xbps.sh")).read())
 check("auxo-installer --setup runs it", "--setup" in open(os.path.join(HERE, "installer/auxo-installer")).read())
 

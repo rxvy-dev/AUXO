@@ -13,7 +13,7 @@ GUI_BASE = ["dbus", "elogind", "polkit", "NetworkManager", "pipewire", "wireplum
             "python3-pyqt6", "python3-pyqt6-gui", "python3-pyqt6-widgets",
             # Auxo Music: playback, MPRIS (the island + media keys) and tags/covers
             "python3-pyqt6-multimedia", "python3-pyqt6-dbus", "python3-mutagen",
-            "python3-pyqt6-declarative", "qt6-quick3d", "qt6-quick3dphysics",   # Auxo Chess in 3D (and its physics)
+            "python3-pyqt6-declarative", "python3-pyqt6-network", "qt6-quick3d", "qt6-quick3dphysics",   # Auxo Chess in 3D
             "firefox",   # Auxo Browser is Firefox with Auxo's profile (auxo-browser)
             "plymouth"]  # the boot splash (started from runit stage 1, never from the initramfs)
 GUI_SERVICES = ["dbus", "elogind", "NetworkManager"]

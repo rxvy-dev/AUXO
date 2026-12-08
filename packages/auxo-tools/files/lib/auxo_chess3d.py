@@ -15,7 +15,7 @@ import struct
 
 import auxo_chess_art as ART
 
-PACKAGES = ("qt6-quick3d", "qt6-quick3dphysics", "python3-pyqt6-declarative")
+PACKAGES = ("qt6-quick3d", "qt6-quick3dphysics", "python3-pyqt6-declarative", "python3-pyqt6-network")
 QML = os.path.join(ART.ART_DIR, "board3d.qml")
 AXO = os.path.join(ART.ART_DIR, "axo")
 AXO_PARTS = ("axo-head", "axo-body", "axo-hand", "axo-eye", "axo-eye-happy", "axo-mouth", "axo-mouth-o", "axo-sign")
