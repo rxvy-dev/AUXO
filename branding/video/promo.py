@@ -316,9 +316,32 @@ def update_scenes(A):
             text_block(c, ["*he rage quit*"], 330, 96, "Black", alpha=clamp(pop(T, hit, 0.25)))
         return c
 
+    # 4b · wallpapers follow the theme: the neon logo in a new accent on every half-beat
+    themes = [(a, img(f"theme-{a}.jpg")) for a in ("blood", "cyan", "emerald", "violet", "amber", "rose", "mono", "sakura")]
+    swatch = {"blood": (225, 29, 46), "cyan": (34, 211, 238), "emerald": (52, 211, 153), "violet": (167, 139, 250),
+              "amber": (251, 191, 36), "rose": (251, 113, 133), "mono": (229, 231, 235), "sakura": (249, 168, 212)}
+
+    def themescene(t, T):
+        i = min(len(themes) - 1, int(t / (BEAT / 2)))
+        name, im = themes[i]
+        c = cover(im, W, H, 1.0).filter(ImageFilter.GaussianBlur(30)).convert("RGBA")
+        c.alpha_composite(Image.new("RGBA", (W, H), (0, 0, 0, 110)))
+        card = im.resize((1000, int(1000 * im.height / im.width)), Image.LANCZOS)
+        shadowed(c, card, ((W - 1000) // 2, 700), r=24, glow=swatch[name], alpha=120)
+        text_block(c, ["wallpapers follow", "*your theme*"], 330, 92, "Black", accent=swatch[name], alpha=clamp(pop(t, 0)))
+        # the theme dots, the current one big
+        d = ImageDraw.Draw(c)
+        n = len(themes)
+        for j, (a, _im) in enumerate(themes):
+            x = W // 2 + (j - (n - 1) / 2) * 92
+            r = 30 if j == i else 18
+            d.ellipse((x - r, 1360 - r, x + r, 1360 + r), fill=swatch[a], outline=(255, 255, 255) if j == i else None, width=4)
+        text_block(c, [name], 1420, 54, "Bold", fill=(240, 232, 232))
+        return c
+
     def more(t, T):
         c = base(blurred["obsidian"], 0.3)
-        lines = ["+ volume popup always shows", "+ *salty axo* (he swears)", "+ Axo moves pieces by hand",
+        lines = ["+ a new *power menu*", "+ volume popup always shows", "+ *salty axo* (he swears)",
                  "+ board smash physics"]
         text_block(c, ["and more"], 320, 92, "Black", alpha=clamp(pop(t, 0)))
         for i, ln in enumerate(lines):
@@ -350,7 +373,7 @@ def update_scenes(A):
         Scene("overlay", BAR, overlay),
         Scene("launcher", BAR, showcase(["a new *app launcher*"], launcher, 1000, 900, 560)),
         Scene("control", BAR, showcase(["redesigned", "*quick settings*"], control, 1000, 900, 640)),
-        Scene("power", BAR, showcase(["a new *power menu*"], power, 1000, 900, 640)),
+        Scene("themes", BAR, themescene),
         Scene("icons", BAR, iconscene),
         Scene("menus", BAR, menus_fetch),
         Scene("walls", 2 * BAR, wallpapers),
@@ -361,7 +384,7 @@ def update_scenes(A):
 
 
 # ── Axo's 3D table ─────────────────────────────────────────────────────────────────────────────────
-def chess_scenes(A):
+def chess_scenes(A, seconds=30.0):
     chess = os.path.join(A, "chess")
     hit = 20.625
     caps = [   # (from, to, lines, size)
@@ -371,7 +394,7 @@ def chess_scenes(A):
         (11.25, 16.8, ["but then i found", "*the move*"], 92),
         (16.9, hit, ["checkmate."], 100),
         (hit, 26.2, ["*HE RAGE QUIT*"], 110),
-        (26.25, 30.1, ["auxo linux *5.10*", "settings → *salty axo*"], 76),
+        (26.25, 30.1, ["auxo linux *5.10*", "settings → *salty axo*"], 76),          # (the chess-only cut)
     ]
 
     def draw(t, T):
@@ -393,21 +416,36 @@ def chess_scenes(A):
                 text_block(c, lines, 1460, size, "Black", alpha=min(k, fade), dy=30 * (1 - k), stroke=3)
         return c
 
-    return [Scene("table", 30.0, draw)]
+    return [Scene("table", seconds, draw)]
+
+
+def all_scenes(A):
+    """One video: what's new, then a whole game with Axo (it ends with the smash), then how to update."""
+    up = {sc.name: sc for sc in update_scenes(A)}
+    order = ["intro", "overlay", "launcher", "control", "themes", "icons", "menus", "walls"]
+    game = chess_scenes(A, 26.25)[0]          # the game, up to just after he sulks (the end card follows)
+    return [up[n] for n in order] + [game, up["more"], up["outro"]]
 
 
 def main():
     kind, out, assets = sys.argv[1], sys.argv[2], sys.argv[3]
     only = set(sys.argv[4].split(",")) if len(sys.argv) > 4 else None
     work = os.path.join(os.path.dirname(os.path.abspath(out)), f"work-{kind}")
-    scenes = update_scenes(assets) if kind == "update" else chess_scenes(assets)
+    scenes = {"update": update_scenes, "chess": chess_scenes, "all": all_scenes}[kind](assets)
     total = sum(s.seconds for s in scenes)
     music = os.path.join(work, "music.wav")
     os.makedirs(work, exist_ok=True)
     sys.path.insert(0, HERE)
     import music as M
     bars = round(total / BAR)
-    M.save(music, M.make(bars=bars, drop=2, hits=[20.625], seed=7 if kind == "update" else 11))
+    # the impact lands with Axo's fists: 20.625 s into the game (and into the update cut's chess clip)
+    start = 0.0
+    for sc in scenes:
+        if sc.name == "table":
+            break
+        start += sc.seconds
+    hit = start + 20.625 if kind == "all" else 20.625
+    M.save(music, M.make(bars=bars, drop=2, hits=[hit], seed={"update": 7, "chess": 11, "all": 9}[kind]))
     build(scenes, out, music, work, only)
 
 
