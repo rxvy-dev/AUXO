@@ -1,0 +1,48 @@
+# Publishes Auxo's wallpapers as a release, for downloading and linking from the website:
+#   https://github.com/<repo>/releases/download/wallpapers-<version>/<file>
+# Releases here are immutable, so each set is published once under its own tag (wallpapers-5.10, …) and its
+# links never change. Never marked "latest": auxo-update reads the latest release.
+name: Publish wallpapers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "branding/web/**"
+      - ".github/workflows/wallpapers.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the set (once per version)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="wallpapers-$(cat VERSION)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already published (releases can't change): nothing to do" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          W=packages/auxo-tools/files/share/wallpapers
+          files=$(ls $W/auxo-logo-*.jpg $W/auxo-pixel-*.png $W/auxo-minimal-*.jpg $W/auxo-axo-*.png branding/web/auxo-web-background-*)
+          cat > notes.md <<NOTES
+          Free wallpapers with the Auxo logo, from Auxo Linux $(cat VERSION). Use them anywhere.
+
+          **3D renders** (2560×1440): obsidian, glass, chrome, neon, slate
+          **Scenes** (2560×1440): a bar with an AUXO LINUX LED sign, an arcade with Auxo cabinets
+          **Pixel art** (3840×2160): peak, city, CRT
+          **Dark minimal** (3840×2160): red, contour
+          **Axo** (3840×2160): campfire, desk, rooftop, stargazing, summit
+          **Website background** (4K and 1920, JPEG and WebP): red and black, dark on the left for text
+
+          They also ship with Auxo: Settings → Look → Wallpaper.
+          NOTES
+          gh release create "$tag" $files --target "$GITHUB_SHA" --latest=false \
+            --title "Auxo wallpapers ($(cat VERSION))" --notes-file notes.md
+          echo "Published $tag: $(echo $files | wc -w) files" >> "$GITHUB_STEP_SUMMARY"
