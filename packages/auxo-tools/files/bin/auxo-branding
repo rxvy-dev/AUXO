@@ -3,12 +3,12 @@
 # package on install and by auxo-update after updates (base-files owns these files).
 cat > /etc/os-release <<'OS'
 NAME="Auxo GNU/Linux"
-PRETTY_NAME="Auxo GNU/Linux 5.9 Drift"
+PRETTY_NAME="Auxo GNU/Linux 5.10 Ember"
 ID=auxo
 ID_LIKE=void
-VERSION_ID="5.9"
-VERSION="5.9 Drift"
-VERSION_CODENAME=drift
+VERSION_ID="5.10"
+VERSION="5.10 Ember"
+VERSION_CODENAME=ember
 BUILD_ID=rolling
 ANSI_COLOR="38;2;225;29;46"
 HOME_URL="https://auxolinux.com/"

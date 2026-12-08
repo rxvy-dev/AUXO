@@ -195,7 +195,7 @@ with tempfile.TemporaryDirectory() as td:
           head[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", head[16:24]) == (w, h) == (180, 110))
 bm = T.grub_theme_bloodmoon(T.grub_palette("blood", "auxo"), {"title": "Auxo Pixel Bold 48"}, (180, 110))
 check("Bloodmoon GRUB: logo, pixel title, release codename, square selection, Unifont fallback",
-      'file = "logo.png"' in bm and "Auxo Pixel Bold 48" in bm and "5.9 Drift" in bm and "select_*.png" in bm
+      'file = "logo.png"' in bm and "Auxo Pixel Bold 48" in bm and "5.10 Ember" in bm and "select_*.png" in bm
       and "Unifont Regular 16" in bm and "auxo-bloodmoon.png" == T.GRUB_STYLES["auxo"][1])
 txt = T.grub_theme_txt(T.grub_palette("violet", "neon"), True, "background.jpg")
 check("GRUB theme: logo, jpg background, neon colours", 'file = "logo.png"' in txt and '"background.jpg"' in txt
@@ -271,9 +271,9 @@ import auxo_ui  # noqa: E402
 fetch = load_script("auxo_fetch_logo", f"{PKG}/bin/auxo-fetch")
 anim = load_script("auxo_bootanim_logo", f"{PKG}/libexec/auxo-bootanim")
 check("the apps' pixel logo and the boot animation are auxo-fetch's logo", auxo_ui.LOGO == fetch.LOGO == anim.PEAK)
-anim.release = lambda path=None: "5.9 Drift"
+anim.release = lambda path=None: "5.10 Ember"
 check("boot animation shows the name and the version", all(x in "".join(t for _d, t in anim.frames(80, 25))
-                                                          for x in ("Auxo GNU/Linux", "5.9 Drift")))
+                                                          for x in ("Auxo GNU/Linux", "5.10 Ember")))
 bits = auxo_ui.logo_bits()
 check("logo pixels: 36×22, every block character decoded", len(bits) == 22 and len(bits[0]) == 36
       and all(ch in auxo_ui.QUADS for line in auxo_ui.LOGO for ch in line))

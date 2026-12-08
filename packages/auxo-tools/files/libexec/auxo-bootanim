@@ -35,7 +35,7 @@ NAME = "Auxo GNU/Linux"
 
 
 def release(path="/etc/os-release"):
-    """The version line under the name ("5.9 Drift"), from os-release."""
+    """The version line under the name ("5.10 Ember"), from os-release."""
     try:
         d = dict(l.rstrip().split("=", 1) for l in open(path) if "=" in l)
         return d.get("VERSION", "").strip('"') if d.get("ID") == "auxo" else ""

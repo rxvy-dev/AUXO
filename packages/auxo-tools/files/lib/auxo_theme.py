@@ -177,7 +177,7 @@ terminal-box: "term_*.png"
     left = 0
     width = 100%
     align = "center"
-    text = "5.9 Drift"
+    text = "5.10 Ember"
     color = "{c['accent']}"
     font = "{small}"
 }}

@@ -317,9 +317,46 @@ def arcade(sc):
     places.arcade(sc)
 
 
+def web(sc):
+    """A website background (5.10, for auxolinux.com): wide, dark on the left for the page's text, the mark in
+    black lacquer on the right third, rim-lit red, standing on a wet black floor; red light columns far behind
+    it melt into bokeh and streak faintly across the wet floor."""
+    ob = logo3d.logo_object(depth=0.3, bevel=0.045, bevel_res=6)
+    assign(ob, mat("lacquer", (0.006, 0.005, 0.006, 1), rough=0.12, coat=1.0))
+    upright(ob, rot_z=-28)
+    ob.location.x += 3.3
+    ob.location.y += 0.4
+    # the floor: black stone, polished in places, a little wet
+    plane(120, m=textured("wet", scale=2.2, dark=(0.003, 0.003, 0.0035, 1), light=(0.01, 0.009, 0.01, 1),
+                          rough=(0.16, 0.55), bump=0.1))
+    # light columns far behind, mostly to the right (the left stays dark for text): out of focus, they glow
+    import random
+    rng = random.Random(510)
+    for row, (y, e, n, x0, x1) in enumerate(((14, 5.0, 7, -1, 15), (22, 4.0, 9, -6, 20), (32, 3.2, 11, -14, 26))):
+        for i in range(n):
+            x = x0 + (x1 - x0) * (i + rng.uniform(-0.3, 0.3)) / (n - 1)
+            fade = min(1.0, max(0.04, (x - 0.5) / 10)) ** 1.5   # dark to the left, where the page's words go
+            h = rng.uniform(2.6, 5.0) + row * 0.8
+            col = plane(1, loc=(x, y + rng.uniform(-1, 1), h / 2), rot=(D(90), 0, 0),
+                        m=emission(f"col{row}{i}", RED, e * fade * rng.uniform(0.6, 1.1)))
+            col.scale = (0.08 + row * 0.03, h, 1)
+    # rim lights behind the mark, and a soft cool key from the front so the lacquer shows its shape
+    for x, e in ((1.6, 110), (5.0, 120)):
+        li = area(e, (x, 2.3, 1.3), (0, 0, 0), size=0.7, size_y=2.4, color=RED[:3])
+        li.data.spread = D(30)
+        aim(li, (3.3, 0.4, 1.1))
+    key = area(16, (6.0, -4.5, 4.0), (0, 0, 0), size=3.0, color=(0.85, 0.9, 1.0))
+    aim(key, (3.3, 0.4, 1.0))
+    top = area(5, (3.3, 0.2, 5.5), (0, 0, 0), size=2.5)
+    aim(top, (3.3, 0.4, 0))
+    sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.0008, 0.0005, 0.0006, 1)
+    camera((-2.4, -20.5, 0.72), (0.9, 0, 1.25), lens=85, dof=20.8, fstop=0.55)     # wide open: the columns melt
+    glow(sc, mix=-0.8, threshold=1.6, size=9)
+
+
 SCENES = {"obsidian": obsidian, "glass": glass, "chrome": chrome, "neon": neon, "slate": slate, "bar": bar,
-          "arcade": arcade}
-SAMPLES = {"obsidian": 64, "glass": 96, "chrome": 64, "neon": 64, "slate": 48, "bar": 96, "arcade": 64}
+          "arcade": arcade, "web": web}
+SAMPLES = {"obsidian": 64, "glass": 96, "chrome": 64, "neon": 64, "slate": 48, "bar": 96, "arcade": 64, "web": 64}
 
 
 def main():

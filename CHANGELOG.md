@@ -1,5 +1,71 @@
 # Changelog
 
+## 5.10 Ember
+
+### The game overlay works
+- **FPS, temperatures and usage now show in every game.** The overlay was turned on but never reached
+  Steam games, because Steam had already started without it. Now:
+  - Steam starts with the overlay, so every game it opens (Proton included) gets it.
+  - Proton's container can't see the system fonts, so the overlay's font is copied into your home folder.
+  - OpenGL games, emulators and gamescope get it too.
+- **Settings shows whether it's working**, with a "Test it" button (a spinning cube with the overlay
+  on top) and "Restart Steam" when Steam needs to pick it up.
+- `auxo-tweak overlay check` says what's missing; `auxo-tweak overlay test` opens the test.
+- `auxo-update` installs what the overlay needs (32-bit too) and turns it on again once.
+
+### The volume popup always shows
+- Changing the volume with the keys always shows the popup now, in Hyprland and Sway. `auxo-update` fixes
+  your own config too.
+
+### Nicer menus
+- **App launcher:** tabs (All, Games, Internet, Media, Work, Create, System), a "Pinned & frequent" row, a bigger grid, and a
+  footer with your picture, your name, how long you've been on, and settings, lock and power buttons.
+  - Right-click an app to pin it or hide it.
+  - Esc clears the search first. Tab switches tabs.
+  - Search finds every app, even ones in another tab.
+- **Quick settings:** your picture and name at the top, big round buttons, pill sliders for volume and
+  brightness, a notification count with "Clear all", and "You're all caught up" when there's nothing new.
+- **Power menu:** your picture, "See you soon", how long you've been on, big round buttons, and keys for
+  each (L, S, E, R, P).
+- **Menus inside Auxo apps** are rounded and themed, and so are drop-downs and tooltips.
+
+### A better small auxo-fetch
+- The real Auxo mark, drawn in your accent's gradient, with cleaner lines and colour swatches.
+
+### Auxo app icons in your theme
+- Auxo's own app icons take your accent's colours. Light mode gets white tiles with the symbol in your
+  accent; Auxo Mono icons get dark tiles. The pixel shell gets squarer corners.
+- Settings → Look → "Auxo's app icons follow the theme" (on by default). Turn it off for the original colours.
+- The hand-drawn pixel-art icons (Chess, Paint, Music…) stay as drawn.
+
+### Auxo Chess, ultrarealistic
+- **A photoreal set:** a boxwood and ebony Staunton set, rendered in 3D, on a walnut or marble board.
+  New games use it; the flat boards and pieces are still in Settings.
+- **Play at Axo's table, in 3D:** press "3D view". Axo sits across the table from you as a real 3D robot,
+  in your accent, with the Auxo sign glowing on the wall behind him. Drag to walk round, scroll to come
+  closer, click a piece and then a square.
+  - His face follows his mood: happy eyes, a frown, an "o" when you take his queen, a squint while he
+    thinks with a hand on his chin. He blinks, looks at the piece you pick up, and hovers on his jet.
+  - He moves his own pieces with his hands: he reaches over, lifts the piece and sets it down.
+  - Taken pieces are put to the side: when he takes one of yours, his hand lifts it off the square and
+    stands it in a row beside the board before he moves in; yours lift off and line up by you. They rock
+    as they settle. Take a move back and they glide back.
+  - **When he loses, he smashes the board.** He gets angry, rises, slams his fists down, and the board
+    and every piece go flying, with real physics: they bounce off the table, off him, and roll onto the
+    floor. Then he sulks. A new game (or a take-back) sets the table again.
+  - When he wins he spins; a draw gets a shrug. What he says shows in a bubble by his head.
+- **Salty Axo:** turn on "Salty Axo: he swears" in Chess settings and he curses his way through the game:
+  trash talk on his moves, meltdowns when you take his queen, and a full-volume rage when he loses (in 3D he
+  yells as his fists hit the board). Off by default.
+
+### New wallpapers with the Auxo logo
+- **3D renders:** obsidian, glass, chrome, neon and slate.
+- **Scenes:** a bar with an "AUXO LINUX" LED sign, and an arcade with Auxo cabinets.
+- **Pixel art:** a mountain peak, a city at night and a CRT screen.
+- **Dark minimal:** a red line and a contour map.
+- All of them are also downloadable from the
+  [wallpapers release](https://github.com/rxvy-dev/AUXO/releases/tag/wallpapers).
+
 ## 5.9 Drift
 
 ### Emulators in Auxo Games
