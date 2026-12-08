@@ -751,6 +751,8 @@ if [ -n "$FONT" ] && command -v fc-scan >/dev/null; then
   FD=$(mktemp -d); cp "$FONT" "$FD/"; (cd "$FD" && python3 -c "import zipfile,glob; z=zipfile.ZipFile('f.zip','w'); [z.write(f) for f in glob.glob('*.ttf')]; z.close()")
   FDIR=$ROOT/home/alex/.local/share/fonts/auxo
   check "font add takes the .zip a font site gives you" "\"$T\" font add $FD/f.zip --user alex --no-apply >/dev/null 2>&1 && ls \"$FDIR\"/*/*.ttf >/dev/null 2>&1"
+  cp "$FONT" "$FD/Second.ttf"
+  check "font add takes several files at once"  "\"$T\" font add \"$FONT\" $FD/Second.ttf --user alex --no-apply 2>&1 | grep -q \"added $FAM\""
   check "font list shows it"                    "\"$T\" font list --user alex 2>&1 | grep -q \"$FAM\""
   check "font use ui sets the interface font"   "\"$T\" font use ui \"$FAM\" --user alex --no-apply >/dev/null 2>&1 && grep -q \"^ui_font=\\\"$FAM\\\"\" $ROOT$LK"
   check "a font that isn't there is refused"    "! \"$T\" font use ui 'Nope Sans Zz' --user alex --no-apply >/dev/null 2>&1"
@@ -770,6 +772,7 @@ if [ -n "$FONT" ] && command -v fc-scan >/dev/null; then
 else
   echo "    (no .ttf fonts or fontconfig on this machine: skipped)"
 fi
+check "double-clicking a font opens Auxo's font installer" "grep -q '^font/ttf=auxo-font-install.desktop' $PKG/etc/xdg/mimeapps.list && grep -q 'Exec=auxo-settings --add-font %F' $PKG/applications/auxo-font-install.desktop"
 check "Settings has the add-a-font buttons"     "grep -q 'Get a Google Font…' $PKG/bin/auxo-settings && grep -q 'def font_add_file' $PKG/bin/auxo-settings"
 
 echo

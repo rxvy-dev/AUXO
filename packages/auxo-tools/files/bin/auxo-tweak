@@ -809,11 +809,17 @@ def cmd_font(args):
             if slot not in ("ui", "mono") or not name:
                 raise AuxoError("auxo-tweak font use ui NAME   (or: use mono NAME)")
         else:
-            src = " ".join(args.what) if act == "get" else args.what[0]
-            if act == "add" and not src.startswith("https://"):
-                src = os.path.abspath(os.path.expanduser(src))
-            log(f"getting {src} from Google Fonts…" if act == "get" else f"adding {src}…")
-            got = auxo_fonts.google(home, src) if act == "get" else auxo_fonts.add(home, src)
+            if act == "get":
+                src = " ".join(args.what)
+                log(f"getting {src} from Google Fonts…")
+                got = auxo_fonts.google(home, src)
+            else:   # one or more files (several .ttf at once: a family's Regular, Bold, Italic…)
+                got = []
+                for src in args.what:
+                    if not src.startswith("https://"):
+                        src = os.path.abspath(os.path.expanduser(src))
+                    log(f"adding {src}…")
+                    got += [f for f in auxo_fonts.add(home, src) if f not in got]
             log("added " + ", ".join(got) + f"  {DIM}(now in every app's font list){RESET}")
             if not args.use:
                 slot = "mono" if re.search(r"mono|code|courier|console", got[0], re.I) else "ui"
@@ -2241,7 +2247,7 @@ def main():
     s.add_argument("--user"); s.add_argument("--no-apply", action="store_true"); s.set_defaults(fn=cmd_wallpaper)
     s = sub.add_parser("font", help="custom fonts: add a file or any Google Font, then use it")
     s.add_argument("action", choices=["list", "add", "get", "use", "remove"])
-    s.add_argument("what", nargs="*", help="add: a .ttf/.otf/.zip or https:// address · get: a Google Fonts name "
+    s.add_argument("what", nargs="*", help="add: .ttf/.otf/.zip files or an https:// address · get: a Google Fonts name "
                                             "· use: ui|mono NAME · remove: NAME")
     s.add_argument("--use", choices=["ui", "mono"], help="add/get: and use it for the interface or the terminal")
     s.add_argument("--all", action="store_true", help="list: every font on the system")

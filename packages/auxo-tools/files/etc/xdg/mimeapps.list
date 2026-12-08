@@ -5,3 +5,12 @@ text/html=auxo-browser.desktop;firefox.desktop;
 x-scheme-handler/http=auxo-browser.desktop;firefox.desktop;
 x-scheme-handler/https=auxo-browser.desktop;firefox.desktop;
 application/xhtml+xml=auxo-browser.desktop;firefox.desktop;
+# 5.10: double-click a font to add it to Auxo
+font/ttf=auxo-font-install.desktop;
+font/otf=auxo-font-install.desktop;
+font/collection=auxo-font-install.desktop;
+font/sfnt=auxo-font-install.desktop;
+application/x-font-ttf=auxo-font-install.desktop;
+application/x-font-otf=auxo-font-install.desktop;
+application/x-font-ttc=auxo-font-install.desktop;
+application/vnd.ms-opentype=auxo-font-install.desktop;

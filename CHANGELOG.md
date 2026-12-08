@@ -31,6 +31,8 @@
 - Once it's in, pick it for the interface (shell, bar, launcher, Auxo's apps, GTK and Qt apps) or the terminal.
 - From a terminal: `auxo-tweak font get "Space Grotesk" --use ui`, `auxo-tweak font add ~/Downloads/MyFont.zip`,
   `auxo-tweak font use mono "JetBrains Mono"`, `auxo-tweak font list`, `auxo-tweak font remove NAME`.
+- Upload a font your way: drop .ttf/.otf files (or a .zip) onto Settings, pick several at once (Regular,
+  Bold, Italic…), or just double-click a font in the file manager to add it.
 - Removing a font you're using brings Auxo's own font back.
 
 ### auxo-update shows what it's downloading

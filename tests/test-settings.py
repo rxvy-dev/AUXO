@@ -314,6 +314,19 @@ if src:
     shutil.copy(src[0], fdir)
     check("lists the fonts you added", win.fonts_refresh() and "Fonts you added" in win.fonts_mine.text()
           and win.font_rm.isEnabled())
+# dropping a .ttf on the window (or double-clicking one: auxo-settings --add-font FILE) adds it
+from PyQt6.QtCore import QMimeData, QPointF, QUrl, Qt as _Qt  # noqa: E402
+from PyQt6.QtGui import QDropEvent  # noqa: E402
+dropped = os.path.join(home, "Cool Font-Bold.ttf")
+open(dropped, "wb").write(b"\0")
+md = QMimeData()
+md.setUrls([QUrl.fromLocalFile(dropped), QUrl.fromLocalFile(os.path.join(home, "notes.txt"))])
+wait_proc()
+win.dropEvent(QDropEvent(QPointF(10, 10), _Qt.DropAction.CopyAction, md, _Qt.MouseButton.NoButton,
+                         _Qt.KeyboardModifier.NoModifier))
+wait_proc()
+check("dropping a .ttf on Settings adds it (and only the fonts)", f"font add {dropped}" in log() and "notes.txt" not in log())
+check("the window takes drops", win.acceptDrops())
 if shots:
     sa = win.pages.widget(0)
     from PyQt6.QtWidgets import QScrollArea as _SA

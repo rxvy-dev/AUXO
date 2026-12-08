@@ -38,6 +38,7 @@ ROOT = os.environ.get("AUXO_ROOT", "/").rstrip("/")
 TWEAK = os.environ.get("AUXO_TWEAK", "auxo-tweak")
 WALLPAPERS = os.environ.get("AUXO_WALLPAPERS", ROOT + "/usr/share/wallpapers")
 LIVE_WALL = os.environ.get("AUXO_WALLPAPER", "auxo-wallpaper")
+FONT_EXTS = (".ttf", ".otf", ".ttc", ".otc", ".zip")
 PKEXEC = os.environ.get("AUXO_PKEXEC", "pkexec")
 ME = pwd.getpwuid(os.getuid()).pw_name
 HOME = os.environ.get("AUXO_HOME") or os.path.expanduser("~")
@@ -403,6 +404,7 @@ class Settings(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Auxo Settings")
+        self.setAcceptDrops(True)   # 5.10: drop a .ttf (or a few, or a .zip) anywhere to add it
         self.setWindowIcon(QIcon.fromTheme("auxo-settings", QIcon.fromTheme("preferences-system")))
         self.resize(1040, 720)
         self.look = auxo_look.load(HOME)
@@ -666,7 +668,7 @@ class Settings(QMainWindow):
                 for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
                     QFontDatabase.addApplicationFont(os.path.join(d, f))
         self.fonts_mine.setText(("Fonts you added: " + ", ".join(mine)) if mine else
-                                "Add any font: a file from a font site, or a Google Font by its name.")
+                                "Add any font: drop a .ttf here, pick a file from a font site, or get a Google Font by its name.")
         self.font_rm.setEnabled(bool(mine))
         return mine
 
@@ -697,12 +699,55 @@ class Settings(QMainWindow):
             self.set_look(key, fam, now=True)
 
     def font_add_file(self):
-        f, _ = QFileDialog.getOpenFileName(self, "Add a font", os.path.join(HOME, "Downloads"),
-                                           "Fonts (*.ttf *.otf *.ttc *.otc *.zip);;All files (*)")
-        if f:
-            before = self.fonts_refresh()
-            self.run(["font", "add", f], label=f"Added {os.path.basename(f)}",
-                     done=lambda code: self._font_added(before, code))
+        files, _ = QFileDialog.getOpenFileNames(self, "Add fonts", os.path.join(HOME, "Downloads"),
+                                                "Fonts (*.ttf *.otf *.ttc *.otc *.zip);;All files (*)")
+        self.font_add_paths(files)
+
+    def font_add_paths(self, files):
+        """Upload fonts into Auxo: .ttf, .otf, .ttc or .zip files, from the picker, a drop or a double-click."""
+        files = [f for f in files if f and os.path.isfile(f)]
+        if not files:
+            return False
+        self.nav.setCurrentRow(0)
+        QTimer.singleShot(50, lambda: self.scroll_to(self.fonts_mine))
+        before = self.fonts_refresh()
+        names = ", ".join(os.path.basename(f) for f in files)
+        return self.run(["font", "add", *files], label=f"Added {names}",
+                        done=lambda code: self._font_added(before, code))
+
+    def scroll_to(self, w):
+        for a in self.findChildren(QScrollArea):
+            if a.isVisible() and a.widget() and a.widget().isAncestorOf(w):
+                a.ensureWidgetVisible(w, 0, 260)
+
+    @staticmethod
+    def _font_urls(event):
+        md = event.mimeData()
+        if not md.hasUrls():
+            return []
+        return [u.toLocalFile() for u in md.urls()
+                if u.isLocalFile() and u.toLocalFile().lower().endswith(FONT_EXTS)]
+
+    def dragEnterEvent(self, e):
+        if self._font_urls(e):
+            e.acceptProposedAction()
+            self.status.setText("Drop to add the font to Auxo")
+        else:
+            super().dragEnterEvent(e)
+
+    def dragMoveEvent(self, e):
+        if self._font_urls(e):
+            e.acceptProposedAction()
+        else:
+            super().dragMoveEvent(e)
+
+    def dropEvent(self, e):
+        files = self._font_urls(e)
+        if files:
+            e.acceptProposedAction()
+            self.font_add_paths(files)
+        else:
+            super().dropEvent(e)
 
     def font_get_google(self):
         name, ok = QInputDialog.getText(self, "Get a Google Font",
@@ -936,7 +981,7 @@ class Settings(QMainWindow):
         # 5.10: your own fonts: a file or .zip from any font site, or any Google Font by name
         frow = QHBoxLayout()
         b = QPushButton("Add a font file…")
-        b.setToolTip("a .ttf, .otf or .ttc, or the .zip a font site gives you")
+        b.setToolTip("a .ttf, .otf or .ttc (pick several for Bold, Italic…), or the .zip a font site gives you")
         b.clicked.connect(self.font_add_file)
         frow.addWidget(b)
         b = QPushButton("Get a Google Font…")
@@ -2613,6 +2658,9 @@ def main():
         (sys.argv[1:2] or [""])[0].lstrip("-"), 0)
     win.nav.setCurrentRow(page)
     win.show()
+    if "--add-font" in sys.argv:   # a font double-clicked in the file manager (auxo-font-install.desktop)
+        fonts = sys.argv[sys.argv.index("--add-font") + 1:]
+        QTimer.singleShot(300, lambda: win.font_add_paths(fonts))
     return app.exec()
 
 

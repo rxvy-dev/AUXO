@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install Font
+GenericName=Font installer
+Comment=Add this font to Auxo and use it for the interface or the terminal
+Exec=auxo-settings --add-font %F
+Icon=preferences-desktop-font
+Terminal=false
+NoDisplay=true
+MimeType=font/ttf;font/otf;font/collection;font/sfnt;application/x-font-ttf;application/x-font-otf;application/x-font-ttc;application/vnd.ms-opentype;
+Categories=Settings;
