@@ -30,22 +30,30 @@ Item {
         opacity: visible ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
 
-        // header: time, and the four big actions
+        // header: you, the date, and the four big actions
         Item {
-            width: parent.width; height: 48
-            Column {
+            width: parent.width; height: 52
+            SystemClock { id: clk; precision: SystemClock.Minutes }
+            Row {
                 anchors.verticalCenter: parent.verticalCenter
-                SystemClock { id: clk; precision: SystemClock.Minutes }
-                PText { text: Qt.formatDateTime(clk.date, Config.twelveHour ? "h:mm ap" : "HH:mm"); font.pixelSize: Theme.textXL; font.bold: true }
-                PText { text: Qt.formatDateTime(clk.date, "dddd d MMMM"); color: Theme.muted; font.pixelSize: Theme.textS }
+                spacing: 12
+                Avatar { size: 44; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 1
+                    PText { text: User.name; font.pixelSize: Theme.textL; font.weight: Font.DemiBold }
+                    PText { text: Qt.formatDateTime(clk.date, "dddd d MMMM") + " · up " + User.uptime
+                                  + (Sys.hasBattery ? " · " + Sys.batteryPct + "%" : "")
+                            color: Theme.muted; font.pixelSize: Theme.textS }
+                }
             }
             Row {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-spacing: 4
-                IconButton { icon: "camera"; tip: "Screenshot"; onClicked: { Shell.closeAll(); Shell.screenshot = true } }
-                IconButton { icon: "image"; tip: "Wallpaper"; onClicked: { Shell.closeAll(); Shell.wallpapers = true } }
-                IconButton { icon: "settings-cog"; tip: "Settings"; onClicked: { Shell.closeAll(); Quickshell.execDetached(["auxo-settings"]) } }
-                IconButton { icon: "power"; tip: "Power"; onClicked: { Shell.closeAll(); Shell.power = true } }
+                spacing: 6
+                RoundButton { icon: "camera"; tip: "Screenshot"; onClicked: { Shell.closeAll(); Shell.screenshot = true } }
+                RoundButton { icon: "image"; tip: "Wallpaper"; onClicked: { Shell.closeAll(); Shell.wallpapers = true } }
+                RoundButton { icon: "settings-cog"; tip: "Settings"; onClicked: { Shell.closeAll(); Quickshell.execDetached(["auxo-settings"]) } }
+                RoundButton { icon: "power"; tip: "Power"; onClicked: { Shell.closeAll(); Shell.power = true } }
             }
         }
 
@@ -57,8 +65,8 @@ spacing: 4
                    onToggled: Net.setWifi(!Net.wifiOn); onMore: cc.page = "wifi" }
             Tile { width: parent.w; icon: "radio"; title: "Bluetooth"; sub: Bt.label; on: Bt.on
                    onToggled: Bt.toggle(); onMore: Quickshell.execDetached(["blueman-manager"]) }
-            Tile { width: parent.w; icon: Notifs.dnd ? "bell-off" : "bell"; title: "Do not disturb"
-                   sub: Notifs.dnd ? "On" : "Off"; on: Notifs.dnd; onToggled: Notifs.dnd = !Notifs.dnd }
+            Tile { width: parent.w; icon: Notifs.dnd ? "bell-off" : "bell"; title: "Quiet"
+                   sub: Notifs.dnd ? "No pop-ups" : "Off"; on: Notifs.dnd; onToggled: Notifs.dnd = !Notifs.dnd }
             Tile { width: parent.w; icon: "moon"; title: "Night light"; sub: cc.nightLight ? "Warm" : "Off"; on: cc.nightLight
                    onToggled: { Quickshell.execDetached(["sh", "-c", cc.nightLight ? "pkill -x gammastep" : "setsid gammastep -O 3800 >/dev/null 2>&1 &"]); cc.nightLight = !cc.nightLight } }
             Tile { width: parent.w; icon: "zap"; title: "Power mode"; on: cc.powerMode === "performance"
@@ -70,24 +78,19 @@ spacing: 4
                    sub: Audio.micMuted ? "Muted" : "On"; on: !Audio.micMuted; onToggled: Audio.toggleMic() }
         }
 
-        Rectangle {
-            width: parent.width; height: sliders.implicitHeight + 20; radius: Theme.radius
-            color: Theme.bg2; border.width: 1; border.color: Theme.line
-            Column {
-                id: sliders
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
-spacing: 6
-                Row {
-                    width: parent.width; spacing: 4
-                    PSlider { width: parent.width - 40; icon: Audio.icon; value: Audio.volume
-                              onMoved: v => Audio.setVolume(v); onIconClicked: Audio.toggleMute() }
-                    // speakers, headphones, microphone and app volumes
-                    IconButton { icon: "chevron-right"; tip: "Sound output · " + Audio.label(Audio.sink)
-                                 anchors.verticalCenter: parent.verticalCenter; onClicked: cc.page = "sound" }
-                }
-                PSlider { width: parent.width; icon: "sun"; value: Brightness.value; visible: Brightness.available
-                          onMoved: v => Brightness.set(v) }
+        Column {
+            width: parent.width
+            spacing: 8
+            Row {
+                width: parent.width; spacing: 8
+                BigSlider { width: parent.width - 54; icon: Audio.icon; value: Audio.muted ? 0 : Audio.volume
+                            onMoved: v => Audio.setVolume(v); onIconClicked: Audio.toggleMute() }
+                // speakers, headphones, microphone and app volumes
+                RoundButton { size: 46; icon: "chevron-right"; tip: "Sound output · " + Audio.label(Audio.sink)
+                              onClicked: cc.page = "sound" }
             }
+            BigSlider { width: parent.width - 54; icon: "sun"; value: Brightness.value; visible: Brightness.available
+                        onMoved: v => Brightness.set(v) }
         }
 
         Rectangle {
@@ -98,10 +101,33 @@ spacing: 6
         }
 
         Item {
-            width: parent.width; height: 22
-            PText { text: Notifs.count ? "Notifications · " + Notifs.count : "No notifications"; color: Theme.muted; font.pixelSize: Theme.textS }
-            PText { anchors.right: parent.right; visible: Notifs.count > 0; text: "Clear all"; color: Theme.accent; font.pixelSize: Theme.textS
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Notifs.clear() } }
+            width: parent.width; height: 28
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                PText { text: "Notifications"; font.pixelSize: Theme.text; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                Rectangle { visible: Notifs.count > 0; anchors.verticalCenter: parent.verticalCenter
+                            height: 20; width: Math.max(20, cnt.implicitWidth + 12); radius: Theme.pixel ? 0 : 10; color: Theme.accent
+                            PText { id: cnt; anchors.centerIn: parent; text: Notifs.count; font.pixelSize: Theme.textS - 1; color: Theme.accentFg } }
+            }
+            Rectangle {
+                visible: Notifs.count > 0
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                height: 26; width: clr.implicitWidth + 20; radius: Theme.pixel ? 0 : 13
+                color: clm.containsMouse ? Theme.hover : Theme.alpha(Theme.fg, 0.06)
+                PText { id: clr; anchors.centerIn: parent; text: "Clear all"; font.pixelSize: Theme.textS }
+                MouseArea { id: clm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Notifs.clear() }
+            }
+        }
+        Item {   // nothing new
+            visible: Notifs.count === 0
+            width: parent.width; height: 74
+            Column {
+                anchors.centerIn: parent
+                spacing: 6
+                Icon { anchors.horizontalCenter: parent.horizontalCenter; name: "bell"; size: 22; color: Theme.alpha(Theme.fg, 0.35) }
+                PText { anchors.horizontalCenter: parent.horizontalCenter; text: "You're all caught up"; color: Theme.muted; font.pixelSize: Theme.textS }
+            }
         }
         ListView {
             id: nlist
@@ -169,6 +195,23 @@ spacing: 6
         PText { text: "More in the Sound app (right-click the speaker)"; color: Theme.muted; font.pixelSize: Theme.textS; topPadding: 4
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                             onClicked: Quickshell.execDetached(["sh", "-c", "auxo-sound || pavucontrol"]) } }
+    }
+
+    // a round icon button with a soft background (quick settings' header)
+    component RoundButton: Rectangle {
+        id: rb
+        property string icon
+        property string tip
+        property int size: 38
+        signal clicked()
+        width: size; height: size; radius: Theme.pixel ? 0 : size / 2
+        color: rbm.containsMouse ? Theme.alpha(Theme.fg, 0.14) : Theme.alpha(Theme.fg, Theme.pixel ? 0 : 0.07)
+        border.width: Theme.pixel ? Theme.stroke : 0; border.color: Theme.line
+        scale: rbm.pressed ? 0.92 : 1
+        Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
+        Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+        Icon { anchors.centerIn: parent; name: rb.icon; size: 18 }
+        MouseArea { id: rbm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rb.clicked() }
     }
 
     component DeviceRow: Rectangle {

@@ -184,8 +184,8 @@ color: "transparent"
     Panel {
         id: panel
         title: "Launcher"
-        width: Math.min(parent.width - 80, 780)
-        height: 560
+        width: Math.min(parent.width - 80, 860)
+        height: Math.min(parent.height - 80, 660)
         anchors.centerIn: parent
         anchors.verticalCenterOffset: Shell.launcher ? -20 : 0
         opacity: Shell.launcher ? 1 : 0
@@ -200,9 +200,9 @@ color: "transparent"
             id: searchBox
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 20 }
             height: 54; radius: Theme.pixel ? 0 : height / 2
-            color: Theme.pixel ? Theme.bg2 : Theme.alpha(Theme.fg, 0.07)
+            color: Theme.pixel ? Theme.bg2 : Theme.alpha(Theme.fg, 0.06)
             border.width: Theme.pixel ? Theme.stroke : 1
-            border.color: Theme.pixel ? (input.activeFocus ? Theme.accent : Theme.line) : Theme.alpha(Theme.accent, input.activeFocus ? 0.55 : 0)
+            border.color: Theme.pixel ? (input.activeFocus ? Theme.accent : Theme.line) : Theme.alpha(Theme.fg, 0.08)
             Icon { id: sicon; name: "search"; size: 22; color: Theme.muted
                    anchors { left: parent.left; leftMargin: Theme.pixel ? 16 : 20; verticalCenter: parent.verticalCenter } }
             TextInput {
@@ -212,7 +212,8 @@ color: "transparent"
                 renderType: Theme.pixel ? Text.NativeRendering : Text.QtRendering
                 selectionColor: Theme.accent; selectedTextColor: Theme.accentFg
                 onTextChanged: win.query = text
-                Keys.onEscapePressed: Shell.launcher = false
+                Keys.onEscapePressed: { if (input.text) input.text = ""; else Shell.launcher = false }
+                Keys.onTabPressed: { const g = Apps.groups; win.group = g[(g.findIndex(x => x.k === win.group) + 1) % g.length].k }
                 Keys.onDownPressed: win.current = Math.min(win.results.length - 1, win.current + 1)
                 Keys.onUpPressed: win.current = Math.max(0, win.current - 1)
                 Keys.onReturnPressed: win.query ? win.run(win.current) : (Apps.recent[0] && (Shell.launcher = false, Apps.launch(Apps.recent[0])))
@@ -263,58 +264,175 @@ Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
             PText { anchors.centerIn: parent; visible: win.results.length === 0; text: "Nothing found"; color: Theme.muted }
         }
 
-        // ── nothing typed: your apps, and a line on what else the box can do
+        // ── nothing typed: tabs, your pinned apps, every app; you and the power buttons at the bottom
         Item {
+            id: home
             visible: win.query === ""
-            anchors { top: searchBox.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 20 }
-            PText { id: appsTitle; text: Theme.pixel ? "Apps" : "All apps"; color: Theme.muted; font.pixelSize: Theme.textS
-                    font.weight: Font.Medium; leftPadding: Theme.pixel ? 0 : 6 }
-            GridView {
-                id: appGrid
-                anchors { top: appsTitle.bottom; topMargin: 10; left: parent.left; right: parent.right; bottom: hints.top; bottomMargin: 16 }
-                clip: true
-                cellWidth: width / 6; cellHeight: height / Math.max(1, Math.floor(height / 96))
-                boundsBehavior: Flickable.StopAtBounds
-                // the ones you use most first, then every other app A to Z
-                model: { const r = Apps.recent.slice(0, 6), ids = r.map(a => a.id)
-                         return r.concat(Apps.all.filter(a => ids.indexOf(a.id) < 0).sort((x, y) => x.name.localeCompare(y.name))) }
-                delegate: Item {
-                    required property var modelData
-                    width: appGrid.cellWidth; height: appGrid.cellHeight
+            anchors { top: searchBox.bottom; left: parent.left; right: parent.right; bottom: footer.top
+                      topMargin: 14; leftMargin: 20; rightMargin: 20; bottomMargin: 8 }
+            Row {   // the tabs
+                id: tabs
+                spacing: 6
+                Repeater {
+                    model: Apps.groups.filter(g => g.k === "all" || Apps.inGroup(g.k).length > 0)
                     Rectangle {
-                        anchors { fill: parent; margins: 4 }
-                        radius: Theme.radius + 4
-                        border.width: Theme.pixel && am.containsMouse ? Theme.stroke : 0; border.color: Theme.line
-                        color: am.containsMouse ? Theme.hover : "transparent"
-                        scale: am.pressed ? 0.95 : 1
-                        Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+                        required property var modelData
+                        readonly property bool sel: win.group === modelData.k
+                        height: 32; width: tl.implicitWidth + 28
+                        radius: Theme.pixel ? 0 : height / 2
+                        color: sel ? Theme.accent : tm.containsMouse ? Theme.hover : Theme.alpha(Theme.fg, Theme.pixel ? 0 : 0.05)
+                        border.width: Theme.pixel ? Theme.stroke : 0; border.color: sel ? Theme.accent : Theme.line
                         Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
-                        Image { id: ai; width: 44; height: 44; anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 14 }
-                                source: Quickshell.iconPath(modelData.icon, "application-x-executable"); asynchronous: true }
-                        PText { anchors { top: ai.bottom; topMargin: 10; horizontalCenter: parent.horizontalCenter }
-                                width: parent.width - 10; horizontalAlignment: Text.AlignHCenter; text: modelData.name; font.pixelSize: Theme.textS }
-                        MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { Shell.launcher = false; Apps.launch(modelData) } }
+                        PText { id: tl; anchors.centerIn: parent; text: modelData.t; font.pixelSize: Theme.textS
+                                font.weight: Font.Medium; color: sel ? Theme.accentFg : Theme.fg }
+                        MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.group = modelData.k }
                     }
                 }
             }
+            Flickable {
+                id: scroller
+                anchors { top: tabs.bottom; topMargin: 14; left: parent.left; right: parent.right; bottom: parent.bottom }
+                clip: true
+                contentHeight: body.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                Column {
+                    id: body
+                    width: scroller.width
+                    spacing: 10
+                    // pinned (the dock's apps) and the ones you use most, on the All tab
+                    PText { visible: win.group === "all" && win.top.length > 0; text: "Pinned & frequent"
+                            color: Theme.muted; font.pixelSize: Theme.textS; font.weight: Font.Medium; leftPadding: 4 }
+                    Rectangle {
+                        visible: win.group === "all" && win.top.length > 0
+                        width: parent.width; height: 112
+                        radius: Theme.pixel ? 0 : Theme.radiusBig
+                        color: Theme.pixel ? Theme.bg2 : Theme.alpha(Theme.fg, 0.04)
+                        border.width: Theme.pixel ? Theme.stroke : 1; border.color: Theme.alpha(Theme.fg, Theme.pixel ? 1 : 0.06)
+                        Row {
+                            anchors { centerIn: parent }
+                            Repeater {
+                                model: win.top
+                                AppCell { required property var modelData; app: modelData; width: (body.width - 12) / 7; height: 100; big: true }
+                            }
+                        }
+                    }
+                    PText { text: win.group === "all" ? "All apps" : Apps.groups.find(g => g.k === win.group).t
+                            color: Theme.muted; font.pixelSize: Theme.textS; font.weight: Font.Medium; leftPadding: 4; topPadding: 4 }
+                    Grid {
+                        id: grid
+                        columns: 7
+                        Repeater {
+                            model: Apps.inGroup(win.group)
+                            AppCell { required property var modelData; app: modelData; width: body.width / 7; height: 96 }
+                        }
+                    }
+                    PText { visible: Apps.hidden.length > 0 && win.group === "all"
+                            text: Apps.hidden.length + " hidden · show them again"; color: Theme.accent; font.pixelSize: Theme.textS
+                            leftPadding: 4; topPadding: 6
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Apps.unhideAll() } }
+                }
+            }
+        }
+
+        // ── you, what else the search box does, and the power buttons
+        Rectangle {
+            id: footer
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 64
+            color: Theme.pixel ? Theme.bg2 : "transparent"
+            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.pixel ? 0 : 20
+                                  rightMargin: Theme.pixel ? 0 : 20 } height: Theme.pixel ? Theme.stroke : 1
+                        color: Theme.pixel ? Theme.line : Theme.alpha(Theme.fg, 0.08) }
+            Row {
+                anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
+                spacing: 12
+                Avatar { size: 36; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    PText { text: User.name; font.pixelSize: Theme.text; font.weight: Font.Medium }
+                    PText { text: "up " + User.uptime; font.pixelSize: Theme.textS - 1; color: Theme.muted }
+                }
+            }
             Row {   // what else the search box does
-                id: hints
-                anchors { left: parent.left; bottom: parent.bottom }
-                spacing: 22
+                anchors.centerIn: parent
+                spacing: 16
                 Repeater {
-                    model: [["=", "maths"], [">", "run a command"], ["?", "tell Axo what to do"]]
+                    model: [["=", "maths"], [">", "command"], ["?", "ask Axo"]]
                     Row {
                         required property var modelData
-                        spacing: 8
-                        Rectangle { width: 24; height: 24; radius: Theme.radiusSmall
+                        spacing: 6
+                        Rectangle { width: 22; height: 22; radius: Theme.radiusSmall
                                     color: Theme.pixel ? Theme.bg3 : Theme.alpha(Theme.fg, 0.08)
                                     border.width: Theme.pixel ? Theme.stroke : 0; border.color: Theme.line
-                                    PText { anchors.centerIn: parent; text: modelData[0]; font.pixelSize: Theme.textS; color: Theme.fg } }
-                        PText { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: Theme.muted; font.pixelSize: Theme.textS }
+                                    PText { anchors.centerIn: parent; text: modelData[0]; font.pixelSize: Theme.textS - 1; color: Theme.fg } }
+                        PText { anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; color: Theme.muted; font.pixelSize: Theme.textS - 1 }
                     }
+                }
+            }
+            Row {
+                anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                spacing: 4
+                IconButton { icon: "settings-cog"; tip: "Settings"; onClicked: { Shell.launcher = false; Quickshell.execDetached(["auxo-settings"]) } }
+                IconButton { icon: "lock"; tip: "Lock"; onClicked: { Shell.launcher = false; Quickshell.execDetached(["loginctl", "lock-session"]) } }
+                IconButton { icon: "power"; tip: "Power"; onClicked: { Shell.launcher = false; Shell.power = true } }
+            }
+        }
+    }
+
+    // pinned first, then the ones you use most (up to 7)
+    property string group: "all"
+    readonly property var top: {
+        const out = [], seen = {}
+        for (const a of Pins.apps.concat(Apps.recent)) if (a && !seen[a.id] && Apps.all.indexOf(a) >= 0) { seen[a.id] = 1; out.push(a) }
+        return out.slice(0, 7)
+    }
+    Connections { target: Shell; function onLauncherChanged() { if (Shell.launcher) { win.group = "all"; scroller.contentY = 0 } } }
+
+    // one app: its icon and name; right-click for pin / hide
+    component AppCell: Item {
+        id: cell
+        property var app
+        property bool big: false
+        Rectangle {
+            anchors { fill: parent; margins: 3 }
+            radius: Theme.pixel ? 0 : Theme.radius + 4
+            border.width: Theme.pixel && am.containsMouse ? Theme.stroke : 0; border.color: Theme.line
+            color: am.containsMouse ? Theme.hover : "transparent"
+            scale: am.pressed ? 0.95 : 1
+            Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
+            Image { id: ai; width: cell.big ? 52 : 46; height: width
+                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: cell.big ? 10 : 12 }
+                    source: cell.app ? Quickshell.iconPath(cell.app.icon, "application-x-executable") : ""
+                    sourceSize: Qt.size(width * 2, height * 2); asynchronous: true
+                    scale: am.containsMouse && !Theme.pixel ? 1.06 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } } }
+            PText { anchors { top: ai.bottom; topMargin: 8; horizontalCenter: parent.horizontalCenter }
+                    width: parent.width - 10; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                    text: cell.app ? cell.app.name : ""; font.pixelSize: Theme.textS }
+            Rectangle {   // pinned: a small dot
+                visible: !cell.big && cell.app && Pins.has(cell.app.id)
+                width: 5; height: 5; radius: Theme.pixel ? 0 : 3; color: Theme.accent
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 4 }
+            }
+            MouseArea {
+                id: am; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: e => {
+                    if (e.button === Qt.RightButton) {
+                        appMenu.app = cell.app
+                        appMenu.items = [
+                            { t: "Open", icon: "external-link", run: () => { Shell.launcher = false; Apps.launch(cell.app) } },
+                            Pins.has(cell.app.id) ? { t: "Unpin from the dock", icon: "minus", run: () => Pins.unpin(cell.app.id) }
+                                                  : { t: "Pin to the dock", icon: "plus", run: () => Pins.pin(cell.app.id) },
+                            { t: "Hide from the launcher", icon: "eye", run: () => Apps.hide(cell.app) }]
+                        appMenu.openAt(cell)
+                    } else { Shell.launcher = false; Apps.launch(cell.app) }
                 }
             }
         }
     }
+    Menu { id: appMenu; property var app: null; above: false }
 }

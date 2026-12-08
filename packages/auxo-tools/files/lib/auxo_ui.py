@@ -110,14 +110,79 @@ def load_fonts():
     _loaded.append(True)
 
 
+_polisher = []
+
+
+def _menus_rounded(app):
+    """Menus and drop-down lists with real rounded corners (a see-through window behind the rounded
+    frame, else its square corners show), and drop-down rows that take the stylesheet (Qt's own
+    menu-like delegate ignores it: rows were cramped and unstyled)."""
+    from PyQt6.QtCore import QEvent, QObject, Qt
+    from PyQt6.QtWidgets import QComboBox, QMenu, QStyledItemDelegate
+
+    def see_through(w):
+        if w is None or w.property("auxoRound"):
+            return
+        w.setProperty("auxoRound", True)
+        w.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        w.setWindowFlags(w.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
+
+    class Polish(QObject):
+        def eventFilter(self, obj, ev):
+            if ev.type() == QEvent.Type.Polish:
+                if isinstance(obj, QMenu):
+                    see_through(obj)
+                elif isinstance(obj, QComboBox) and not obj.property("auxoRound"):
+                    obj.setProperty("auxoRound", True)
+                    obj.setItemDelegate(QStyledItemDelegate(obj))
+                    box = obj.view().window()
+                    see_through(box)
+                    if hasattr(box, "setFrameShape"):          # the list itself draws the rounded frame
+                        box.setFrameShape(box.Shape.NoFrame)
+            return False
+    f = Polish(app)
+    app.installEventFilter(f)
+    _polisher.append(f)
+    # drop-downs open as a plain list under the box (not Qt's menu-style popup, which paints its own
+    # square panel and scroll margins around the rounded list)
+    from PyQt6.QtWidgets import QProxyStyle, QStyle
+
+    class Style(QProxyStyle):
+        def styleHint(self, hint, opt=None, widget=None, ret=None):
+            if hint == QStyle.StyleHint.SH_ComboBox_Popup:
+                return 0
+            return super().styleHint(hint, opt, widget, ret)
+    st = Style(app.style().name())
+    app.setStyle(st)
+    _polisher.append(st)
+
+
+def _chevron(color, way="down"):
+    """A small chevron for drop-downs and submenus, in the text colour (Qt stylesheets need a file)."""
+    d = os.path.join(os.path.expanduser("~"), ".cache", "auxo", "ui")
+    path = os.path.join(d, f"chevron-{way}-{color.lstrip('#')}.svg")
+    if not os.path.exists(path):
+        try:
+            os.makedirs(d, exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" '
+                         f'stroke="{color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
+                         f'<path d="{"M9 6l6 6l-6 6" if way == "right" else "M6 9l6 6l6 -6"}"/></svg>')
+        except OSError:
+            return ""
+    return path
+
+
 def setup(app, size=10.5):
-    """Load Auxo's fonts and make Inter the app font."""
+    """Load Auxo's fonts and make Inter the app font; rounded menus and drop-downs."""
     from PyQt6.QtGui import QFont
     load_fonts()
     f = QFont(FONT)
     f.setPointSizeF(size)
     f.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
     app.setFont(f)
+    if not _polisher:
+        _menus_rounded(app)
     return f
 
 
@@ -178,9 +243,17 @@ def qss(c=None, accent=None):
         background: {bg2}; border: 1px solid {line}; border-radius: 6px; padding: 6px 10px; }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QListWidget:focus {{ border-color: {a}; }}
     QLineEdit[bad="true"] {{ border-color: {c["urgent"]}; }}
-    QComboBox::drop-down {{ border: none; width: 22px; }}
-    QComboBox QAbstractItemView {{ background: {bg2}; border: 1px solid {line2}; selection-background-color: {bg3};
-                                  selection-color: {fg}; outline: none; padding: 4px; }}
+    QComboBox {{ padding-right: 30px; }}
+    QComboBox:hover {{ border-color: {line2}; }}
+    QComboBox::drop-down {{ border: none; width: 28px; subcontrol-origin: padding; subcontrol-position: center right; }}
+    QComboBox::down-arrow {{ image: url("{_chevron(mut)}"); width: 12px; height: 12px; }}
+    QComboBox::down-arrow:on {{ image: url("{_chevron(a)}"); }}
+    QComboBox QAbstractItemView {{ background: {bg2}; border: 1px solid {line2}; border-radius: 12px; padding: 6px;
+                                  outline: none; selection-background-color: {rgba(a, 0.16)}; selection-color: {fg}; }}
+    QComboBox QAbstractItemView::item {{ min-height: 30px; padding: 2px 10px; border-radius: 8px; }}
+    QComboBoxPrivateContainer {{ background: transparent; border: none; }}
+    QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selected {{
+        background: {rgba(a, 0.16)}; color: {fg}; }}
     QListWidget {{ outline: none; }}
     QListWidget::item {{ padding: 6px 10px; border-radius: 4px; }}
     QListWidget::item:selected {{ background: {bg3}; color: {fg}; }}
@@ -205,12 +278,20 @@ def qss(c=None, accent=None):
     QScrollBar::handle:vertical:hover {{ background: {line2}; }}
     QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
     QScrollBar:horizontal {{ height: 0; }}
-    QToolTip {{ background: {bg2}; color: {fg}; border: 1px solid {line2}; padding: 6px 8px; border-radius: 6px; }}
+    QToolTip {{ background: {bg3}; color: {fg}; border: 1px solid {line2}; padding: 6px 10px; border-radius: 8px; }}
     QToolButton {{ background: transparent; color: {mut}; border: none; }}
     QToolButton:hover {{ color: {fg}; }}
-    QMenu {{ background: {bg2}; border: 1px solid {line2}; padding: 4px; border-radius: 8px; }}
-    QMenu::item {{ padding: 6px 18px; border-radius: 4px; }}
-    QMenu::item:selected {{ background: {bg3}; }}
+    QMenu {{ background: {bg2}; border: 1px solid {line2}; padding: 6px; border-radius: 12px; }}
+    QMenu::item {{ padding: 8px 28px 8px 12px; border-radius: 8px; background: transparent; }}
+    QMenu::item:selected {{ background: {rgba(a, 0.16)}; color: {fg}; }}
+    QMenu::item:disabled {{ color: {rgba(mut, 0.6)}; }}
+    QMenu::icon {{ padding-left: 10px; }}
+    QMenu::separator {{ height: 1px; background: {line}; margin: 6px 10px; }}
+    QMenu::indicator {{ width: 14px; height: 14px; left: 8px; }}
+    QMenu::right-arrow {{ image: url("{_chevron(mut, "right")}"); width: 10px; height: 10px; margin-right: 8px; }}
+    QMenuBar {{ background: {bg}; border-bottom: 1px solid {line}; padding: 2px 6px; }}
+    QMenuBar::item {{ background: transparent; padding: 6px 12px; border-radius: 8px; }}
+    QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {bg3}; }}
     """
 
 
