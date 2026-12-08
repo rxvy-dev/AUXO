@@ -294,6 +294,35 @@ check("Axo page: corner / walk / bar / off", len(where) == 1 and where[0].count(
 check("Axo page: talk, tips, Aether and AI switches", {"Talks", "Tips now and then", "Watches my builds in Aether",
       "Uses Auxo AI"} <= {b.text() for b in axo_page.findChildren(QCheckBox)})
 
+# 5.10: your own fonts
+win.nav.setCurrentRow(0)
+wait_proc()
+btns = {b.text(): b for b in win.findChildren(QPushButton)}
+check("Look has add-a-font and Google Font buttons", "Add a font file…" in btns and "Get a Google Font…" in btns)
+check("…and says how before you've added any", "Add any font" in win.fonts_mine.text() and not win.font_rm.isEnabled())
+orig = S.QInputDialog.getText
+S.QInputDialog.getText = staticmethod(lambda *a, **k: ("Space Grotesk", True))
+btns["Get a Google Font…"].click()
+wait_proc()
+S.QInputDialog.getText = orig
+check("Get a Google Font runs auxo-tweak font get NAME", "font get Space Grotesk" in log())
+fdir = os.path.join(home, ".local/share/fonts/auxo/Test Font")
+os.makedirs(fdir)
+src = subprocess.run(["fc-list", "--format", "%{file}\\n"], capture_output=True, text=True).stdout.split() if shutil.which("fc-list") else []
+src = [f for f in src if f.endswith(".ttf")]
+if src:
+    shutil.copy(src[0], fdir)
+    check("lists the fonts you added", win.fonts_refresh() and "Fonts you added" in win.fonts_mine.text()
+          and win.font_rm.isEnabled())
+if shots:
+    sa = win.pages.widget(0)
+    from PyQt6.QtWidgets import QScrollArea as _SA
+    for a in win.findChildren(_SA):
+        if a.isVisible():
+            a.ensureWidgetVisible(win.fonts_mine, 0, 260)
+    wait(200)
+    shot("fonts")
+
 desk = subprocess.run(["desktop-file-validate", f"{PKG}/applications/auxo-settings.desktop"], capture_output=True,
                       text=True) if shutil.which("desktop-file-validate") else None
 check("has a menu entry", os.path.exists(f"{PKG}/applications/auxo-settings.desktop") and

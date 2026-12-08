@@ -654,6 +654,76 @@ class Settings(QMainWindow):
         self.pending = {}
         self.run(["look", "set", *items], label="Look: " + ", ".join(items))
 
+    # ── your own fonts (5.10) ──
+    def fonts_refresh(self, load=False):
+        """List the fonts you added; with load, hand them to this app so the font lists show them now."""
+        import auxo_fonts
+        mine = auxo_fonts.families(HOME)
+        if load:
+            from PyQt6.QtGui import QFontDatabase
+            for fam in mine:
+                d = os.path.join(HOME, auxo_fonts.DIR, auxo_fonts._safe(fam))
+                for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+                    QFontDatabase.addApplicationFont(os.path.join(d, f))
+        self.fonts_mine.setText(("Fonts you added: " + ", ".join(mine)) if mine else
+                                "Add any font: a file from a font site, or a Google Font by its name.")
+        self.font_rm.setEnabled(bool(mine))
+        return mine
+
+    def _font_added(self, before, code):
+        if code != 0:
+            return
+        new = [f for f in self.fonts_refresh(load=True) if f not in before]
+        if not new:
+            return
+        fam = new[0]
+        mono = bool(re.search(r"mono|code|courier|console", fam, re.I))
+        box = QMessageBox(self)
+        box.setWindowTitle("Auxo Settings")
+        box.setText(f"{fam} is in. Use it now?")
+        ui = box.addButton("For the interface", QMessageBox.ButtonRole.AcceptRole)
+        term = box.addButton("For the terminal", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(term if mono else ui)
+        box.exec()
+        pick = {ui: (self.ui_font, "ui_font"), term: (self.mono_font, "mono_font")}.get(box.clickedButton())
+        if pick:
+            cb, key = pick
+            if key == "mono_font":
+                cb.setFontFilters(QFontComboBox.FontFilter.AllFonts)   # your font, even if Qt doesn't think it's mono
+            cb.blockSignals(True)
+            cb.setCurrentFont(QFont(fam))
+            cb.blockSignals(False)
+            self.set_look(key, fam, now=True)
+
+    def font_add_file(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Add a font", os.path.join(HOME, "Downloads"),
+                                           "Fonts (*.ttf *.otf *.ttc *.otc *.zip);;All files (*)")
+        if f:
+            before = self.fonts_refresh()
+            self.run(["font", "add", f], label=f"Added {os.path.basename(f)}",
+                     done=lambda code: self._font_added(before, code))
+
+    def font_get_google(self):
+        name, ok = QInputDialog.getText(self, "Get a Google Font",
+                                        "The font's name, as on fonts.google.com\n(like Space Grotesk, Lora, JetBrains Mono):")
+        name = name.strip()
+        if ok and name:
+            before = self.fonts_refresh()
+            self.run(["font", "get", name], label=f"Got {name} from Google Fonts",
+                     done=lambda code: self._font_added(before, code))
+
+    def font_remove(self):
+        import auxo_fonts
+        mine = list(auxo_fonts.families(HOME))
+        if not mine:
+            return
+        fam, ok = QInputDialog.getItem(self, "Remove a font", "Which one? (if it's in use, Auxo's font comes back)",
+                                       mine, 0, False)
+        if ok and fam:
+            self.run(["font", "remove", fam], label=f"Removed {fam}",
+                     done=lambda code: (self.fonts_refresh(), self.reload_look() if code == 0 else None))
+
     # ── pages ──
     def page_look(self):
         w, lay = self.page()
@@ -769,8 +839,9 @@ class Settings(QMainWindow):
             self.wall_btns.addButton(b)
             grid.addWidget(b, i // 4, i % 4)
         lay.addLayout(grid)
-        self.wall_theme_box = QCheckBox("Auxo's wallpapers follow the theme (change the theme and the wallpaper "
-                                        "changes colour with it; your own pictures stay as they are)")
+        self.wall_theme_box = QCheckBox("Auxo's wallpapers follow the theme")
+        self.wall_theme_box.setToolTip("change the theme and the wallpaper changes colour with it; "
+                                       "your own pictures stay as they are")
         self.wall_theme_box.setChecked(self.look.get("wall_theme", "on") == "on")
         self.wall_theme_box.toggled.connect(lambda v: self.set_look("wall_theme", "on" if v else "off", now=True))
         lay.addWidget(self.wall_theme_box)
@@ -840,7 +911,7 @@ class Settings(QMainWindow):
         self.live_mode.currentIndexChanged.connect(self.live_mode_changed)
         self.live_mode_changed()
 
-        self.section(lay, "Fonts", auxo_look.REACH["ui_font"])
+        self.section(lay, "Fonts", auxo_look.REACH["ui_font"], keys="font typeface google custom add ttf otf")
         g = QGridLayout()
         g.addWidget(QLabel("Interface"), 0, 0)
         self.ui_font = QFontComboBox()
@@ -862,6 +933,26 @@ class Settings(QMainWindow):
         g.addWidget(size, 2, 1)
         g.setColumnStretch(2, 1)
         lay.addLayout(g)
+        # 5.10: your own fonts: a file or .zip from any font site, or any Google Font by name
+        frow = QHBoxLayout()
+        b = QPushButton("Add a font file…")
+        b.setToolTip("a .ttf, .otf or .ttc, or the .zip a font site gives you")
+        b.clicked.connect(self.font_add_file)
+        frow.addWidget(b)
+        b = QPushButton("Get a Google Font…")
+        b.setToolTip("any of the 1,700+ free fonts on fonts.google.com, by name")
+        b.clicked.connect(self.font_get_google)
+        frow.addWidget(b)
+        self.font_rm = QPushButton("Remove one…")
+        self.font_rm.clicked.connect(self.font_remove)
+        frow.addWidget(self.font_rm)
+        frow.addStretch(1)
+        lay.addLayout(frow)
+        self.fonts_mine = QLabel()
+        self.fonts_mine.setWordWrap(True)
+        self.fonts_mine.setProperty("class", "dim")
+        lay.addWidget(self.fonts_mine)
+        self.fonts_refresh()
 
         self.section(lay, "Animations", auxo_look.REACH["animations"])
         self.anim = QComboBox()

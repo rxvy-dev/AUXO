@@ -11,6 +11,7 @@ Run with no arguments for the interactive menu, or use a sub-command:
                                       transparency, animations, bar position (also in the Auxo Settings app)
   auxo-tweak mode dark|light          light or dark, on every desktop
   auxo-tweak wallpaper FILE|accent    your own wallpaper, or the Auxo one in your accent
+  auxo-tweak font get NAME --use ui  any Google Font as your font (or: font add FILE|ZIP|URL, font use ui|mono NAME)
   auxo-tweak apps list|NAME…          app bundles: browsers, media, creative, office, dev, chat, terminal, fun
   auxo-tweak kernel NAME              linux | linux-lts | linux-mainline (becomes the default boot entry)
   auxo-tweak shell NAME               zsh | fish | bash
@@ -758,6 +759,75 @@ def cmd_wallpaper(args):
             raise AuxoError(f"no such image: {v}")
     args.action, args.items, args.json = "set", [f"wallpaper={v}"], False
     cmd_look(args)
+
+
+def cmd_font(args):
+    """Custom fonts (5.10): add a font file, a .zip or a web address of one, or any Google Font by name,
+    then use it for the interface or the terminal."""
+    import auxo_fonts
+    user = _look_user(args)
+    uhome = home_of(user)
+    home = R(uhome)   # the fonts folder (in the system being changed)
+    act = args.action
+    try:
+        if act == "list":
+            mine = auxo_fonts.families(home)
+            look = auxo_look.load(uhome)
+            print(f"{BOLD}Fonts{RESET}  {DIM}interface: {look['ui_font']} · terminal: {look['mono_font']}{RESET}")
+            if mine:
+                print(f"\n{BOLD}Ones you added{RESET}  {DIM}({os.path.join(home, auxo_fonts.DIR)}){RESET}")
+                for fam, files in mine.items():
+                    print(f"  {fam:<28} {DIM}{len(files)} file{'s' if len(files) != 1 else ''}{RESET}")
+            else:
+                print(f"\n{DIM}none added yet: auxo-tweak font get \"Space Grotesk\"   ·   auxo-tweak font add ~/Downloads/MyFont.zip{RESET}")
+            if args.all:
+                print(f"\n{BOLD}Every font on the system{RESET}")
+                for fam in auxo_fonts.installed():
+                    print(f"  {fam}")
+            return
+        if not args.what:
+            raise AuxoError(f"auxo-tweak font {act} needs " + {"add": "a font file, .zip or https:// address",
+                                                                "get": "a Google Fonts name, like \"Space Grotesk\"",
+                                                                "remove": "the font's name",
+                                                                "use": "ui or mono, then the font's name"}[act])
+        if act == "remove":
+            name = " ".join(args.what)
+            gone = auxo_fonts.remove(home, name)
+            if not gone:
+                raise AuxoError(f"no font called {name} among the ones you added (auxo-tweak font list)")
+            log(f"removed {gone}")
+            look = auxo_look.load(uhome)
+            back = [f"{k}={auxo_look.DEFAULTS[k]}" for k in ("ui_font", "mono_font")
+                    if look[k].lower() in (gone.lower(), name.lower())]
+            if back:
+                log("it was in use, so Auxo's own font is back: " + ", ".join(back))
+                args.action, args.items, args.json = "set", back, False
+                cmd_look(args)
+            return
+        if act == "use":
+            slot, name = args.what[0], " ".join(args.what[1:])
+            if slot not in ("ui", "mono") or not name:
+                raise AuxoError("auxo-tweak font use ui NAME   (or: use mono NAME)")
+        else:
+            src = " ".join(args.what) if act == "get" else args.what[0]
+            if act == "add" and not src.startswith("https://"):
+                src = os.path.abspath(os.path.expanduser(src))
+            log(f"getting {src} from Google Fonts…" if act == "get" else f"adding {src}…")
+            got = auxo_fonts.google(home, src) if act == "get" else auxo_fonts.add(home, src)
+            log("added " + ", ".join(got) + f"  {DIM}(now in every app's font list){RESET}")
+            if not args.use:
+                slot = "mono" if re.search(r"mono|code|courier|console", got[0], re.I) else "ui"
+                print(f"{DIM}use it: auxo-tweak font use {slot} \"{got[0]}\"   ·   or pick it in Settings → Look → Fonts{RESET}")
+                return
+            slot, name = args.use, got[0]
+        known = {f.lower(): f for f in auxo_fonts.installed() + list(auxo_fonts.families(home))}
+        if known and name.lower() not in known:
+            raise AuxoError(f"no font called {name} on this system (auxo-tweak font list --all)")
+        name = known.get(name.lower(), name)
+        args.action, args.items, args.json = "set", [f"{'ui' if slot == 'ui' else 'mono'}_font={name}"], False
+        cmd_look(args)
+    except auxo_fonts.FontError as e:
+        raise AuxoError(str(e)) from None
 
 
 # ── app bundles (every name checked against Void's package list) ──────
@@ -2169,6 +2239,13 @@ def main():
     s.add_argument("--no-apply", action="store_true"); s.set_defaults(fn=cmd_mode)
     s = sub.add_parser("wallpaper"); s.add_argument("file", help="an image, or 'accent' for the Auxo wallpaper")
     s.add_argument("--user"); s.add_argument("--no-apply", action="store_true"); s.set_defaults(fn=cmd_wallpaper)
+    s = sub.add_parser("font", help="custom fonts: add a file or any Google Font, then use it")
+    s.add_argument("action", choices=["list", "add", "get", "use", "remove"])
+    s.add_argument("what", nargs="*", help="add: a .ttf/.otf/.zip or https:// address · get: a Google Fonts name "
+                                            "· use: ui|mono NAME · remove: NAME")
+    s.add_argument("--use", choices=["ui", "mono"], help="add/get: and use it for the interface or the terminal")
+    s.add_argument("--all", action="store_true", help="list: every font on the system")
+    s.add_argument("--user"); s.add_argument("--no-apply", action="store_true"); s.set_defaults(fn=cmd_font)
     s = sub.add_parser("apps"); s.add_argument("names", nargs="*"); s.add_argument("--remove", action="store_true")
     s.set_defaults(fn=cmd_apps)
     s = sub.add_parser("snapshots"); s.add_argument("state", choices=["on", "off", "status", "now"])

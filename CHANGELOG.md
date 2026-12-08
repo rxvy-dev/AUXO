@@ -25,6 +25,14 @@
   screen, the "graphics disabled" boot entry, or `auxo.text` on the kernel command line. It also starts by
   itself if the graphics can't.
 
+### Your own fonts
+- Use any font for Auxo: Settings → Look → Fonts has **Add a font file…** (a .ttf, .otf, or the .zip a font
+  site gives you) and **Get a Google Font…** (any of the free fonts on fonts.google.com, by name).
+- Once it's in, pick it for the interface (shell, bar, launcher, Auxo's apps, GTK and Qt apps) or the terminal.
+- From a terminal: `auxo-tweak font get "Space Grotesk" --use ui`, `auxo-tweak font add ~/Downloads/MyFont.zip`,
+  `auxo-tweak font use mono "JetBrains Mono"`, `auxo-tweak font list`, `auxo-tweak font remove NAME`.
+- Removing a font you're using brings Auxo's own font back.
+
 ### auxo-update shows what it's downloading
 - At "Packages", `auxo-update` downloads Auxo's Hyprland (about 50 MB) and Auxo's tools. It now shows a
   progress bar and what it's getting, instead of a silent screen that looked frozen.

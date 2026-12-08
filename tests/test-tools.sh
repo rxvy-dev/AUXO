@@ -744,6 +744,34 @@ check "fetch --json is valid"                "AUXO_ROOT=/ \"$PKG/bin/auxo-fetch\
 check "no pacman/systemctl left in the tools" "! grep -rnIE 'pacman|systemctl|mkinitcpio|archiso' $PKG/bin $PKG/lib $PKG/etc --exclude-dir=__pycache__ | grep -v 'Never suggest' | grep -q ."
 check "shell scripts parse"                  "bash -n $PKG/bin/auxo-update && bash -n $PKG/bin/auxo-rollback && sh -n $PKG/bin/auxo-branding && sh -n $PKG/bin/auxo-polkit-agent && bash -n $PKG/share/auxo/shell/prompt.bash"
 
+echo "▲ custom fonts (5.10)"
+FONT=$(fc-list --format '%{file}\n' 2>/dev/null | grep -E '\.ttf$' | head -1)
+if [ -n "$FONT" ] && command -v fc-scan >/dev/null; then
+  FAM=$(fc-scan --format '%{family[0]}\n' "$FONT" | head -1)
+  FD=$(mktemp -d); cp "$FONT" "$FD/"; (cd "$FD" && python3 -c "import zipfile,glob; z=zipfile.ZipFile('f.zip','w'); [z.write(f) for f in glob.glob('*.ttf')]; z.close()")
+  FDIR=$ROOT/home/alex/.local/share/fonts/auxo
+  check "font add takes the .zip a font site gives you" "\"$T\" font add $FD/f.zip --user alex --no-apply >/dev/null 2>&1 && ls \"$FDIR\"/*/*.ttf >/dev/null 2>&1"
+  check "font list shows it"                    "\"$T\" font list --user alex 2>&1 | grep -q \"$FAM\""
+  check "font use ui sets the interface font"   "\"$T\" font use ui \"$FAM\" --user alex --no-apply >/dev/null 2>&1 && grep -q \"^ui_font=\\\"$FAM\\\"\" $ROOT$LK"
+  check "a font that isn't there is refused"    "! \"$T\" font use ui 'Nope Sans Zz' --user alex --no-apply >/dev/null 2>&1"
+  check "something that isn't a font is refused" "! \"$T\" font add $ROOT/etc/passwd --user alex >/dev/null 2>&1"
+  check "removing it brings Inter back"         "\"$T\" font remove \"$FAM\" --user alex --no-apply >/dev/null 2>&1 && grep -q '^ui_font=\"Inter\"' $ROOT$LK && [ -z \"\$(ls -A $FDIR)\" ]"
+  # any Google Font by name: METADATA.pb lists the files (a stand-in server here)
+  mkdir -p "$FD/g/ofl/testsans"; cp "$FONT" "$FD/g/ofl/testsans/TestSans[wght].ttf"
+  printf 'name: "Test Sans"\nfonts {\n  filename: "TestSans[wght].ttf"\n}\n' > "$FD/g/ofl/testsans/METADATA.pb"
+  PORT=$(( 20000 + RANDOM % 20000 ))
+  ( cd "$FD/g" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 ) & HTTP=$!
+  sleep 1
+  check "font get fetches a Google Font by name, and --use uses it" "AUXO_GOOGLE_FONTS=http://127.0.0.1:$PORT \"$T\" font get 'Test Sans' --use mono --user alex --no-apply >/dev/null 2>&1 && grep -q \"^mono_font=\\\"$FAM\\\"\" $ROOT$LK"
+  check "a name Google doesn't have says so"    "AUXO_GOOGLE_FONTS=http://127.0.0.1:$PORT \"$T\" font get 'Nope Zz' --user alex 2>&1 | grep -q 'no font called'"
+  kill "$HTTP" 2>/dev/null
+  "$T" font remove "$FAM" --user alex --no-apply >/dev/null 2>&1
+  rm -rf "$FD"
+else
+  echo "    (no .ttf fonts or fontconfig on this machine: skipped)"
+fi
+check "Settings has the add-a-font buttons"     "grep -q 'Get a Google Font…' $PKG/bin/auxo-settings && grep -q 'def font_add_file' $PKG/bin/auxo-settings"
+
 echo
 printf '%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))
