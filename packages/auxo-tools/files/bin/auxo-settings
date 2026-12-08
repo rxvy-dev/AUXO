@@ -1445,7 +1445,22 @@ class Settings(QMainWindow):
         row.addWidget(QLabel("Corner"))
         row.addWidget(self.overlay_pos)
         row.addStretch(1)
+        test = QPushButton("Test it")
+        test.setToolTip("A spinning cube with the overlay on it")
+        test.clicked.connect(lambda: subprocess.Popen([TWEAK, "overlay", "test"], start_new_session=True,
+                                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        self.steam_restart = QPushButton("Restart Steam")
+        self.steam_restart.setToolTip("Steam passes the overlay to its games only when it starts with it")
+        self.steam_restart.clicked.connect(self.restart_steam)
+        row.addWidget(test)
+        row.addWidget(self.steam_restart)
         lay.addLayout(row)
+        self.overlay_info = QLabel()
+        self.overlay_info.setObjectName("muted")
+        self.overlay_info.setTextFormat(Qt.TextFormat.RichText)
+        self.overlay_info.setWordWrap(True)
+        lay.addWidget(self.overlay_info)
+        QTimer.singleShot(0, self.overlay_status)
 
         self.section(lay, "Services", keys="bluetooth printer printing cups ssh remote power")
         sg = QGridLayout()
@@ -2404,7 +2419,28 @@ class Settings(QMainWindow):
     def apply_overlay(self):
         on = self.overlay_box.isChecked()
         args = ["overlay", "on", "--position", self.overlay_pos.currentData()] if on else ["overlay", "off"]
-        self.run(args, root=True, label=f"Game overlay {'on' if on else 'off'}")
+        self.run(args, root=True, label=f"Game overlay {'on' if on else 'off'}", done=lambda _c: self.overlay_status())
+
+    def overlay_status(self):
+        """Will it show? Each thing the overlay needs, ticked or not, and a Steam restart when it's due."""
+        try:
+            import auxo_overlay
+            items = auxo_overlay.check(HOME, os.getuid())
+            steam = auxo_overlay.steam_state(os.getuid())
+        except Exception:  # noqa: BLE001
+            return
+        acc = ACCENTS.get(self.look.get("accent") if hasattr(self, "look") else None, ACCENTS[DEFAULT])[0]
+        self.overlay_info.setText("&nbsp;&nbsp;&nbsp;".join(
+            f"<span style='color:{acc if ok else '#e0a030'}'>{'✓' if ok else '!'}</span> {html.escape(t)}"
+            for ok, t in items))
+        on = self.overlay_box.isChecked()
+        self.steam_restart.setVisible(on and steam == "restart")
+
+    def restart_steam(self):
+        import auxo_overlay
+        subprocess.Popen(auxo_overlay.restart_steam_argv(), start_new_session=True)
+        self.status.setText("Restarting Steam with the overlay…")
+        QTimer.singleShot(15000, self.overlay_status)
 
     def install_apps(self):
         picked = [b.property("bundle") for b in self.app_boxes if b.isChecked()]

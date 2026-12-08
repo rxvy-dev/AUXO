@@ -393,8 +393,9 @@ def run_argv(prof, argv, have=shutil.which):
     """The command line and extra environment for a game with this profile."""
     env = {}
     cmd = list(argv)
-    if prof.get("overlay") and have("mangohud"):
-        env["MANGOHUD"] = "1"
+    overlay = bool(prof.get("overlay") and have("mangohud"))
+    if overlay:
+        env["MANGOHUD"] = "1"                      # Vulkan games (and anything Steam starts from them)
     if prof.get("fps"):
         env["DXVK_FRAME_RATE"] = str(int(prof["fps"]))                     # DXVK (Proton/Wine games)
         env["MANGOHUD_CONFIG"] = f"read_cfg,fps_limit={int(prof['fps'])}"   # everything else, via MangoHud
@@ -402,7 +403,9 @@ def run_argv(prof, argv, have=shutil.which):
             env["MANGOHUD"] = "1"
             env["MANGOHUD_CONFIG"] += ",no_display"
     if prof.get("gamescope") and have("gamescope"):
-        gs = ["gamescope", "-f"]
+        gs = ["gamescope", "-f"] + (["--mangoapp"] if overlay else [])   # inside gamescope: its own overlay
+        if overlay:
+            env.pop("MANGOHUD", None)
         if prof.get("width") and prof.get("height"):
             gs += ["-w", str(prof["width"]), "-h", str(prof["height"])]
         if prof.get("fsr"):
@@ -410,6 +413,8 @@ def run_argv(prof, argv, have=shutil.which):
         if prof.get("fps"):
             gs += ["-r", str(int(prof["fps"]))]
         cmd = gs + ["--"] + cmd
+    elif overlay:
+        cmd = ["mangohud"] + cmd                   # OpenGL games too, not just Vulkan
     if prof.get("gamemode") and have("gamemoderun"):
         cmd = ["gamemoderun"] + cmd
     if prof.get("proton"):

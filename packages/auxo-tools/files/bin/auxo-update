@@ -175,6 +175,25 @@ for h in /home/*; do
   fi
 done
 
+# 5.10: the game overlay reaches every game (Steam's start-up entry, its font where Steam's games can
+# see it, 32-bit games, a test cube). If it was on, set it up again once with the same corner.
+ov=$(sed -n 's/^OVERLAY="\{0,1\}\([a-z-]*\)"\{0,1\}$/\1/p' /etc/auxo/auxo.conf 2>/dev/null | tail -1)
+if [[ -n $ov && $ov != off && ! -e /var/lib/auxo/overlay-510 ]]; then
+  $SUDO auxo-tweak overlay on --position "$ov" >/dev/null 2>&1 && $SUDO touch /var/lib/auxo/overlay-510
+fi
+
+# 5.10: the volume keys tell the shell to show the volume popup (it didn't show at 100%, at 0, muted,
+# or just after switching speakers). Your own Hyprland/Sway config: only Auxo's own lines change.
+for h in /home/*; do
+  for f in "$h/.config/hypr/hyprland.conf" "$h/.config/sway/config"; do
+    [[ -f $f ]] && grep -q 'wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+$' "$f" || continue
+    $SUDO sed -i -e 's/\(wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+\)$/\1; auxo-shell osd volume/' \
+      -e 's/\(wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-\)$/\1; auxo-shell osd volume/' \
+      -e 's/\(wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle\)$/\1; auxo-shell osd volume/' "$f"
+    $SUDO chown --reference="$h" "$f"          # sed -i makes a new file: keep it yours
+  done
+done
+
 # 5.8: older Auxo Settings left some files in your home owned by root ("permission denied" on Look
 # changes). Give them back (quick, and harmless when there's nothing to fix).
 $SUDO auxo-tweak fix-permissions >/dev/null 2>&1 || true

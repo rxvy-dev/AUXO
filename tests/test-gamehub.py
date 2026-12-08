@@ -112,7 +112,11 @@ argv, env = H.run_argv(p, ["%command%"], have=lambda x: True)
 check("profile → gamemoderun gamescope -w 1920 -h 1080 -F fsr -r 144 -- game",
       argv[:2] == ["gamemoderun", "gamescope"] and "-F" in argv and argv[argv.index("-w") + 1] == "1920"
       and argv[-2:] == ["--", "%command%"])
-check("…the overlay and an FPS cap in the environment", env.get("MANGOHUD") == "1" and env.get("DXVK_FRAME_RATE") == "144")
+check("…inside gamescope, gamescope's own overlay (--mangoapp), and the FPS cap",
+      "--mangoapp" in argv and "MANGOHUD" not in env and env.get("DXVK_FRAME_RATE") == "144")
+argv3, env3 = H.run_argv({**p, "gamescope": False}, ["%command%"], have=lambda x: True)
+check("without gamescope: started with mangohud, so OpenGL games get it too",
+      argv3 == ["gamemoderun", "mangohud", "%command%"] and env3.get("MANGOHUD") == "1")
 argv2, _e = H.run_argv(p, ["game"], have=lambda x: False)
 check("missing tools are just left out", argv2 == ["game"])
 changed = H.steam_launch_option(home, "570", on=True)

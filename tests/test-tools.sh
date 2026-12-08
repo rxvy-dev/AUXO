@@ -329,6 +329,10 @@ check "a held-back Hyprland package: Auxo's build put back (with what else needs
 check "every Hyprland build gets a newer revision"      "grep -q 's/^revision=.*/revision=\$REV/' $HERE/packages/hyprland/build.sh"
 rm -rf "$UP"
 
+echo "▲ 5.10: the volume popup"
+check "volume keys always show the popup (also at 100%, 0 and muted)" "[ \$(grep -c 'DEFAULT_AUDIO_SINK@.*; auxo-shell osd volume$' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf) = 3 ] && [ \$(grep -c 'DEFAULT_AUDIO_SINK@.*; auxo-shell osd volume$' $PKG/share/auxo/rices/sway/sway/config) = 3 ]"
+check "auxo-update fixes the keys in your own config" "grep -q 'auxo-shell osd volume/' $PKG/bin/auxo-update"
+
 echo "▲ 5.9: smooth and calm animations"
 LH="$ROOT/home/alex/.config/auxo/look-hyprland.conf"
 check "calm by default: windows glide in, workspaces slide" "grep -q 'animations=\"calm\"' $ROOT$LK && grep -q 'bezier = glide' $LH && grep -q 'workspaces, 1, 5.5, settle, slide' $LH"
@@ -360,16 +364,28 @@ check "back to Papirus removes it"              "! test -d $MONO"
 echo "▲ game overlay"
 mkdir -p "$ROOT/usr/share/applications"
 printf '[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam %%U\n' > "$ROOT/usr/share/applications/steam.desktop"
+mkdir -p "$ROOT/usr/share/fonts/inter" "$ROOT/home/alex/.config/autostart"
+echo "font" > "$ROOT/usr/share/fonts/inter/InterVariable.ttf"
+printf '[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam %%U -silent\n' > "$ROOT/home/alex/.config/autostart/steam.desktop"
 out=$("$T" overlay on --user alex --position top-right 2>&1)
 MH="$ROOT/home/alex/.config/MangoHud/MangoHud.conf"
-check "overlay on installs MangoHud"           "echo \"\$out\" | grep -q 'xbps-install -y MangoHud'"
-check "all four stat groups, in Auxo's look"   "for k in fps frametime cpu_temp gpu_temp ram vram time battery 'position=top-right' 'round_corners=0' PixelifySans; do grep -q \"\$k\" $MH || exit 1; done"
+check "overlay on installs MangoHud (and vkcube, to test it)" "echo \"\$out\" | grep -q 'xbps-install -y MangoHud Vulkan-Tools'"
+check "all four stat groups, in Auxo's look"   "( for k in fps frametime cpu_temp gpu_temp ram vram time battery 'position=top-right' 'round_corners=8'; do grep -q \"\$k\" $MH || exit 1; done )"
+check "its font sits in your home (Steam's games can't see /usr/share/fonts)" "grep -q '^font_file=/home/alex/.config/MangoHud/auxo-rounded.ttf' $MH && test -f $ROOT/home/alex/.config/MangoHud/auxo-rounded.ttf"
 check "Steam starts games with it"             "grep -q '^Exec=env MANGOHUD=1 /usr/bin/steam %U' $ROOT/home/alex/.local/share/applications/steam.desktop"
+check "…also when Steam starts with the computer" "grep -q '^Exec=env MANGOHUD=1 /usr/bin/steam %U -silent' $ROOT/home/alex/.config/autostart/steam.desktop"
+mkdir -p "$ROOT/proc/4242"
+echo steam > "$ROOT/proc/4242/comm"; printf 'HOME=/home/alex\0' > "$ROOT/proc/4242/environ"
+check "a Steam started without it: asks for a restart" "python3 -c \"import sys,os; sys.path.insert(0,'$PKG/lib'); import auxo_overlay as O; assert O.steam_state(os.getuid())=='restart'; assert any('restart Steam' in t for ok,t in O.check('/home/alex', os.getuid(), installed=lambda p: True))\""
+printf 'HOME=/home/alex\0MANGOHUD=1\0' > "$ROOT/proc/4242/environ"
+check "…and knows when Steam has it"           "python3 -c \"import sys,os; sys.path.insert(0,'$PKG/lib'); import auxo_overlay as O; assert O.steam_state(os.getuid())=='on'\""
+rm -rf "$ROOT/proc"
 check "status"                                  "\"$T\" overlay status --user alex | grep -q 'on, top-right'"
 "$T" accent ember --user alex >/dev/null 2>&1
 check "follows the accent"                     "grep -q 'accent=ember' $MH"
 "$T" overlay off --user alex >/dev/null 2>&1
 check "overlay off removes it"                 "! test -f $MH && ! test -f $ROOT/home/alex/.local/share/applications/steam.desktop && grep -q 'OVERLAY=\"off\"' $ROOT/etc/auxo/auxo.conf"
+check "…and puts Steam's own start-up entry back" "grep -q '^Exec=/usr/bin/steam %U -silent$' $ROOT/home/alex/.config/autostart/steam.desktop && ! grep -q X-Auxo $ROOT/home/alex/.config/autostart/steam.desktop && ! ls $ROOT/home/alex/.config/MangoHud/auxo-*.ttf 2>/dev/null"
 unmark MangoHud
 echo "▲ gaming"
 out=$(AUXO_TEST_GPU="1002:744c AMD RX 7900" "$T" gaming on --user alex 2>&1)

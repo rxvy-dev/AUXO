@@ -32,8 +32,9 @@ Run with no arguments for the interactive menu, or use a sub-command:
   auxo-tweak idle [--lock MIN|never] [--screen MIN|never]      lock / screen off when away (never by default)
   auxo-tweak fix-permissions         settings say "permission denied": give your home's files back to you
   auxo-tweak fastboot on|off|status     a faster start: a small initramfs made for this PC, a 2 s boot menu
-  auxo-tweak overlay on|off|status [--position top-left|top-right|bottom-left|bottom-right]
+  auxo-tweak overlay on|off|status|check|test|restart-steam [--position top-left|top-right|…]
                                       the game overlay: FPS, frame time, CPU/GPU, RAM/VRAM, clock, battery
+                                      (check: will it show? test: see it on a spinning cube)
   auxo-tweak flatpak on|status        Flatpak + Flathub
   auxo-tweak cleanup                  clear the package cache, orphans and old kernels
   auxo-tweak mirrors [--url URL]      pick a faster Void mirror
@@ -1994,6 +1995,14 @@ def cmd_gaming(args):
         log("gaming off" + ("" if args.purge else " (tweaks removed; games and tools kept — use --purge to remove GameMode/MangoHud/gamescope)"))
 
 
+def _uid(user):
+    import pwd
+    try:
+        return pwd.getpwnam(user).pw_uid
+    except KeyError:
+        return -1
+
+
 def cmd_overlay(args):
     """The game overlay (MangoHud in Auxo's look): installs MangoHud when it's missing, then writes each
     user's config and the Steam / Lutris / Heroic menu entries that start games with it."""
@@ -2005,19 +2014,54 @@ def cmd_overlay(args):
             print(f"  {u:<12}{'off' if st is None else ('on, your own MangoHud.conf' if st == 'custom' else 'on, ' + st)}")
         print(f"  MangoHud    {'installed' if installed('MangoHud') else '-'}")
         return
+    if args.state == "check":
+        bad = 0
+        for u in users:
+            print(f"{BOLD}{u}{RESET}")
+            for ok, what in auxo_overlay.check(home_of(u), _uid(u), installed=installed):
+                bad += not ok
+                print(f"  {chr(27) + '[32m✓' if ok else chr(27) + '[33m!'}{RESET} {what}")
+        if bad:
+            print(f"  {DIM}fix: auxo-tweak overlay on (and restart Steam if it says so){RESET}")
+        return
+    if args.state == "test":
+        argv = auxo_overlay.test_argv()
+        if not argv:
+            raise AuxoError("nothing to test with: sudo xbps-install Vulkan-Tools")
+        log("a spinning cube with the overlay on it (close the window to stop)")
+        os.execvp(argv[0], argv)
+    if args.state == "restart-steam":
+        if os.geteuid() == 0 and not DRY:
+            raise AuxoError("run this as yourself, not as root: auxo-tweak overlay restart-steam")
+        log("restarting Steam with the overlay")
+        subprocess.Popen(auxo_overlay.restart_steam_argv(), start_new_session=True)
+        return
     if args.state == "on":
-        if not installed("MangoHud"):
+        want = [p for p in auxo_overlay.PACKAGES if not installed(p)]
+        if os.path.isdir(R("/usr/lib32")) and not installed("MangoHud-32bit"):
+            want += list(auxo_overlay.PACKAGES_32)          # 32-bit games need their own copy
+        if want:
             require_root()
-            xbps_install("MangoHud")
+            try:
+                xbps_install(*want)
+            except AuxoError:
+                if not installed("MangoHud"):
+                    raise
+                warn(f"couldn't install {', '.join(p for p in want if not installed(p))}: the overlay works without")
+        import auxo_look
         for u in users:
             home = home_of(u)
-            for f in auxo_overlay.enable(home, auxo_theme.current(), args.position):
+            style = "pixel" if auxo_look.load(home).get("shell") == "pixel" else "rounded"
+            for f in auxo_overlay.enable(home, auxo_theme.current(), args.position, style=style):
                 chown(f, u)
             chown(f"{home}/.config/MangoHud", u)
         if os.access(R("/etc"), os.W_OK):
             write_conf({"OVERLAY": args.position})
         log(f"game overlay on ({args.position}): starts with games from Steam, Lutris and Heroic; "
             "anything else: mangohud GAME. Right Shift + F12 hides it")
+        for u in users:
+            if auxo_overlay.steam_state(_uid(u)) == "restart":
+                warn("Steam was already running: restart it (or: auxo-tweak overlay restart-steam) to see the overlay")
     else:
         for u in users:
             auxo_overlay.disable(home_of(u))
@@ -2189,7 +2233,7 @@ def main():
     s.add_argument("--no-initramfs", action="store_true"); s.add_argument("--no-grub", action="store_true")
     s.set_defaults(fn=cmd_fastboot)
     s = sub.add_parser("overlay", help="the game overlay: FPS, frame time, CPU/GPU, RAM/VRAM, clock, battery")
-    s.add_argument("state", choices=["on", "off", "status"]); s.add_argument("--user")
+    s.add_argument("state", choices=["on", "off", "status", "check", "test", "restart-steam"]); s.add_argument("--user")
     s.add_argument("--position", choices=["top-left", "top-right", "bottom-left", "bottom-right"], default="top-left")
     s.set_defaults(fn=cmd_overlay)
     s = sub.add_parser("service"); s.add_argument("name", choices=list(SERVICES)); s.add_argument("state", choices=["on", "off"])
