@@ -585,6 +585,7 @@ class AxoFace(QLabel):
         self.set_mood("wave")
 
     def set_mood(self, mood):
+        self.wanted = mood                  # the 3D Axo has more faces (sad) than the 2D strips
         if mood not in self.meta["moods"]:
             mood = "idle"
         self.mood, self.frame = mood, 0

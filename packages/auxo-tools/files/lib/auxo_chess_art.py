@@ -4,7 +4,7 @@ and lit Staunton pieces, all drawn here with QPainter (no image files), plus the
   board_image(theme, size, coords, flipped)  → QImage of the whole board with its frame
   board_geometry(theme, size, coords)        → (x0, y0, cell) of the squares inside that image
   piece_pixmap(p, set_name, cell)            → QPixmap, cached ("staunton" or "pixel")
-  sounds(dir)                                → {"move", "capture", "check", "end"}: WAV files (made once)
+  sounds(dir)                                → {"move", "capture", "check", "end", "smash"}: WAV files (made once)
 
 Textures are drawn from strokes and noise (seeded, so the board looks the same every time) and cached.
 """
@@ -664,6 +664,25 @@ def _knock(rng, dur, f1, f2, decay, noise, gain, rate=44100):
     return out
 
 
+def _smash(rng, rate=44100):
+    """Axo's fists on the board, then the pieces raining down on the table and rolling."""
+    out = [0.0] * int(2.4 * rate)
+
+    def mix(at, samples):
+        i0 = int(at * rate)
+        for i, v in enumerate(samples[:len(out) - i0]):
+            out[i0 + i] += v
+    mix(0.0, _knock(rng, 0.7, 58, 131, 7, 1.8, 1.0))            # the slam: a deep thud
+    mix(0.01, _knock(rng, 0.3, 240, 520, 16, 1.4, 0.5))          # the board jumping
+    for _ in range(46):                                           # pieces landing, fewer and softer as they settle
+        at = 0.32 + rng.expovariate(1.9)
+        if at < 2.25:
+            mix(at, _knock(rng, 0.14, rng.uniform(360, 640), rng.uniform(780, 1250), rng.uniform(34, 48), 1.0,
+                           rng.uniform(0.18, 0.5) * math.exp(-(at - 0.3) * 0.9)))
+    peak = max(abs(v) for v in out) or 1.0
+    return [v * 0.9 / peak for v in out]
+
+
 def sounds(d):
     """Make the sound files once (so no audio files ship); returns their paths."""
     os.makedirs(d, exist_ok=True)
@@ -673,6 +692,7 @@ def sounds(d):
         "capture": lambda: [a + b for a, b in zip(_knock(rng, 0.2, 330, 760, 30, 1.1, 0.5),
                                                   [0] * 1900 + _knock(rng, 0.2, 430, 980, 34, 0.9, 0.35))],
         "check": lambda: [v * 0.5 for v in _knock(rng, 0.4, 880, 1320, 9, 0.1, 0.6)],
+        "smash": lambda: _smash(rng),
         "end": lambda: [math.sin(6.283 * f * (i / 44100)) * math.exp(-(i / 44100 - k * 0.14) * 5) * 0.25
                         * (i / 44100 >= k * 0.14)
                         for i in range(int(44100 * 0.9))

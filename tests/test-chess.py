@@ -210,6 +210,53 @@ check("3D: a taken piece leaves the board", sum(1 for x in s2 if x["sq"] < 0) ==
 check("3D: the view's scene ships", os.path.exists(os.path.join(ART.ART_DIR, "board3d.qml"))
       and all(os.path.exists(os.path.join(ART.ART_DIR, f"{c}-{k}.glb")) for c in "wb"
               for k in ("king", "queen", "rook", "bishop", "knight", "pawn")))
+# 5.10: Axo at the table
+two = C.Position.from_fen("4k3/8/8/3p1p2/4P1P1/8/8/4K3 w - - 0 1")
+t1 = C3.track(None, two.b)
+two2 = two.play(two.parse("e4d5"))
+t2 = C3.track(t1, two2.b)
+two3 = two2.play(two2.parse("e8e7")).play(two2.play(two2.parse("e8e7")).parse("g4f5"))
+t3 = C3.track(t2, two3.b)
+out = sorted((x for x in t3 if x["sq"] < 0), key=lambda x: x["out"])
+check("3D: taken pieces stand in a row beside the board, in the order they were taken",
+      [x["tk"] for x in out] == [0, 1] and all(x["p"] == "p" for x in out))
+back = C3.track(t3, two2.b)
+check("3D: a take-back puts the last taken piece back on its square (the first stays beside the board)",
+      [x["p"] for x in back if x["sq"] == 37] == ["p"] and sum(1 for x in back if x["sq"] < 0) == 1)
+check("3D: Axo's parts ship (head, body, hands, eyes, mouths, the sign)",
+      all(os.path.exists(os.path.join(ART.ART_DIR, "axo", n + ".glb")) for n in C3.AXO_PARTS))
+C3.AXO = os.path.join(ART.ART_DIR, "axo")
+parts = C3.axo_parts("#2563eb", "#60a5fa", cache=os.path.join(os.environ["HOME"], "axo3d"))
+
+
+def glb_materials(path):
+    import json
+    import struct
+    data = open(path, "rb").read()
+    n = struct.unpack_from("<I", data, 12)[0]
+    return struct.unpack_from("<I", data, 8)[0] == len(data), {m["name"]: m for m in json.loads(data[20:20 + n])["materials"]}
+
+
+ok_len, mats = glb_materials(os.path.join(parts, "axo-head.glb"))
+ok_len2, mats2 = glb_materials(os.path.join(parts, "axo-eye.glb"))
+check("3D: Axo in your accent (blue ear pods and blue eyes; a valid glTF file)",
+      ok_len and ok_len2 and mats["accent"]["pbrMetallicRoughness"]["baseColorFactor"][2] > 0.5
+      and mats["accent"]["pbrMetallicRoughness"]["baseColorFactor"][0] < 0.1
+      and mats2["glow"]["emissiveFactor"][2] > mats2["glow"]["emissiveFactor"][0]
+      and mats["shell"]["pbrMetallicRoughness"]["baseColorFactor"][0] < 0.1)
+from PyQt6.QtCore import QUrl  # noqa: E402
+from PyQt6.QtQml import QQmlComponent, QQmlEngine  # noqa: E402
+eng = QQmlEngine()
+if any(os.path.isdir(os.path.join(x, "QtQuick3D/Physics")) for x in eng.importPathList()):
+    comp = QQmlComponent(eng, QUrl.fromLocalFile(os.path.join(ART.ART_DIR, "board3d.qml")))
+    check("3D: the table scene loads (Axo, his moods, the physics)", comp.status() == QQmlComponent.Status.Ready
+          or print([e.toString() for e in comp.errors()]))
+qml = open(os.path.join(ART.ART_DIR, "board3d.qml")).read()
+check("3D: he smashes the board when he loses, spins when he wins, shrugs at a draw",
+      'over === "you"' in qml and "smash.restart()" in qml and "cheer.restart()" in qml and '"shrug"' in qml
+      and "setLinearVelocity" in qml and "DynamicRigidBody" in qml)
+check("3D: his hands put taken pieces beside the board, then move his piece", "function choreograph" in qml
+      and "for (const i of taken) steps.push({ i: i, hand: true" in qml)
 img = ART.board_image("walnut", 600)
 x0, y0, cell = ART.board_geometry(600)
 dark, light = img.pixelColor(x0 + cell + cell // 2, y0 + cell // 2), img.pixelColor(x0 + cell // 2, y0 + cell // 2)
@@ -220,7 +267,8 @@ check("Staunton pieces: drawn, white light and black dark", all(not ART.piece_pi
       and ART.piece_pixmap("Q", "staunton", 80).toImage().pixelColor(40, 50).lightness() >
       ART.piece_pixmap("q", "staunton", 80).toImage().pixelColor(40, 50).lightness())
 snd = ART.sounds(os.path.join(os.environ["HOME"], "snd"))
-check("sounds are made (move, capture, check, the end)", all(os.path.getsize(snd[k]) > 2000 for k in ("move", "capture", "check", "end")))
+check("sounds are made (move, capture, check, the end, Axo's smash)",
+      all(os.path.getsize(snd[k]) > 2000 for k in ("move", "capture", "check", "end", "smash")))
 check("who's ahead: about even at the start, a mate is a mate", abs(C.assess(C.Position.start())) < 60 and
       C.assess(C.Position.from_fen("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3")) <= -C.MATE + 100)
 g4 = M.Game(dict(conf, clock="5+0", theme="walnut", pieces="staunton"), new=True)

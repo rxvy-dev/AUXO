@@ -115,7 +115,7 @@ fi
 if [[ ! "$(conf DESKTOP)" =~ ^(none|)$ ]]; then
   need=()
   # 5.10: Auxo Chess's 3D view (Qt Quick 3D)
-  for p in python3-pyqt6-multimedia python3-pyqt6-dbus python3-mutagen python3-pyqt6-declarative qt6-quick3d; do
+  for p in python3-pyqt6-multimedia python3-pyqt6-dbus python3-mutagen python3-pyqt6-declarative qt6-quick3d qt6-quick3dphysics; do
     xbps-query "$p" >/dev/null 2>&1 || need+=("$p")
   done
   if (( ${#need[@]} )); then
