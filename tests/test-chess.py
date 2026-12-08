@@ -257,6 +257,27 @@ check("3D: he smashes the board when he loses, spins when he wins, shrugs at a d
       and "setLinearVelocity" in qml and "DynamicRigidBody" in qml)
 check("3D: his hands put taken pieces beside the board, then move his piece", "function choreograph" in qml
       and "for (const i of taken) steps.push({ i: i, hand: true" in qml)
+# salty Axo
+import re  # noqa: E402
+check("salty Axo is off unless you turn it on", M.DEFAULTS["swear"] is False
+      and any(k == "swear" for k, _ in M.Settings.BOXES))
+check("salty Axo has a line for every moment", set(C.SALTY) == set(C.LINES))
+
+
+def holes(lines):
+    return set(re.findall(r"{(\w+)}", " ".join(lines)))
+
+
+check("…and only uses what that moment knows ({san}, {taken}…)",
+      all(holes(C.SALTY[k]) <= holes(C.LINES[k]) for k in C.SALTY))
+sp = C.Position.start()
+r_salty = C.react(sp, sp.parse("e2e4"), True, rng=random.Random(4), salty=True)[0]
+r_clean = C.react(sp, sp.parse("e2e4"), True, rng=random.Random(4))[0]
+swears = ("fuck", "shit", "damn", "hell", "ass", "bitch", "bastard", "crap", "suck", "screw", "jackass", "dumb")
+check("he swears when salty, and keeps it clean when not", r_salty in [x.format(san="e4", piece="Pawn", to="e4") for x in C.SALTY["move"]]
+      and not any(w in " ".join(C.LINES[k][i] for k in C.LINES for i in range(len(C.LINES[k]))).lower() for w in ("fuck", "shit", "bitch"))
+      and r_clean in [x.format(san="e4", piece="Pawn", to="e4") for x in C.LINES["move"]])
+check("…in the 3D view too: he yells as his fists land", "FUUUUUUCK" in qml and "property bool salty" in qml)
 img = ART.board_image("walnut", 600)
 x0, y0, cell = ART.board_geometry(600)
 dark, light = img.pixelColor(x0 + cell + cell // 2, y0 + cell // 2), img.pixelColor(x0 + cell // 2, y0 + cell // 2)
@@ -297,7 +318,7 @@ g4.board.repaint()
 if SHOTS:
     g4.grab().save(os.path.join(SHOTS, "chess-over.png"))
 d = M.Settings(conf2)
-check("the settings dialog has every switch and all seven levels", len(d.boxes) == 13 and d.level.count() == 7)
+check("the settings dialog has every switch and all seven levels", len(d.boxes) == len(M.Settings.BOXES) == 14 and d.level.count() == 7)
 desk = open(f"{PKG}/applications/auxo-chess.desktop").read()
 check("in the app menu (Games), with its own icon", "Exec=auxo-chess" in desk and "Game;" in desk
       and os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-chess.svg"))

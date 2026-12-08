@@ -201,7 +201,7 @@ def make(board_widget):
             over = (g.over or "") if g.live() else ""
             said = g.bubble.text() if g.conf["talk"] and g.bubble.isVisible() else ""
             sig = ("".join(pos.b), sel, tuple(targets), tuple(last), check, b.flipped(), theme, g.c["accent"],
-                   mood, over, said, g.you)
+                   mood, over, said, g.you, g.conf.get("swear"))
             if sig == self.sig:
                 return
             self.sig = sig
@@ -218,6 +218,7 @@ def make(board_widget):
             r.setProperty("check", check)
             r.setProperty("slots", self.slots)
             r.setProperty("mood", mood)
+            r.setProperty("salty", bool(g.conf.get("swear")))
             r.setProperty("over", over)
             if said != self.said:
                 self.said = said

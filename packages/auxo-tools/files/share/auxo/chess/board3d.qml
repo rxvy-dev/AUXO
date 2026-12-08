@@ -34,6 +34,7 @@ Item {
     property string over: ""        // "" playing · "you" won (he smashes the board) · "axo" won · "draw"
     property string speech: ""
     property bool armed: false      // after the first sync: opening on a lost game doesn't smash it again
+    property bool salty: false      // salty Axo (Settings): what he yells as his fists land
     signal squareClicked(int sq)
     signal smashed()
 
@@ -659,6 +660,7 @@ Item {
 
     function wreck() {
         wrecked = true
+        bubble.show(salty ? "FUUUUUUCK!!" : "NOOOOOOO!!")
         queue = []
         busy = false
         hand.release()

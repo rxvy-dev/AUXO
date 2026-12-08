@@ -622,10 +622,54 @@ LINES = {
     "move_beginner": ["{san}. I think that's good?", "{san}! My book says to do that.", "Hmm... {san}."],
 }
 
+# salty Axo (Settings → "Axo swears"): the same moments, with a mouth on him. Off unless you turn it on.
+SALTY = {
+    "start_white": ["You're white. Go on then, make your damn move.", "Your move. Don't take all fucking day.",
+                    "Alright, let's do this shit. You first."],
+    "start_black": ["I'm going first. Sit the hell down.", "My move first. Watch and learn, dumbass.",
+                    "White starts. That's me, bitch."],
+    "move": ["{san}. Your move, smartass.", "{san}. Hell yeah.", "{san}. Beat that, shithead.",
+             "{san}. Your turn. Don't fuck it up.", "Damn right, {san}.", "{piece} to {to}. Suck it."],
+    "capture": ["Got your damn {taken}!", "Your {taken}? Mine now, sucker.", "{san}. Bye-bye {taken}, asshole.",
+                "Yoink! One shitty {taken}.", "Holy shit, free {taken}!"],
+    "lost_piece": ["Son of a bitch, my {taken}!", "What the hell! My {taken}!", "Oh, fuck off. My {taken}.",
+                   "Dammit, I loved that {taken}.", "Shit. Didn't see that one."],
+    "lost_queen": ["MY QUEEN?! You absolute bastard.", "Not the fucking queen! NOT THE QUEEN!",
+                   "Oh hell no. Oh HELL no. My queen."],
+    "took_queen": ["Your queen! Holy shit, this is going great.", "Kiss your queen goodbye, asshole."],
+    "check": ["Check, motherfucker!", "{san}. Check, bitch!", "Check! Cover your damn king."],
+    "in_check": ["Oh shit. Check.", "Check? Goddammit.", "Fuck. Fine. My king's fine. It's FINE."],
+    "castle": ["Castling. Try and get my king now, jackass.", "{san}! King's safe, suck it."],
+    "promote": ["New queen, bitches!", "Pawn to fucking QUEEN!"],
+    "you_promote": ["Another queen? Oh, screw you.", "Promoted?! That's bullshit. ...It's legal, but it's bullshit."],
+    "think": ["Hmm...", "Shit, let me think...", "Thinking. Shut up.", "Ooh, you sneaky bastard."],
+    "axo_wins": ["Checkmate! Get rekt!", "CHECKMATE, BITCH! Rematch? You'll need it.",
+                 "Checkmate! Robots 1, dumbass humans 0."],
+    "you_win": ["No no no NO! You son of a bitch!", "Checkmate?! Fuck this board! FUCK IT!",
+                "You got me. I hate you. Good game. I HATE YOU."],
+    "draw": ["A draw? What a load of crap.", "A draw. Well, that was a damn waste of time."],
+    "stalemate": ["Stalemate?! Are you fucking kidding me?", "Stalemate. Nobody can move. Great. Just great."],
+    "resign": ["You resigned? Ha! Chicken shit.", "Quitting already? Wuss. Want another?"],
+    "undo": ["Take-back? Ugh, fine, you cheating bastard.", "Undo? Whatever. Try not to suck this time.",
+             "Fine. Do it over. Jesus."],
+    "hint": ["Psst, genius: try {san}.", "Play {san}, for fuck's sake.", "Oh my god. {san}. Obviously."],
+    "level_noob": ["I just learned how the damn horsey moves.", "Which one's the queen? Oh, the big bitch."],
+    "level_beginner": ["I'm new, but I'll still kick your ass.", "I know all the moves now. Mostly. Shut up."],
+    "level_elo500": ["I'm about 500 Elo. Don't laugh, asshole.", "I know my openings. One of 'em. Whatever."],
+    "level_medium": ["I'm pretty damn good at this.", "Let's have a proper fucking game."],
+    "level_hard": ["I've been studying. You're screwed.", "Playing seriously now. Prepare to get wrecked."],
+    "level_expert": ["Expert mode. I see your shitty plan coming.", "No mercy, dumbass."],
+    "level_grandmaster": ["Grandmaster mode. You're fucked. Good luck.", "I've been waiting for this, sucker."],
+    "move_noob": ["{san}! Is that allowed? Who the hell cares.", "I'll move this one. Screw it.",
+                  "{piece} goes... here! Damn, I'm good.", "Which way do pawns go? Oh. Forward. Duh."],
+    "move_beginner": ["{san}. I think that's good? Shut up, it's good.", "{san}! My book says so, dammit.",
+                      "Hmm... {san}. Hell, why not."],
+}
 
-def axo_line(event, rng=None, **kw):
+
+def axo_line(event, rng=None, salty=False, **kw):
     rng = rng or random.Random()
-    lines = LINES.get(event) or [""]
+    lines = (SALTY.get(event) if salty else None) or LINES.get(event) or [""]
     text = rng.choice(lines)
     try:
         return text.format(**kw)
@@ -633,15 +677,19 @@ def axo_line(event, rng=None, **kw):
         return text.split("{")[0].strip() or "..."
 
 
-def hello(level, you_white, rng=None):
+def hello(level, you_white, rng=None, salty=False):
     """Axo's first words: whose move it is, and what kind of player he is today."""
     rng = rng or random.Random()
-    return axo_line("start_white" if you_white else "start_black", rng) + " " + axo_line(f"level_{level_of(level)}", rng)
+    return (axo_line("start_white" if you_white else "start_black", rng, salty)
+            + " " + axo_line(f"level_{level_of(level)}", rng, salty))
 
 
-def react(before, move, by_axo, history=(), rng=None, level="medium"):
+def react(before, move, by_axo, history=(), rng=None, level="medium", salty=False):
     """What Axo says, and his mood, after a move: (text, mood) — moods are Axo's sprites."""
     rng = rng or random.Random()
+
+    def line(event, **kw):
+        return axo_line(event, rng, salty, **kw)
     after = before.play(move)
     san = before.san(move)
     taken = before.captured(move)
@@ -651,32 +699,32 @@ def react(before, move, by_axo, history=(), rng=None, level="medium"):
     st = after.status(hist)
     kw = {"san": san, "piece": piece, "to": to, "taken": NAME[taken.upper()] if taken else ""}
     if st == "checkmate":
-        return (axo_line("axo_wins", rng), "celebrate") if by_axo else (axo_line("you_win", rng), "oops")
+        return (line("axo_wins"), "celebrate") if by_axo else (line("you_win"), "oops")
     if st == "stalemate":
-        return axo_line("stalemate", rng), "think"
+        return line("stalemate"), "think"
     if st in ("fifty", "repetition", "material"):
-        return axo_line("draw", rng), "happy"
+        return line("draw"), "happy"
     if by_axo:
         if taken and taken.upper() == "Q":
-            return axo_line("took_queen", rng, **kw), "celebrate"
+            return line("took_queen", **kw), "celebrate"
         if after.in_check():
-            return axo_line("check", rng, **kw), "excited"
+            return line("check", **kw), "excited"
         if move[2]:
-            return axo_line("promote", rng, **kw), "celebrate"
+            return line("promote", **kw), "celebrate"
         if taken:
-            return axo_line("capture", rng, **kw), "happy"
+            return line("capture", **kw), "happy"
         if before.b[move[0]] in "Kk" and abs(move[1] - move[0]) == 2:
-            return axo_line("castle", rng, **kw), "happy"
+            return line("castle", **kw), "happy"
         lv = level_of(level)
         if lv in ("noob", "beginner") and rng.random() < 0.6:
-            return axo_line(f"move_{lv}", rng, **kw), "happy"
-        return axo_line("move", rng, **kw), "idle"
+            return line(f"move_{lv}", **kw), "happy"
+        return line("move", **kw), "idle"
     if taken and taken.upper() == "Q":
-        return axo_line("lost_queen", rng, **kw), "oops"
+        return line("lost_queen", **kw), "oops"
     if after.in_check():
-        return axo_line("in_check", rng, **kw), "oops"
+        return line("in_check", **kw), "oops"
     if move[2]:
-        return axo_line("you_promote", rng, **kw), "oops"
+        return line("you_promote", **kw), "oops"
     if taken:
-        return axo_line("lost_piece", rng, **kw), "oops"
+        return line("lost_piece", **kw), "oops"
     return "", "watch"

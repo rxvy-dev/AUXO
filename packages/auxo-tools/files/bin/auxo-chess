@@ -56,6 +56,7 @@ DEFAULTS = {
     "hints": True,              # the Hint button
     "autoqueen": False,         # promote to a queen without asking
     "talk": True,               # Axo's speech bubble
+    "swear": False,             # salty Axo: he curses (off unless you turn it on)
     "desktop": False,           # Axo on the desktop says it too (auxo-axo say)
     "theme": "walnut-photo",    # a real board (auxo_chess_art.BOARDS: photoreal or drawn) or a flat one
     "pieces": "photo",          # photo (rendered boxwood & ebony), staunton (drawn) or pixel
@@ -613,7 +614,8 @@ class Settings(QDialog):
              ("autoqueen", "Promote to a queen without asking"), ("flip", "Flip the board"),
              ("animate", "Pieces slide to their squares"), ("sound", "Sounds"),
              ("evalbar", "Show who's ahead (the bar beside the board)"),
-             ("talk", "Axo talks while we play"), ("desktop", "…and says it on the desktop too"))
+             ("talk", "Axo talks while we play"), ("desktop", "…and says it on the desktop too"),
+             ("swear", "Salty Axo: he swears (strong language)"))
 
     def __init__(self, conf, parent=None):
         super().__init__(parent)
@@ -938,7 +940,7 @@ class Game(QWidget):
         self.board.arrows, self.board.marks = [], set()
         self.start_clock()
         self.refresh()
-        self.say(C.hello(self.level, self.you == "w", self.rng), "wave")
+        self.say(C.hello(self.level, self.you == "w", self.rng, self.conf["swear"]), "wave")
         if self.you == "b":
             self.axo_turn()
 
@@ -967,7 +969,9 @@ class Game(QWidget):
         loser_is_you = side == self.you
         self.over = "axo" if loser_is_you else "you"
         self.status_text = "Out of time: Axo wins" if loser_is_you else "Axo ran out of time: you win!"
-        self.say("Time! " + ("The clock got you." if loser_is_you else "Oh no, my flag fell!"),
+        salty = self.conf["swear"]
+        self.say("Time! " + (("The clock got you. Too slow, slowpoke!" if salty else "The clock got you.") if loser_is_you
+                             else ("Shit! My flag fell! FUCK!" if salty else "Oh no, my flag fell!")),
                  "happy" if loser_is_you else "sad")
         self.game_over()
 
@@ -1010,7 +1014,7 @@ class Game(QWidget):
         self.hint_arrow = None
         before = self.push(m, slide=self.slide_next)
         self.slide_next = True
-        text, mood = C.react(before, m, False, self.positions[:-1], self.rng, self.level)
+        text, mood = C.react(before, m, False, self.positions[:-1], self.rng, self.level, self.conf["swear"])
         self.say(text, mood)
         self.after_move()
         if not self.over:
@@ -1043,7 +1047,7 @@ class Game(QWidget):
         if self.over or self.pos.turn == self.you or m not in self.pos.legal():
             return
         before = self.push(m)
-        text, mood = C.react(before, m, True, self.positions[:-1], self.rng, self.level)
+        text, mood = C.react(before, m, True, self.positions[:-1], self.rng, self.level, self.conf["swear"])
         self.say(text, mood)
         self.after_move()
 
@@ -1083,7 +1087,7 @@ class Game(QWidget):
             self.replay(moves[:-1])
         self.over = None
         self.hint_arrow = None
-        self.say(C.axo_line("undo", self.rng), "happy")
+        self.say(C.axo_line("undo", self.rng, self.conf["swear"]), "happy")
         self.save()
         self.refresh()
         if self.pos.turn != self.you:
@@ -1106,7 +1110,7 @@ class Game(QWidget):
             self.board.sel = m[0]
             self.hint_arrow = (m[0], m[1])
             self.board.update()
-            self.say(C.axo_line("hint", self.rng, san=self.pos.san(m)), "think")
+            self.say(C.axo_line("hint", self.rng, self.conf["swear"], san=self.pos.san(m)), "think")
 
     def resign(self):
         if self.over or not self.moves:
@@ -1115,7 +1119,7 @@ class Game(QWidget):
             return
         self.over = "axo"
         self.status_text = "You resigned: Axo wins"
-        self.say(C.axo_line("resign", self.rng), "happy")
+        self.say(C.axo_line("resign", self.rng, self.conf["swear"]), "happy")
         self.game_over()
 
     def set_3d(self, on):
@@ -1215,7 +1219,8 @@ class Game(QWidget):
             self.positions.append(self.pos.key())
         self.clock = d.get("clock")
         self.refresh()
-        self.say("Welcome back! Let's finish this game.", "wave")
+        self.say("Oh, you're back. Let's finish this damn game." if self.conf["swear"]
+                 else "Welcome back! Let's finish this game.", "wave")
         if self.pos.turn != self.you:
             self.axo_turn()
         return True
