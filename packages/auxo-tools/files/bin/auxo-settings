@@ -865,9 +865,6 @@ class Settings(QMainWindow):
                      ("off", "Off: everything appears straight away")):
             self.anim.addItem(t, v)
         self.anim.setCurrentIndex(max(0, self.anim.findData(self.look["animations"])))
-        self.appicons_box.blockSignals(True)
-        self.appicons_box.setChecked(self.look.get("app_icons", "theme") == "theme")
-        self.appicons_box.blockSignals(False)
         self.anim.activated.connect(lambda _i: self.set_look("animations", self.anim.currentData(), now=True))
         lay.addWidget(self.anim)
         self.chk = {}
