@@ -967,6 +967,10 @@ class Settings(QMainWindow):
         self.mono_font = QFontComboBox()
         self.mono_font.setFontFilters(QFontComboBox.FontFilter.MonospacedFonts)
         self.mono_font.setCurrentFont(QFont(self.look["mono_font"]))
+        if self.mono_font.findText(self.look["mono_font"]) < 0:
+            # a font you added that Qt doesn't flag as monospaced (JetBrains Mono's variable build): list them all
+            self.mono_font.setFontFilters(QFontComboBox.FontFilter.AllFonts)
+            self.mono_font.setCurrentFont(QFont(self.look["mono_font"]))
         self.mono_font.currentFontChanged.connect(lambda f: self.set_look("mono_font", f.family()))
         g.addWidget(self.mono_font, 1, 1)
         g.addWidget(QLabel("Size"), 2, 0)
@@ -1120,6 +1124,8 @@ class Settings(QMainWindow):
         self.size_spin.blockSignals(False)
         for cb, k in ((self.ui_font, "ui_font"), (self.mono_font, "mono_font")):
             cb.blockSignals(True)
+            if cb.findText(self.look[k]) < 0:
+                cb.setFontFilters(QFontComboBox.FontFilter.AllFonts)
             cb.setCurrentFont(QFont(self.look[k]))
             cb.blockSignals(False)
         for lbl, k in self.slider_labels:
