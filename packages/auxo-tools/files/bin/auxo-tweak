@@ -1447,8 +1447,9 @@ def cmd_flatpak(args):
 def cmd_mirrors(args):
     require_root()
     xbps_install("xmirror")
-    if args.url:
-        run(["xmirror", "-s", args.url])
+    url = args.url or args.address
+    if url:
+        run(["xmirror", "-s", url])
     elif args.default:
         run(["xmirror", "-d"])
     else:
@@ -2287,7 +2288,8 @@ def main():
                                                                          help="also clear your thumbnail cache")
     s.set_defaults(fn=cmd_cleanup)
     s = sub.add_parser("flatpak"); s.add_argument("state", choices=["on", "status"]); s.set_defaults(fn=cmd_flatpak)
-    s = sub.add_parser("mirrors"); s.add_argument("--url"); s.add_argument("--default", action="store_true")
+    s = sub.add_parser("mirrors"); s.add_argument("address", nargs="?", help="a mirror's address, e.g. https://repo-fastly.voidlinux.org/")
+    s.add_argument("--url"); s.add_argument("--default", action="store_true")
     s.set_defaults(fn=cmd_mirrors)
     s = sub.add_parser("zram"); s.add_argument("state", choices=["on", "off"]); s.set_defaults(fn=cmd_zram)
     s = sub.add_parser("repo"); s.add_argument("name", choices=["nonfree", "multilib"]); s.set_defaults(fn=cmd_repo)
