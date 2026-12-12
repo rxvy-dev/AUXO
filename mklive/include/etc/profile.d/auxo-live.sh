@@ -9,6 +9,7 @@ if [ -e /etc/auxo/live ] && [ -t 1 ]; then
       echo "auxo: starting the live desktop" | sudo -n tee /dev/ttyS0 >/dev/null 2>&1
       auxo-session hyprland
       echo "auxo: the live desktop stopped (see ~/.cache/auxo-session.log)" | sudo -n tee /dev/ttyS0 >/dev/null 2>&1
+      tail -n 25 "$HOME/.cache/auxo-session.log" 2>/dev/null | sed 's/^/auxo-session: /' | sudo -n tee /dev/ttyS0 >/dev/null 2>&1
     fi
     echo "auxo: starting the installer (text) on tty1" | sudo -n tee /dev/ttyS0 >/dev/null 2>&1
     sudo auxo-installer --tui

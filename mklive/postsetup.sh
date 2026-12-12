@@ -31,6 +31,11 @@ pins="$ROOTFS/etc/skel/.config/auxo/bar-pins"
 if [ -f "$pins" ]; then { echo auxo-install.desktop; grep -v '^auxo-install.desktop$' "$pins"; } > "$pins.new" && mv "$pins.new" "$pins"
 else echo auxo-install.desktop > "$pins"; fi
 chmod +x "$ROOTFS/usr/local/bin/auxo-live-install"
+# log the live user in on tty1. void-mklive only does it with live.autologin on the kernel line, and
+# Auxo's boot menu doesn't pass it: without this, tty1 sat at "login:" and no desktop started.
+# (The installer takes the "-a anon" out again on the installed system.)
+sed -i 's/^GETTY_ARGS=.*/GETTY_ARGS="--noclear -a anon"/' "$ROOTFS/etc/sv/agetty-tty1/conf"
+grep -q -- '-a anon' "$ROOTFS/etc/sv/agetty-tty1/conf" || echo 'GETTY_ARGS="--noclear -a anon"' >> "$ROOTFS/etc/sv/agetty-tty1/conf"
 # no boot splash on the live USB
 sed -i '/^BOOTANIM=/d' "$ROOTFS/etc/auxo/auxo.conf"
 echo 'BOOTANIM="off"' >> "$ROOTFS/etc/auxo/auxo.conf"
