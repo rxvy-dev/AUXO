@@ -20,7 +20,10 @@
   workaround (`INTEL_DEBUG=stall`) there.
 - **Gaming mode shows full-screen games directly** (Hyprland's direct scanout), so the desktop doesn't
   redraw every frame of the game: a big help on built-in graphics.
-- **Sober** (Roblox on Linux) is in the App Store, under Games.
+- **The App Store's Discover page has over 100 apps**, with Sober (Roblox on Linux) and Vinegar (Roblox
+  Studio) under Games. A new Browsers row has Chrome, Brave, Zen, LibreWolf, Edge, Vivaldi, Opera and
+  Tor. There's more under Games, Create, Work, Chat & media and Tools: Vesktop, VS Code, ONLYOFFICE,
+  Bitwarden, LocalSend, Flatseal, Mission Center and others. Search still finds every other Flathub app.
 - `auxo-tweak gaming on` turns on compressed RAM swap (zram) on PCs with under 16 GB of RAM.
 - From a terminal: `auxo-games pc`, `auxo-games tune rdr2 cs2`, `auxo-games tune --all`.
 

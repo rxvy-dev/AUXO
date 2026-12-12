@@ -20,6 +20,7 @@ from auxo_store import Store  # noqa: E402
 from PyQt6.QtCore import QProcess, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QColor, QIcon, QPainter  # noqa: E402
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel,  # noqa: E402
+                             QSizePolicy,
                              QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget,
                              QVBoxLayout, QWidget)
 
@@ -108,6 +109,10 @@ class AppCard(QFrame):
         top = QHBoxLayout()
         name = QLabel(app["name"])
         name.setObjectName("appname")
+        name.setToolTip(app["name"])
+        # a long name (Minecraft Bedrock Launcher) mustn't widen every card past the window: it gets cut instead
+        name.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
+        name.setMinimumWidth(40)
         top.addWidget(name)
         chip = QLabel({"void": "Void", "flathub": "Flathub", "auxo": "Auxo"}[app["source"]])
         chip.setObjectName("chip_" + app["source"])

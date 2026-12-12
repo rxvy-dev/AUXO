@@ -102,6 +102,11 @@ if os.environ.get("AUXO_SHOT"):
 check("Eclipse look (Inter, near-black)", "\"Inter\"" in w.styleSheet() and "#08080a" in w.styleSheet())
 check("Sober (Roblox) is in Games, from Flathub", ("org.vinegarhq.Sober", "flathub") in
       [(pid, src) for c, apps in auxo_store.CATALOG if c == "Games" for pid, src, *_ in apps])
+ids = [pid for _c, apps in auxo_store.CATALOG for pid, *_ in apps]
+check("over 100 apps, none listed twice, a Browsers row", len(ids) > 100 and len(ids) == len(set(ids))
+      and "Browsers" in [c for c, _a in auxo_store.CATALOG])
+check("no card is wider than the window (long names are cut, not stretched)",
+      max(c.minimumSizeHint().width() for c in w.cards) < 420)
 check("Discover lists the catalog", len(w.cards) == sum(len(a) for _c, a in auxo_store.CATALOG))
 gimp = [c for c in w.cards if c.app["id"] == "gimp"][0]
 check("not installed → Install button", gimp.btn.text() == "Install")
