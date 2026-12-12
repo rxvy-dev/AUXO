@@ -197,6 +197,10 @@ cs_own, _e = H.run_argv({}, ["%command%", "-w", "1920"], have=lambda x: False, k
 check("CS2 on Intel graphics (an i3 laptop): 720p, no cap; a real graphics card: its own resolution; yours wins",
       cs_weak == ["%command%", "-nojoy", "-w", "1280", "-h", "720"] and cs_big == ["%command%", "-nojoy"]
       and cs_own.count("-w") == 1 and "1280" not in cs_own and H.weak_graphics(n305) and not H.weak_graphics(laptop))
+_a, cs_env = H.run_argv({}, ["%command%"], have=lambda x: False, key="steam:730", hw=n305)
+_a, cs_env_amd = H.run_argv({}, ["%command%"], have=lambda x: False, key="steam:730", hw=big)
+check("CS2 on Intel graphics: the GPU-hang workaround (INTEL_DEBUG=stall); not on AMD",
+      cs_env.get("INTEL_DEBUG") == "stall" and "INTEL_DEBUG" not in cs_env_amd)
 os.makedirs(f"{steam}/config", exist_ok=True)
 open(f"{steam}/config/config.vdf", "w").write(
     '"InstallConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n'

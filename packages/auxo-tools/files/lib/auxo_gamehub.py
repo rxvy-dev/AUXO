@@ -567,7 +567,11 @@ GAME_FIXES = {
         "competitive": True,                               # wants frames over looks: no FPS cap, no gamescope
         "args": ["-nojoy"],
         "weak_args": ["-w", "1280", "-h", "720"],          # built-in graphics can't push 1080p in CS2
-        "fixes": ["starts without scanning for gamepads", "720p on built-in graphics"],
+        # Intel's Xe graphics (Tiger Lake to Raptor Lake, Alder Lake-N): CS2 hangs the GPU mid-match
+        # (VK_ERROR_DEVICE_LOST, sometimes freezing the screen); the driver waiting after each batch avoids it
+        "intel_env": {"INTEL_DEBUG": "stall"},
+        "fixes": ["starts without scanning for gamepads", "720p on built-in graphics",
+                  "the Intel graphics crash mid-match"],
         "first": "In CS2's Video settings: every setting on its lowest, Boost Player Contrast off, Multisampling "
                  "None, and FidelityFX Super Resolution on Quality. The first few matches stutter while it builds "
                  "its shaders (Steam → Settings → Downloads: keep Shader Pre-Caching on); it smooths out after. "
@@ -578,8 +582,11 @@ GAME_FIXES = {
 
 def fix_env(fix, hw=None):
     env = dict(fix.get("env", {}))
-    if hw and best_gpu(hw)["vendor"] == "nvidia":
+    vendor = best_gpu(hw)["vendor"] if hw else ""
+    if vendor == "nvidia":
         env.update(fix.get("nvidia_env", {}))
+    if vendor == "intel":
+        env.update({k: v for k, v in fix.get("intel_env", {}).items() if not os.environ.get(k)})
     return env
 
 
@@ -638,8 +645,9 @@ def tune(home, g, hw=None, steam_closed=True):
     if fix:
         nvidia = best_gpu(hw)["vendor"] == "nvidia"
         weak = weak_graphics(hw)
+        intel = best_gpu(hw)["vendor"] == "intel"
         done += [f for f in fix.get("fixes", []) if not f.startswith("Proton") and (nvidia or "NVIDIA" not in f)
-                 and (weak or "built-in graphics" not in f)]
+                 and (weak or "built-in graphics" not in f) and (intel or "Intel" not in f)]
     return done, fix.get("first", "")
 
 

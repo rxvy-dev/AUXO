@@ -15,6 +15,9 @@
 - **Counter-Strike 2**: kept uncapped and out of gamescope (it wants frames, and has FSR built in), on
   the fast graphics card. On built-in graphics (Intel UHD, AMD APUs) it starts at 720p, and Auxo says
   which in-game settings to turn down.
+- **CS2 no longer crashes mid-match on Intel graphics** (VK_ERROR_DEVICE_LOST, sometimes freezing the
+  whole screen): a known Intel driver GPU hang on Xe graphics; Auxo starts CS2 with the driver
+  workaround (`INTEL_DEBUG=stall`) there.
 - **Gaming mode shows full-screen games directly** (Hyprland's direct scanout), so the desktop doesn't
   redraw every frame of the game: a big help on built-in graphics.
 - `auxo-tweak gaming on` turns on compressed RAM swap (zram) on PCs with under 16 GB of RAM.
