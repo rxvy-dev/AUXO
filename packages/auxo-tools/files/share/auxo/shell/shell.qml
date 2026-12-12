@@ -14,10 +14,10 @@ import qs.services
 // The Auxo Shell (Axo lives here).
 //   layout "bar":     a floating bar you build yourself + a dock (5.8, the default)
 //   layout "auxo":    the island at the top + the command center (Super)
-//   layout "windows": a taskbar with Start in the middle
-//   layout "mac":     a menu bar and a dock
+//   layout "windows": a taskbar with Start in the middle (Start: a Windows 11 Start menu)
+//   layout "mac":     a menu bar and a dock (Super: Spotlight; the dock: Launchpad)
 //   layout "retro":   a grey 3D taskbar and a Start menu (1998)
-// Control it: auxo-shell launcher | control | power | wallpapers | screenshot  (or qs ipc call shell …)
+// Control it: auxo-shell launcher | start | launchpad | control | power | wallpapers | screenshot  (or qs ipc call shell …)
 ShellRoot {
     Variants {      // a live pixel wallpaper (aurora, rain, snow, day and night), when you picked one
         model: Live.scene !== "" ? Quickshell.screens : []
@@ -57,6 +57,8 @@ ShellRoot {
         RetroBar {}
     }
     LazyLoader { active: Config.layout === "retro"; RetroStart {} }
+    LazyLoader { active: Config.layout === "windows"; WinStart {} }
+    LazyLoader { active: Config.layout === "mac"; Launchpad {} }
     Occasion {}
     AxoBuddy {}
     LazyLoader { active: Config.layout !== "auxo"; ControlPopup { top: Config.layout === "mac" || (Config.layout === "bar" && Config.barPosition === "top") } }
@@ -69,7 +71,8 @@ ShellRoot {
 
     IpcHandler {
         target: "shell"
-        function launcher(): void { Shell.toggleLauncher("") }
+        function launcher(): void { Shell.menu() }
+        function launchpad(): void { Shell.toggleLaunchpad() }
         function search(text: string): void { Shell.closeAll(); Shell.launcherText = text; Shell.launcher = true }
         function control(): void { Shell.toggleControl() }
         function sound(): void { Shell.openSound() }

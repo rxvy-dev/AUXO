@@ -9,13 +9,21 @@ Singleton {
     property bool power: false
     property bool wallpapers: false
     property bool screenshot: false
-    property bool start: false            // the retro layout's Start menu
+    property bool start: false            // the Start menu (the Windows and retro layouts)
+    property bool launchpad: false        // the Mac layout's Launchpad
     property string launcherText: ""
     property string controlPage: "main"   // which page the control center opens on (main, sound, wifi)
     signal osd(string kind)              // "volume" | "brightness" | "mic"
 
-    function closeAll() { launcher = false; control = false; power = false; wallpapers = false; screenshot = false; start = false }
+    function closeAll() { launcher = false; control = false; power = false; wallpapers = false; screenshot = false; start = false; launchpad = false }
     function toggleStart() { const was = start; closeAll(); start = !was }
+    function toggleLaunchpad() { const was = launchpad; closeAll(); launchpad = !was }
+    // Super (and `auxo-shell launcher`): each layout's own menu. Windows and retro: Start;
+    // Mac: Spotlight (the launcher, drawn as a search bar); the others: the command center.
+    function menu() {
+        if (Config.layout === "windows" || Config.layout === "retro") toggleStart()
+        else toggleLauncher("")
+    }
     function toggleLauncher(text) { const was = launcher; closeAll(); launcherText = text || ""; launcher = !was }
     function toggleControl(page) { const was = control; closeAll(); controlPage = page || "main"; control = !was
                                    if (control) openedAt = Date.now() }

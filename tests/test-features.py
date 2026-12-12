@@ -714,5 +714,29 @@ check("on unless you turn it off, in Settings and auxo-tweak look", LK.DEFAULTS[
 check("changing the theme makes the variant before the wallpaper is set",
       "auxo_wallvariant.ensure(home" in open(f"{PKG}/lib/auxo_theme.py").read())
 
+print("▲ 5.10: the Windows and Mac styles have their own launchers")
+sd = f"{PKG}/share/auxo/shell"
+qml = open(f"{sd}/shell.qml").read()
+sh_qml = open(f"{sd}/Shell.qml").read()
+ws = open(f"{sd}/layouts/WinStart.qml").read()
+lp = open(f"{sd}/layouts/Launchpad.qml").read()
+la = open(f"{sd}/launcher/Launcher.qml").read()
+check("Windows: a Windows 11 Start menu (search, Pinned, Recommended, All apps, you and power)",
+      'Config.layout === "windows"; WinStart {}' in qml and all(t in ws for t in
+      ('"Pinned"', '"Recommended"', '"All apps"', "recently-used.xbel", "Shell.togglePower()", "Avatar")))
+check("Windows: the taskbar's Start button opens Start; typing there hands over to the search",
+      "onClicked: Shell.toggleStart()" in open(f"{sd}/layouts/WindowsBar.qml").read()
+      and "Shell.launcherText = t; Shell.launcher = true" in ws)
+check("Mac: Launchpad from the dock (pages of seven by five, page dots, search)",
+      'Config.layout === "mac"; Launchpad {}' in qml and "Shell.toggleLaunchpad()" in open(f"{sd}/layouts/MacDock.qml").read()
+      and "readonly property int cols: 7" in lp and "readonly property int rows: 5" in lp and "snapMode: ListView.SnapOneItem" in lp)
+check("Super opens each style's own menu: Start (Windows, retro), Spotlight (Mac), the command center",
+      "function launcher(): void { Shell.menu() }" in qml and 'Config.layout === "windows" || Config.layout === "retro") toggleStart()' in sh_qml)
+check("the search takes the style's look: Spotlight on Mac, Windows Search on Windows",
+      'Config.layout === "mac" ? "spotlight"' in la and '"Spotlight Search"' in la and '"Top apps"' in la)
+check("auxo-shell start / launchpad; Start and Launchpad are blurred like the other panels",
+      "launcher|start|launchpad|" in open(f"{PKG}/bin/auxo-shell").read()
+      and "(launcher|start|launchpad|" in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read())
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

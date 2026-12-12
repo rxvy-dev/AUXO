@@ -9,9 +9,13 @@ import qs.components
 import qs.services
 
 // The command center (Super): search apps, settings, files and the web, do maths, run commands;
-// with nothing typed: your most used apps.
+// with nothing typed: your most used apps. It takes each layout's look:
+//   Mac:     Spotlight (Super): a search bar high up the screen; results drop down under it
+//   Windows: Search (the taskbar's search box, or typing in Start): where Start opens, top apps first
+//   others:  the Auxo command center, in the middle of the screen
 PanelWindow {
     id: win
+    readonly property string look: Config.layout === "mac" ? "spotlight" : Config.layout === "windows" ? "windows" : "auxo"
     visible: Shell.launcher || panel.opacity > 0
     anchors { top: true; bottom: true; left: true; right: true }
 color: "transparent"
@@ -176,7 +180,7 @@ color: "transparent"
     Rectangle {
         anchors.fill: parent
         color: "#000000"
-        opacity: Shell.launcher ? (Theme.pixel ? 0.62 : 0.38) : 0
+        opacity: Shell.launcher && win.look === "auxo" ? (Theme.pixel ? 0.62 : 0.38) : 0
         Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
         MouseArea { anchors.fill: parent; onClicked: Shell.launcher = false }
     }
@@ -184,31 +188,49 @@ color: "transparent"
     Panel {
         id: panel
         title: "Launcher"
-        width: Math.min(parent.width - 80, 860)
-        height: Math.min(parent.height - 80, 660)
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: Shell.launcher ? -20 : 0
+        width: win.look === "spotlight" ? Math.min(parent.width - 80, 700)
+             : win.look === "windows" ? Math.min(parent.width - 24, 660) : Math.min(parent.width - 80, 860)
+        height: win.look === "spotlight" ? 74 + (win.query !== "" ? Math.min(list.contentHeight + 18, 470) : 0)
+              : win.look === "windows" ? Math.min(parent.height - 86, 720) : Math.min(parent.height - 80, 660)
+        radius: Theme.pixel ? 0 : win.look === "spotlight" ? 18 : win.look === "windows" ? 10 : Theme.radiusBig
+        x: (parent.width - width) / 2
+        // Spotlight sits high up; Windows Search where Start opens, above the 50 px taskbar
+        y: (win.look === "spotlight" ? parent.height * 0.2
+            : win.look === "windows" ? parent.height - height - 62 : (parent.height - height) / 2 - 20) + lift
+        property real lift: Shell.launcher ? 0 : (win.look === "windows" ? 40 : 20)
         opacity: Shell.launcher ? 1 : 0
-        scale: Shell.launcher ? 1 : Theme.popFrom
+        scale: Shell.launcher || win.look === "windows" ? 1 : Theme.popFrom
         Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Theme.fade } }
         Behavior on scale { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
-        Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
+        Behavior on lift { NumberAnimation { duration: Theme.slow; easing.type: Theme.easing } }
+        Behavior on height { enabled: win.look === "spotlight"; NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
         MouseArea { anchors.fill: parent }       // clicks inside don't close it
 
         // search
         Rectangle {
             id: searchBox
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 20 }
-            height: 54; radius: Theme.pixel ? 0 : height / 2
-            color: Theme.pixel ? Theme.bg2 : Theme.alpha(Theme.fg, 0.06)
-            border.width: Theme.pixel ? Theme.stroke : 1
-            border.color: Theme.pixel ? (input.activeFocus ? Theme.accent : Theme.line) : Theme.alpha(Theme.fg, 0.08)
-            Icon { id: sicon; name: "search"; size: 22; color: Theme.muted
+            anchors { top: parent.top; left: parent.left; right: parent.right
+                      margins: win.look === "spotlight" ? 10 : 20; leftMargin: win.look === "windows" ? 32 : anchors.margins
+                      rightMargin: win.look === "windows" ? 32 : anchors.margins; topMargin: win.look === "windows" ? 26 : anchors.margins }
+            height: win.look === "spotlight" ? 54 : win.look === "windows" ? 40 : 54
+            radius: Theme.pixel ? 0 : height / 2
+            // Spotlight: the whole panel is the search bar, so the field itself has no box
+            color: Theme.pixel ? Theme.bg2 : win.look === "spotlight" ? "transparent" : Theme.alpha(Theme.fg, 0.06)
+            border.width: win.look === "spotlight" && !Theme.pixel ? 0 : Theme.pixel ? Theme.stroke : 1
+            border.color: Theme.pixel ? (input.activeFocus ? Theme.accent : Theme.line) : Theme.alpha(Theme.fg, win.look === "windows" ? 0.1 : 0.08)
+            Rectangle {     // Windows: the accent line along the bottom of the box
+                visible: win.look === "windows" && !Theme.pixel
+                anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                width: parent.width - 2 * parent.radius; height: 2; color: Theme.accent
+            }
+            Icon { id: sicon; name: "search"; size: win.look === "spotlight" ? 26 : win.look === "windows" ? 16 : 22; color: Theme.muted
                    anchors { left: parent.left; leftMargin: Theme.pixel ? 16 : 20; verticalCenter: parent.verticalCenter } }
             TextInput {
                 id: input
                 anchors { left: sicon.right; leftMargin: 14; right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                color: Theme.fg; font.family: Theme.font; font.pixelSize: Theme.pixel ? 22 : 20
+                color: Theme.fg; font.family: Theme.font
+                font.pixelSize: Theme.pixel ? 22 : win.look === "spotlight" ? 26 : win.look === "windows" ? Theme.text : 20
+                font.weight: win.look === "spotlight" ? Font.Light : Font.Normal
                 renderType: Theme.pixel ? Text.NativeRendering : Text.QtRendering
                 selectionColor: Theme.accent; selectedTextColor: Theme.accentFg
                 onTextChanged: win.query = text
@@ -220,31 +242,42 @@ color: "transparent"
                 Keys.onEnterPressed: Keys.onReturnPressed(event)
                 PText {
                     visible: !input.text; anchors.verticalCenter: parent.verticalCenter
-                    text: "Search apps, files and settings"
-                    color: Theme.muted; font.pixelSize: Theme.pixel ? 18 : 19
+                    text: win.look === "spotlight" ? "Spotlight Search"
+                        : win.look === "windows" ? "Search for apps, settings and documents" : "Search apps, files and settings"
+                    color: Theme.muted
+                    font.pixelSize: Theme.pixel ? 18 : win.look === "spotlight" ? 26 : win.look === "windows" ? Theme.text : 19
+                    font.weight: input.font.weight
                 }
             }
         }
 
+        Rectangle {     // Spotlight: a hairline between the search bar and the results
+            visible: win.look === "spotlight" && win.query !== ""
+            anchors { top: searchBox.bottom; topMargin: 9; left: parent.left; right: parent.right }
+            height: 1; color: Theme.alpha(Theme.fg, 0.1)
+        }
         // ── results
         ListView {
             id: list
             visible: win.query !== ""
-            anchors { top: searchBox.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 20 }
-clip: true; spacing: 4
+            anchors { top: searchBox.bottom; left: parent.left; right: parent.right; bottom: parent.bottom
+                      margins: win.look === "spotlight" ? 10 : 20; leftMargin: win.look === "windows" ? 32 : anchors.margins
+                      rightMargin: win.look === "windows" ? 32 : anchors.margins }
+            clip: true; spacing: win.look === "spotlight" ? 2 : 4
             model: win.results
             currentIndex: win.current
             highlightMoveDuration: Theme.fast
             delegate: Rectangle {
                 required property var modelData
                 required property int index
-                width: list.width; height: 56; radius: Theme.radius
+                width: list.width; height: win.look === "spotlight" ? 46 : 56
+                radius: win.look === "spotlight" ? 8 : Theme.radius
                 // the chosen row: a soft accent highlight (pixel look: a solid block, like an old computer)
                 color: index === win.current ? Theme.selected : rm.containsMouse ? Theme.hover : "transparent"
                 Rectangle { visible: Theme.pixel && index === win.current; width: 6; height: parent.height; color: Theme.accent }
                 Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
                 Item {
-                    id: ic; width: 36; height: 36
+                    id: ic; width: win.look === "spotlight" ? 28 : 36; height: width
                     anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
 Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
                             source: modelData.app ? Quickshell.iconPath(modelData.app.icon, "application-x-executable") : "" }
@@ -253,9 +286,11 @@ Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
                 }
                 Column {
                     anchors { left: ic.right; leftMargin: 14; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                    PText { width: parent.width; text: modelData.t; font.pixelSize: Theme.textL - 2; font.weight: Font.Medium
+                    PText { width: parent.width; text: modelData.t; font.pixelSize: win.look === "spotlight" ? Theme.text : Theme.textL - 2
+                            font.weight: Font.Medium
                             color: index === win.current ? Theme.selectedText : Theme.fg }
                     PText { width: parent.width; text: modelData.s || ""; font.pixelSize: Theme.textS
+                            visible: win.look !== "spotlight" || index === win.current
                             color: index === win.current ? Theme.alpha(Theme.selectedText, 0.7) : Theme.muted }
                 }
                 MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -267,7 +302,7 @@ Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
         // ── nothing typed: tabs, your pinned apps, every app; you and the power buttons at the bottom
         Item {
             id: home
-            visible: win.query === ""
+            visible: win.query === "" && win.look === "auxo"
             anchors { top: searchBox.bottom; left: parent.left; right: parent.right; bottom: footer.top
                       topMargin: 14; leftMargin: 20; rightMargin: 20; bottomMargin: 8 }
             Row {   // the tabs
@@ -336,11 +371,32 @@ Image { anchors.fill: parent; visible: !!modelData.app; asynchronous: true
             }
         }
 
+        // ── Windows Search with nothing typed: your top apps
+        Item {
+            visible: win.query === "" && win.look === "windows"
+            anchors { top: searchBox.bottom; left: parent.left; right: parent.right; bottom: parent.bottom
+                      topMargin: 22; leftMargin: 32; rightMargin: 32 }
+            PText { id: topHead; text: "Top apps"; leftPadding: 12; font.pixelSize: Theme.text; font.weight: Font.DemiBold }
+            Grid {
+                id: topGrid
+                anchors { top: topHead.bottom; topMargin: 10; left: parent.left; right: parent.right }
+                columns: 6
+                Repeater {
+                    model: win.top.slice(0, 6)
+                    AppCell { required property var modelData; app: modelData; width: topGrid.width / 6; height: 96 }
+                }
+            }
+            PText { anchors { top: topGrid.bottom; topMargin: 18; left: parent.left; leftMargin: 12 }
+                    text: "Type to search apps, settings, files and the web.  = maths   > command   ? ask Axo"
+                    color: Theme.muted; font.pixelSize: Theme.textS }
+        }
+
         // ── you, what else the search box does, and the power buttons
         Rectangle {
             id: footer
+            visible: win.look === "auxo"
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: 64
+            height: visible ? 64 : 0
             color: Theme.pixel ? Theme.bg2 : "transparent"
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.pixel ? 0 : 20
                                   rightMargin: Theme.pixel ? 0 : 20 } height: Theme.pixel ? Theme.stroke : 1

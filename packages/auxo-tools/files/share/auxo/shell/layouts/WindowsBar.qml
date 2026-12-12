@@ -7,7 +7,7 @@ import qs.components
 import qs.island
 import qs.services
 
-// The Windows layout: a taskbar along the bottom with Start and the apps in the middle;
+// The Windows layout: a taskbar along the bottom with Start (WinStart), search and the apps in the middle;
 // status and the clock on the right open quick settings.
 PanelWindow {
     id: bar
@@ -26,8 +26,8 @@ height: 1; color: Theme.line }
     Row {
         anchors.centerIn: parent
         spacing: 6
-        IconButton { logo: true; iconSize: 24; width: 44; height: 44; active: Shell.launcher
-                     anchors.verticalCenter: parent.verticalCenter; onClicked: Shell.toggleLauncher() }
+        IconButton { logo: true; iconSize: 24; width: 44; height: 44; active: Shell.start
+                     anchors.verticalCenter: parent.verticalCenter; onClicked: Shell.toggleStart() }
         Rectangle {
             width: 220; height: 36; radius: Theme.radius; anchors.verticalCenter: parent.verticalCenter
             color: sm.containsMouse ? Theme.bg3 : Theme.bg2; border.width: 1; border.color: Theme.line

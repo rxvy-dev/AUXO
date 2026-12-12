@@ -39,7 +39,7 @@ PanelWindow {
 
             // Launchpad
             DockIcon { label: "Launchpad"; glyph: "grid-3x3"; tint: Theme.accent
-                       onActivated: Shell.toggleLauncher() }
+                       onActivated: Shell.toggleLaunchpad() }
             AppStrip { id: strip; cell: dock.icon; iconSize: dock.icon; magnify: true; mac: true
                        barWindow: dock; anchors.bottom: parent.bottom }
             Rectangle { width: 1; height: dock.icon - 8; anchors.verticalCenter: parent.verticalCenter
