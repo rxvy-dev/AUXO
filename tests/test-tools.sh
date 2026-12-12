@@ -464,6 +464,7 @@ else
 fi
 rm -rf "$ST"
 check "ISO ships cybervis, not the CJK font"  "sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx cybervis && ! sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx noto-fonts-cjk-sans"
+check "a system log that survives a reboot (socklog, the kernel's too)" "grep -qx socklog-unix $HERE/mklive/services.txt && grep -qx nanoklogd $HERE/mklive/services.txt && grep -qx socklog-void $HERE/mklive/packages.txt && grep -q 'socklog-on' $PKG/bin/auxo-update"
 check "ISO: the whole Hyprland desktop (5.10.1: live desktop), no login screen running" "for p in hyprland quickshell sway sddm firefox kitty python3-pyqt6; do sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx \$p || exit 1; done && ! grep -qxE 'sddm|greetd' $HERE/mklive/services.txt && grep -qx elogind $HERE/mklive/services.txt"
 check "ISO: installer, Wi-Fi + VPN tools, the console system" "for p in auxo-installer ncurses NetworkManager wireguard-tools openvpn zsh snapper terminus-font; do sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx \$p || exit 1; done"
 check "ISO: no NetworkManager-openvpn (350 MB of GTK and media libraries; fetched when needed)" "! sed 's/#.*//' $HERE/mklive/packages.txt | grep -qx NetworkManager-openvpn"

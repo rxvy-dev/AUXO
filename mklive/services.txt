@@ -2,3 +2,5 @@ dbus
 elogind
 NetworkManager
 chronyd
+socklog-unix
+nanoklogd

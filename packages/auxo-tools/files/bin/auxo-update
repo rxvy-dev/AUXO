@@ -192,6 +192,18 @@ if [[ ! -e /var/lib/auxo/no-welcome-autostart ]]; then
   $SUDO mkdir -p /var/lib/auxo && $SUDO touch /var/lib/auxo/no-welcome-autostart
 fi
 
+# 5.10.2: keep a system log that survives a reboot (socklog: the kernel's messages too), so a crash that
+# freezes the screen can still be looked at afterwards: sudo tail -50 /var/log/socklog/kernel/current
+if [[ ! -e /var/lib/auxo/socklog-on ]] && ! xbps-query socklog-void >/dev/null 2>&1; then
+  $SUDO xbps-install -y socklog-void >/dev/null 2>&1 || note "couldn't install socklog-void (the system log)"
+fi
+if [[ ! -e /var/lib/auxo/socklog-on ]] && [[ -d /etc/sv/socklog-unix ]] && [[ -d /etc/sv/nanoklogd ]]; then
+  for s in socklog-unix nanoklogd; do
+    [[ -e /etc/runit/runsvdir/default/$s ]] || $SUDO ln -s "/etc/sv/$s" /etc/runit/runsvdir/default/ 2>/dev/null || true
+  done
+  $SUDO mkdir -p /var/lib/auxo && $SUDO touch /var/lib/auxo/socklog-on
+fi
+
 # 5.10: Auxo's own app icons follow the theme (your accent, light/dark, pixel). Once per user.
 for h in /home/*; do
   u=$(basename "$h")
