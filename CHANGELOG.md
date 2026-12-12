@@ -57,6 +57,8 @@
   hasn't changed, and swapped in whole when it has. The bar and dock restart cleanly after a style switch.
 - **A style switch left the dock empty** (no pinned apps, no icons): the restarted shell was started
   without your session's settings. Hyprland itself starts it now, with everything it needs.
+- **Flathub apps (Sober, Discord) missing from the app menu** after that: the shell now always looks in
+  Flathub's app folder and uses the Auxo icon theme, however it was started.
 
 ### Updates actually update Auxo's tools
 - Every build of Auxo's tools had the same package version (5.10_1), so `auxo-update` thought there was

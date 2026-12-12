@@ -17,6 +17,13 @@
 #
 # The layout (island, Windows taskbar or Mac menu bar + dock) follows `auxo-tweak style`.
 SHELL_DIR=${AUXO_SHELL_DIR:-/usr/share/auxo/shell}
+# Flathub apps (Sober, Discord…) are in the app menu only when their folder is in XDG_DATA_DIRS, and
+# icons follow the Auxo theme only through qt6ct: make sure of both, however the shell was started
+case ":${XDG_DATA_DIRS:-}:" in
+  *flatpak/exports/share*) ;;
+  *) export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ;;
+esac
+[ -n "$QT_QPA_PLATFORMTHEME" ] || export QT_QPA_PLATFORMTHEME=qt6ct
 qs_run() { exec qs -p "$SHELL_DIR" "$@"; }
 
 case "${1:-start}" in

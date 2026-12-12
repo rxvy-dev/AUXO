@@ -476,6 +476,12 @@ _first = open(f"{_sb}/calls").read()
 subprocess.run(["sh", f"{PKG}/bin/auxo-shell", "restart"], env={**_env, "AUXO_SHELL_VIA_HYPR": "1"})
 time.sleep(0.3)
 _second = open(f"{_sb}/calls").read()[len(_first):]
+open(f"{_sb}/qs", "w").write(f'#!/bin/sh\necho "qs $*" >> {_sb}/calls\necho "$XDG_DATA_DIRS|$QT_QPA_PLATFORMTHEME" > {_sb}/env\n')
+_bare = {k: v for k, v in _env.items() if k not in ("XDG_DATA_DIRS", "QT_QPA_PLATFORMTHEME", "HYPRLAND_INSTANCE_SIGNATURE")}
+subprocess.run(["sh", f"{PKG}/bin/auxo-shell"], env=_bare)
+check("the shell always sees Flathub apps (Sober, Discord) and the Auxo icon theme, however it was started",
+      open(f"{_sb}/env").read().strip() == f"{_sb}/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:"
+      "/usr/local/share:/usr/share|qt6ct")
 check("auxo-shell restart from anywhere goes through Hyprland; Hyprland's own run restarts it",
       _first.strip() == "hyprctl dispatch exec env AUXO_SHELL_VIA_HYPR=1 auxo-shell restart"
       and "qs -p /usr/share/auxo/shell kill" in _second and "hyprctl" not in _second)
