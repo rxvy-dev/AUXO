@@ -120,11 +120,14 @@ check("a way out to the text installer, and to shut down", "setup.textInstaller(
 check("no real GPU: the light version of the scene", "glowEnabled: !lite" in qml and "real_gpu()" in open(S.__file__).read())
 
 print("▲ the live ISO")
-start = open(os.path.join(HERE, "mklive/include/etc/sv/auxo-installer/start")).read()
-check("the first console starts Auxo Setup on the display (no desktop)",
-      "QT_QPA_PLATFORM=eglfs" in start and "auxo-installer --setup" in start)
-check("…the text installer when it can't (or with auxo.text, or when you pick it)",
-      'grep -qw auxo.text /proc/cmdline' in start and 'if [ "$rc" != 0 ]; then' in start)
+live = open(os.path.join(HERE, "mklive/include/usr/local/bin/auxo-live-install")).read()
+check("the live desktop opens Auxo Setup in a window (as root, through sudo)",
+      "auxo-installer --setup --window" in live and "sudo -n" in live and "WAYLAND_DISPLAY" in live
+      and "auxo-live-install" in open(os.path.join(HERE, "mklive/include/etc/xdg/autostart/auxo-live-install.desktop")).read())
+check("…the other graphical installer, then the text one, when it can't (or when you pick it)",
+      "auxo-installer --gui" in live and "auxo-installer --tui" in live and '[ "$rc" != 3 ]' in live)
+check("Setup's window: its own class, floated and centred by Hyprland", 'setDesktopFileName("auxo-setup")' in open(S.__file__).read()
+      and "class:^(auxo-setup)$" in open(os.path.join(HERE, "packages/auxo-tools/files/share/auxo/rices/hyprland/hypr/hyprland.conf")).read())
 pk = open(os.path.join(HERE, "mklive/packages.txt")).read()
 check("the ISO carries Qt Quick 3D, PyQt6 and Mesa for it", all(p in pk for p in ("python3-pyqt6-declarative", "qt6-quick3d",
                                                                                  "mesa-dri", "font-inter")))

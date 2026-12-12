@@ -173,9 +173,40 @@ HYPR_STYLES = [
     ("windows", "hyprland-win", "Windows", "A taskbar with Start in the middle, quick settings bottom right"),
     ("mac", "hyprland-mac", "Mac", "A menu bar at the top and a dock that grows under the mouse"),
     ("retro", "hyprland-retro", "Retro", "A grey taskbar, a Start button and blue title bars, like 1998"),
+    # 5.10.1
+    ("neon", "hyprland-neon", "Neon", "Cyberpunk: a flat top bar, glowing pink and cyan borders, monospaced type"),
+    ("tiling", "hyprland-tiling", "Tiling", "For the keyboard: a thin bar with system stats, no dock, tight square windows"),
+    ("zen", "hyprland-zen", "Zen", "Calm and dark: one small pill at the bottom, wide gaps, nothing that glows"),
+    ("obsidian", "hyprland-obsidian", "Obsidian", "Black glass and red light: a flat panel at the bottom, square, hard red edges"),
+    ("pixel", "hyprland-pixel", "Pixel", "The pixel look over a pixel city at night: square menus, hard shadows, pixel font"),
+    ("eclipse", "hyprland-eclipse", "Eclipse", "Black and white only: a thin bar, a dock that hides, silver edges"),
 ]
 # the Auxo Shell layout each style uses (~/.config/auxo/shell.json)
-SHELL_LAYOUT = {"hyprland": "bar", "hyprland-win": "windows", "hyprland-mac": "mac", "hyprland-retro": "retro"}
+SHELL_LAYOUT = {"hyprland": "bar", "hyprland-win": "windows", "hyprland-mac": "mac", "hyprland-retro": "retro",
+                "hyprland-neon": "bar", "hyprland-tiling": "bar", "hyprland-zen": "bar", "hyprland-obsidian": "bar",
+                "hyprland-pixel": "bar", "hyprland-eclipse": "bar"}
+# styles on the "bar" layout bring their own bar and dock (your own bar comes back with any other style)
+SHELL_BAR = {
+    "hyprland-neon": ({"position": "top", "floating": False, "height": 34, "left": ["launcher", "workspaces", "sysinfo"],
+                       "center": ["window"], "right": ["media", "tray", "status", "clock", "power"]}, {"enabled": False}),
+    "hyprland-tiling": ({"position": "top", "floating": False, "height": 30, "left": ["workspaces", "window"],
+                         "center": [], "right": ["sysinfo", "battery", "status", "date", "clock"]}, {"enabled": False}),
+    "hyprland-zen": ({"position": "bottom", "floating": True, "height": 36, "left": ["workspaces"], "center": ["clock"],
+                      "right": ["status", "power"]}, {"enabled": False}),
+    "hyprland-obsidian": ({"position": "bottom", "floating": False, "height": 38, "left": ["launcher", "workspaces"],
+                           "center": ["window"], "right": ["tray", "status", "notifications", "clock", "power"]},
+                          {"enabled": False}),
+    "hyprland-pixel": ({"position": "top", "floating": True, "height": 40, "left": ["launcher", "workspaces"],
+                        "center": ["clock"], "right": ["media", "status", "axo", "power"]},
+                       {"enabled": True, "size": 52, "magnify": False}),
+    "hyprland-eclipse": ({"position": "top", "floating": True, "height": 32, "left": ["workspaces", "window"],
+                          "center": ["clock"], "right": ["tray", "status", "power"]},
+                         {"enabled": True, "size": 44, "autohide": True, "magnify": True}),
+}
+# the boot menu (auxo-tweak grub-theme) that goes with each style
+STYLE_GRUB = {"auxo": "auxo", "windows": "windows", "mac": "mac", "retro": "auxo",
+              "neon": "neon", "tiling": "minimal", "zen": "minimal", "obsidian": "minimal", "pixel": "auxo",
+              "eclipse": "accent"}
 STYLE_RICE = {s: r for s, r, _n, _d in HYPR_STYLES}
 
 

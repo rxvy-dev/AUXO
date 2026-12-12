@@ -548,46 +548,85 @@ Item {
             H1 { text: "Make it yours"; width: parent.width }
             Label2 { text: "STYLE" }
             Grid {
-                columns: 2; spacing: 16 * app.u
+                columns: 4; spacing: 12 * app.u
                 Repeater {
                     model: setup.styles
                     Tile {
                         required property var modelData
-                        width: (body.width - 16 * app.u) / 2; height: 206 * app.u
+                        width: (body.width - 36 * app.u) / 4; height: 134 * app.u
                         on: setup.config.style === modelData.key
                         onClicked: setup.set("style", modelData.key)
                         // a little drawing of the desktop in that style
                         Rectangle {
                             id: mini
-                            x: 16 * app.u; y: 16 * app.u; width: parent.width - 32 * app.u; height: 116 * app.u
-                            radius: 12 * app.u
-                            gradient: Gradient {
-                                GradientStop { position: 0; color: Qt.darker(app.accent, 3.2) }
-                                GradientStop { position: 1; color: "#0b0809" }
-                            }
+                            x: 10 * app.u; y: 10 * app.u; width: parent.width - 20 * app.u; height: 72 * app.u
+                            radius: (k === "tiling" || k === "neon" || k === "retro" ? 4 : 10) * app.u
+                            clip: true
                             readonly property string k: modelData.key
-                            Rectangle { visible: mini.k === "auxo"; anchors.horizontalCenter: parent.horizontalCenter; y: 10 * app.u
-                                        width: 120 * app.u; height: 18 * app.u; radius: 9 * app.u; color: "#e6000000" }
-                            Rectangle { visible: mini.k === "mac"; width: parent.width; height: 12 * app.u; color: "#99000000"; radius: 0 }
+                            readonly property bool light: false
+                            readonly property color win: light ? "#f2ffffff" : (k === "retro" ? "#c0c0c0" : "#cc1a1416")
+                            gradient: Gradient {
+                                GradientStop { position: 0; color: mini.k === "neon" ? "#2a0b3d" : mini.k === "zen" ? "#2a3044" : mini.k === "obsidian" ? "#160204"
+                                                                 : mini.k === "pixel" ? "#1b1430" : mini.k === "eclipse" ? "#2a2a2a"
+                                                                 : mini.k === "tiling" ? "#0d1210" : Qt.darker(app.accent, 3.2) }
+                                GradientStop { position: 1; color: mini.k === "neon" ? "#05060f" : mini.k === "zen" ? "#0e1018" : mini.k === "obsidian" ? "#000000"
+                                                                 : mini.k === "pixel" ? "#07050d" : mini.k === "eclipse" ? "#050505" : "#0b0809" }
+                            }
+                            // bars
+                            Rectangle { visible: mini.k === "auxo"; x: 8 * app.u; y: 6 * app.u; width: parent.width - 16 * app.u
+                                        height: 11 * app.u; radius: 6 * app.u; color: mini.light ? "#ccffffff" : "#d9000000" }
+                            Rectangle { visible: mini.k === "auxo"; anchors.horizontalCenter: parent.horizontalCenter
+                                        anchors.bottom: parent.bottom; anchors.bottomMargin: 5 * app.u; width: 90 * app.u
+                                        height: 13 * app.u; radius: 5 * app.u; color: mini.light ? "#aaffffff" : "#66ffffff" }
+                            Rectangle { visible: mini.k === "neon" || mini.k === "tiling"; width: parent.width; height: 10 * app.u
+                                        color: mini.k === "neon" ? "#e60b0616" : "#f2000000"
+                                        Rectangle { visible: mini.k === "neon"; anchors.bottom: parent.bottom; width: parent.width; height: 1.5 * app.u; color: "#ff2bd6" } }
+                            Rectangle { visible: mini.k === "zen"; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
+                                        anchors.bottomMargin: 6 * app.u; width: 60 * app.u; height: 11 * app.u; radius: 6 * app.u; color: "#e6000000" }
+                            Rectangle { visible: mini.k === "mac"; width: parent.width; height: 10 * app.u; color: "#99000000"; radius: 0 }
                             Rectangle { visible: mini.k === "mac"; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
-                                        anchors.bottomMargin: 8 * app.u; width: 180 * app.u; height: 22 * app.u; radius: 8 * app.u; color: "#55ffffff"
-                                        Row { anchors.centerIn: parent; spacing: 6 * app.u
-                                              Repeater { model: 6; Rectangle { width: 14 * app.u; height: 14 * app.u; radius: 4 * app.u; color: index === 2 ? app.accent : "#ccffffff" } } } }
-                            Rectangle { visible: mini.k === "windows"; anchors.bottom: parent.bottom; width: parent.width; height: 22 * app.u
+                                        anchors.bottomMargin: 5 * app.u; width: 120 * app.u; height: 16 * app.u; radius: 6 * app.u; color: "#55ffffff"
+                                        Row { anchors.centerIn: parent; spacing: 4 * app.u
+                                              Repeater { model: 6; Rectangle { width: 10 * app.u; height: 10 * app.u; radius: 3 * app.u; color: index === 2 ? app.accent : "#ccffffff" } } } }
+                            Rectangle { visible: mini.k === "windows"; anchors.bottom: parent.bottom; width: parent.width; height: 16 * app.u
                                         color: "#cc111111"; radius: 0
-                                        Row { anchors.centerIn: parent; spacing: 6 * app.u
-                                              Repeater { model: 5; Rectangle { width: 14 * app.u; height: 14 * app.u; radius: 3 * app.u; color: index === 0 ? app.accent : "#aaffffff" } } } }
-                            Rectangle { visible: mini.k === "retro"; anchors.bottom: parent.bottom; width: parent.width; height: 22 * app.u; color: "#c0c0c0"
-                                        Rectangle { x: 4 * app.u; y: 3 * app.u; width: 54 * app.u; height: 16 * app.u; color: "#c0c0c0"; border.color: "#404040" } }
-                            Rectangle { visible: mini.k === "retro"; x: 40 * app.u; y: 20 * app.u; width: 150 * app.u; height: 78 * app.u; color: "#c0c0c0"
-                                        Rectangle { width: parent.width; height: 14 * app.u; color: "#000080" } }
-                            Rectangle { visible: mini.k !== "retro"; x: parent.width * 0.3; y: 34 * app.u; width: parent.width * 0.42; height: 66 * app.u
-                                        radius: 8 * app.u; color: "#cc1a1416"; border.color: Qt.rgba(app.accent.r, app.accent.g, app.accent.b, 0.6) }
+                                        Row { anchors.centerIn: parent; spacing: 4 * app.u
+                                              Repeater { model: 5; Rectangle { width: 10 * app.u; height: 10 * app.u; radius: 2 * app.u; color: index === 0 ? app.accent : "#aaffffff" } } } }
+                            Rectangle { visible: mini.k === "retro"; anchors.bottom: parent.bottom; width: parent.width; height: 16 * app.u; color: "#c0c0c0"
+                                        Rectangle { x: 3 * app.u; y: 2 * app.u; width: 40 * app.u; height: 12 * app.u; color: "#c0c0c0"; border.color: "#404040" } }
+                            Rectangle { visible: mini.k === "obsidian"; anchors.bottom: parent.bottom; width: parent.width; height: 12 * app.u
+                                        color: "#f2050505"
+                                        Rectangle { width: parent.width; height: 1.5 * app.u; color: "#e11d2e" } }
+                            Rectangle { visible: mini.k === "pixel" || mini.k === "eclipse"; x: 8 * app.u; y: 6 * app.u; width: parent.width - 16 * app.u
+                                        height: (mini.k === "eclipse" ? 8 : 11) * app.u; radius: (mini.k === "pixel" ? 0 : 4) * app.u
+                                        color: mini.k === "pixel" ? "#1a1a2e" : "#cc000000"; border.width: (mini.k === "pixel" ? 1.5 : 0) * app.u
+                                        border.color: app.accent }
+                            Rectangle { visible: mini.k === "pixel"; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
+                                        anchors.bottomMargin: 5 * app.u; width: 80 * app.u; height: 13 * app.u; color: "#1a1a2e"
+                                        border.width: 1.5 * app.u; border.color: app.accent }
+                            // windows
+                            Rectangle { visible: mini.k === "retro"; x: 26 * app.u; y: 10 * app.u; width: parent.width * 0.55; height: 44 * app.u; color: "#c0c0c0"
+                                        Rectangle { width: parent.width; height: 10 * app.u; color: "#000080" } }
+                            Rectangle { visible: mini.k === "tiling"; x: 4 * app.u; y: 14 * app.u; width: parent.width / 2 - 6 * app.u; height: parent.height - 18 * app.u
+                                        color: "#1a1f1c"; border.color: app.accent; border.width: 1.5 * app.u }
+                            Rectangle { visible: mini.k === "tiling"; x: parent.width / 2 + 2 * app.u; y: 14 * app.u; width: parent.width / 2 - 6 * app.u
+                                        height: parent.height - 18 * app.u; color: "#141815"; border.color: "#33ffffff"; border.width: 1 * app.u }
+                            Rectangle { visible: mini.k !== "retro" && mini.k !== "tiling"; x: parent.width * 0.27; y: (mini.k === "zen" ? 14 : 19) * app.u
+                                        width: parent.width * 0.46; height: 36 * app.u; radius: (mini.k === "neon" || mini.k === "obsidian" || mini.k === "pixel" ? 0 : 7) * app.u
+                                        color: mini.win; border.width: (mini.k === "zen" ? 0 : 1.5) * app.u
+                                        border.color: mini.k === "neon" ? "#22e6ff" : mini.k === "obsidian" ? "#e11d2e" : mini.k === "eclipse" ? "#e8e8e8" : Qt.rgba(app.accent.r, app.accent.g, app.accent.b, 0.6) }
                         }
-                        Text { x: 18 * app.u; y: 142 * app.u; text: modelData.name; color: app.ink
-                               font.family: "Inter"; font.pixelSize: 22 * app.u; font.weight: Font.Bold }
-                        Text { x: 18 * app.u; y: 172 * app.u; width: parent.width - 36 * app.u; text: modelData.line; elide: Text.ElideRight
-                               color: "#8c8184"; font.family: "Inter"; font.pixelSize: 15 * app.u }
+                        Image {
+                            x: mini.x; y: mini.y; width: mini.width; height: mini.height
+                            visible: status === Image.Ready
+                            source: modelData.picture || ""
+                            fillMode: Image.PreserveAspectCrop; smooth: true; mipmap: true; asynchronous: true
+                            sourceSize.width: 480
+                        }
+                        Text { x: 12 * app.u; y: 88 * app.u; text: modelData.name; color: app.ink
+                               font.family: "Inter"; font.pixelSize: 17 * app.u; font.weight: Font.Bold }
+                        Text { x: 12 * app.u; y: 110 * app.u; width: parent.width - 24 * app.u; text: modelData.line; elide: Text.ElideRight
+                               color: "#8c8184"; font.family: "Inter"; font.pixelSize: 12 * app.u }
                     }
                 }
             }

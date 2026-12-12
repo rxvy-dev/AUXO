@@ -132,7 +132,7 @@ check("dracut, then GRUB for UEFI (+ fallback copy)", has(L, "dracut --regenerat
       and has(L, "--removable"))
 check("grub.cfg generated", has(L, "grub-mkconfig -o /boot/grub/grub.cfg"))
 check("first snapshot after boot setup", L.index(next(l for l in L if "snapshots on" in l)) > L.index(next(l for l in L if "grub-install" in l)))
-check("welcome app on first login", os.path.exists(f"{T}/home/alex/.config/autostart/auxo-welcome.desktop"))
+check("no welcome window at the first login", not os.path.exists(f"{T}/home/alex/.config/autostart/auxo-welcome.desktop"))
 check("unmounted at the end", L[-1].endswith(f"umount -R {T}"))
 
 T2, _, _, L2 = dry_run(InstallConfig(disk="/dev/sda", username="z", password="p", filesystem="xfs"), Env(efi=True),

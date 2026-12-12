@@ -7,22 +7,49 @@ run() { chroot "$ROOTFS" env AUXO_IN_INSTALLER=1 "$@"; }
 
 run auxo-branding
 mkdir -p "$ROOTFS/etc/auxo"
+# the live desktop: Hyprland with the Auxo Shell
+printf 'DESKTOP=hyprland\nRICE_HYPRLAND=hyprland\n' >> "$ROOTFS/etc/auxo/auxo.conf"
 # system-wide Auxo defaults (accent, GRUB theme, console colours, MOTD)
 run auxo-tweak accent blood --no-grub --no-initramfs || true
 
-# ── AUXO 5.0: no live desktop. The text installer (auxo-tui) runs on tty1 as a runit service
-#    (/etc/sv/auxo-installer) in place of the login prompt; the desktop you pick downloads during
-#    the install. (mklive enables services before it copies the overlay, so the link is made here.)
-rm -f "$ROOTFS/etc/runit/runsvdir/default/agetty-tty1"
-ln -sf /etc/sv/auxo-installer "$ROOTFS/etc/runit/runsvdir/default/auxo-installer"
-# no boot splash or console animation on the live USB: they'd draw over the installer on tty1
-# (the installed system gets the splash: the installer runs `auxo-tweak bootanim on`)
+# ── 5.10.1: a live desktop again. void-mklive makes the live user (anon) at boot from /etc/skel and logs
+#    it in on tty1; /etc/profile.d/auxo-live.sh then starts Hyprland there (auxo-session falls back to Sway
+#    in software when there's no 3D), and Auxo Setup opens on it (/etc/xdg/autostart/auxo-live-install.desktop).
+#    Boot with auxo.text for the text installer on the console instead.
+#    The rice goes into /etc/skel through a throwaway user whose home is /etc/skel.
+run useradd -M -d /etc/skel -s /bin/sh auxoskel
+run auxo-tweak rice sway --user auxoskel || true
+run auxo-tweak rice hyprland --user auxoskel
+run env HOME=/etc/skel AUXO_HOME=/etc/skel auxo-pins refresh --no-reload || true
+run userdel auxoskel || true
+grep -rlI '/etc/skel' "$ROOTFS/etc/skel" 2>/dev/null | while read -r f; do sed -i 's|/etc/skel|/home/anon|g' "$f"; done
+find "$ROOTFS/etc/skel" -name '*.auxo-bak' -delete
+chown -R root:root "$ROOTFS/etc/skel"
+# "Install Auxo" first in the dock / taskbar
+mkdir -p "$ROOTFS/etc/skel/.config/auxo"
+pins="$ROOTFS/etc/skel/.config/auxo/bar-pins"
+if [ -f "$pins" ]; then { echo auxo-install.desktop; grep -v '^auxo-install.desktop$' "$pins"; } > "$pins.new" && mv "$pins.new" "$pins"
+else echo auxo-install.desktop > "$pins"; fi
+chmod +x "$ROOTFS/usr/local/bin/auxo-live-install"
+# no boot splash on the live USB
 sed -i '/^BOOTANIM=/d' "$ROOTFS/etc/auxo/auxo.conf"
 echo 'BOOTANIM="off"' >> "$ROOTFS/etc/auxo/auxo.conf"
-#    Every console is UTF-8, so the installer's box and block characters draw.
+#    Every console is UTF-8, so the text installer's box and block characters draw.
 grep -q '^LANG=' "$ROOTFS/etc/locale.conf" 2>/dev/null || echo 'LANG=en_US.UTF-8' >> "$ROOTFS/etc/locale.conf"
 
-# ── keep the ISO under 2 GB (one download, no split parts) ──
+# sound in the live session: PipeWire's config links (packages ship them as examples)
+for pair in \
+  "/etc/pipewire/pipewire.conf.d/10-wireplumber.conf:/usr/share/examples/wireplumber/10-wireplumber.conf" \
+  "/etc/pipewire/pipewire.conf.d/20-pipewire-pulse.conf:/usr/share/examples/pipewire/20-pipewire-pulse.conf" \
+  "/etc/alsa/conf.d/50-pipewire.conf:/usr/share/alsa/alsa.conf.d/50-pipewire.conf" \
+  "/etc/alsa/conf.d/99-pipewire-default.conf:/usr/share/alsa/alsa.conf.d/99-pipewire-default.conf"; do
+  link=${pair%%:*}; target=${pair#*:}
+  if [ -e "$ROOTFS$target" ] && [ ! -e "$ROOTFS$link" ]; then
+    mkdir -p "$ROOTFS$(dirname "$link")"; ln -s "$target" "$ROOTFS$link"
+  fi
+done
+
+# ── keep the ISO lean (5.10.1: the size matters less now the desktop is on it, but nothing here is used) ──
 # 1. A small initramfs: mklive builds it with dracut -N, which packs firmware for every graphics
 #    and network card. The live USB needs neither before it mounts its own image; drivers load
 #    from the full system right after. (The installer deletes this file, so installed systems

@@ -1,0 +1,20 @@
+#!/bin/sh
+# auxo-live-install — Auxo Setup (the graphical installer) in the live desktop: a window on Hyprland
+# (or Sway), run as root through the live user's sudo. If Setup can't start, the older graphical
+# installer, then the text installer in a terminal. (Live ISO only: the installer removes this file.)
+log=/tmp/auxo-setup.log
+say() { echo "auxo: $*" | sudo -n tee /dev/ttyS0 >/dev/null 2>&1; }
+# one at a time: the dock's Install button while Setup is already open just brings it back
+pgrep -f "auxo-installer --setup" >/dev/null && exit 0
+[ -n "${AUXO_SAFE_GRAPHICS:-}" ] && export LIBGL_ALWAYS_SOFTWARE=1 AUXO_SETUP_LITE=1
+keep=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,XDG_SESSION_TYPE,DISPLAY,LIBGL_ALWAYS_SOFTWARE,AUXO_SETUP_LITE,QT_QPA_PLATFORM
+say "starting the installer (Auxo Setup, in the live desktop)"
+QT_QPA_PLATFORM=wayland sudo -n --preserve-env=$keep auxo-installer --setup --window >>"$log" 2>&1
+rc=$?
+[ "$rc" = 0 ] && exit 0
+if [ "$rc" != 3 ]; then          # 3: you picked the text installer in Setup
+  say "Auxo Setup exited (code $rc): the other graphical installer"
+  tail -n 12 "$log" 2>/dev/null | sed 's/^/auxo-setup: /' | sudo -n tee /dev/ttyS0 >/dev/null 2>&1
+  auxo-installer --gui && exit 0
+fi
+exec kitty --class auxo-setup -e sudo auxo-installer --tui

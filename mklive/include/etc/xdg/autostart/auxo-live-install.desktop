@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install Auxo
+Comment=Auxo Setup opens when the live desktop starts
+Exec=auxo-live-install
+X-GNOME-Autostart-enabled=true

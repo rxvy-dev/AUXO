@@ -2,7 +2,7 @@
 # Headless boot test for an Auxo ISO (used by CI, works locally too).
 #
 # Boots the ISO's kernel in QEMU with a serial console, waits for the live
-# system to reach a login prompt, then waits for the text installer on tty1 and saves a screenshot.
+# system to reach a login prompt, then waits for the live desktop and Auxo Setup on it, and saves a screenshot.
 #
 #   ./scripts/smoke-test.sh out/*-auxo-*.iso [timeout-seconds]
 #
@@ -56,8 +56,10 @@ check "Auxo (GNU/)?Linux" "Auxo branding on the console"
 check "login:" "reached a login prompt"
 
 if (( ok )); then
-  echo "booted — waiting 40s for the text installer on tty1, then a screenshot"
-  sleep 40
+  echo "booted — waiting 90s for the live desktop and the installer, then a screenshot"
+  sleep 90
+  check "auxo: starting the live desktop|auxo: starting the installer \(text\)" "tty1 started the live desktop (or the text installer)"
+  grep -a "auxo: the live desktop stopped" "$LOG" | tail -1 | sed 's/^/  · /'
   check "auxo: starting the installer" "the installer started on tty1"
   # 5.10: which installer is up: Auxo Setup (full screen) or the text installer it fell back to, and why
   grep -a -E "auxo: (starting Auxo Setup|Auxo Setup)|auxo-setup: " "$LOG" | head -30 | sed 's/^/  /'
@@ -69,8 +71,8 @@ if (( ok )); then
   sleep 2
   if command -v convert >/dev/null && [[ -f $OUT/screen.ppm ]]; then
     convert "$OUT/screen.ppm" "$OUT/screen.png" && rm -f "$OUT/screen.ppm"
-    # AUXO 5.0 boots to the text installer (auxo-tui), not a desktop: a dark console with the red
-    # AUXO banner and pixel Axo. A bare login prompt or a shell is grey on black: no red at all.
+    # 5.10.1 boots to the live desktop (the red Bloodmoon wallpaper) with Auxo Setup on it, or the text
+    # installer (red banner, pixel Axo). A bare login prompt or a shell is grey on black: no red at all.
     bright=$(convert "$OUT/screen.png" -colorspace Gray -format '%[fx:int(mean*100)]' info: 2>/dev/null || echo 0)
     colours=$(convert "$OUT/screen.png" -format '%k' info: 2>/dev/null || echo 0)
     red=$(convert "$OUT/screen.png" -fx 'r>0.6 && g<0.35 && b<0.35 ? 1 : 0' -colorspace Gray \

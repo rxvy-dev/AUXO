@@ -5,8 +5,8 @@ Run with no arguments for the interactive menu, or use a sub-command:
 
   auxo-tweak accent [NAME]            system + user accent colour (GRUB, login screen, MOTD, terminals, bars)
   auxo-tweak desktop NAME             hyprland | sway | gnome | xfce | cinnamon | i3 | chrono | none
-  auxo-tweak rice NAME                re-apply the Auxo rice: hyprland[-mac|-win|-neon|-zen|-candy] | sway | i3 | gnome | xfce | cinnamon | chrono
-  auxo-tweak style NAME               Hyprland style: windows | mac | auxo | neon | zen | candy
+  auxo-tweak rice NAME                re-apply the Auxo rice: hyprland[-win|-mac|-retro|-neon|-tiling|-zen|-obsidian|-pixel|-eclipse] | sway | i3 | gnome | xfce | cinnamon | chrono
+  auxo-tweak style NAME               Hyprland style: auxo | windows | mac | retro | neon | tiling | zen | obsidian | pixel | eclipse
   auxo-tweak look [set K=V…|reset]    your look: light/dark, wallpaper, fonts, gaps, corners, borders, blur,
                                       transparency, animations, bar position (also in the Auxo Settings app)
   auxo-tweak mode dark|light          light or dark, on every desktop
@@ -263,17 +263,28 @@ SESSION_RICES = {"gnome", "xfce", "cinnamon", "chrono"}
 # Rice styles layered on a base rice: the base is applied first, then the style's files on top
 # every Hyprland style is layered on the Auxo Hyprland rice
 RICE_LAYERS = {r: "hyprland" for _s, r, _n, _d in auxo_desktops.HYPR_STYLES if r != "hyprland"}
-RICE_PRESET = {"hyprland-mac": "mac", "hyprland-win": "win", "hyprland-retro": "classic"}       # the look preset that goes with a style
+RICE_PRESET = {"hyprland-mac": "mac", "hyprland-win": "win", "hyprland-retro": "classic",       # the look preset that goes with a style
+               "hyprland-neon": "neon", "hyprland-tiling": "minimal", "hyprland-zen": "zen",
+               "hyprland-obsidian": "minimal", "hyprland-pixel": "pixel", "hyprland-eclipse": "auxo"}
 # each style starts on its own wallpaper, dark (change both freely afterwards)
 RICE_LOOK = {"hyprland-mac": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-lagoon-night.jpg"},
              "hyprland-win": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png"},
              "hyprland-retro": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-retro.png"},
-             "hyprland": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png"}}
+             "hyprland": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png"},
+             "hyprland-neon": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-neon.jpg", "animations": "on"},
+             "hyprland-tiling": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-hexgrid.jpg", "ui_font": "Fira Code",
+                                 "animations": "on"},
+             "hyprland-zen": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-ridge.jpg", "animations": "on"},
+             "hyprland-obsidian": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-logo-obsidian.jpg",
+                                   "gaps": "6", "border": "2", "animations": "on"},
+             "hyprland-pixel": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-pixel-city.png", "animations": "on"},
+             "hyprland-eclipse": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-mood-eclipse.png",
+                                  "colors": "wallpaper", "rounding": "8", "border": "1", "animations": "on"}}
 
 
-def apply_rice(name, user):
+def apply_rice(name, user, _layered=False):
     if name in RICE_LAYERS:
-        apply_rice(RICE_LAYERS[name], user)
+        apply_rice(RICE_LAYERS[name], user, _layered=True)
     src = R(f"{SHARE}/rices/{name}")
     home = home_of(user)
     if name in SESSION_RICES:
@@ -315,6 +326,19 @@ def apply_rice(name, user):
         layout = auxo_desktops.SHELL_LAYOUT[name]
         if not (layout == "bar" and cfg.get("layout") == "auxo" and name == "hyprland"):
             cfg["layout"] = layout
+        # 5.10.1: Neon, Tiling, Zen, Obsidian, Pixel and Eclipse bring their own bar and dock; yours is kept aside and comes
+        # back with any other style
+        if name in auxo_desktops.SHELL_BAR:
+            if "saved_bar" not in cfg:
+                cfg["saved_bar"] = {"bar": cfg.get("bar"), "dock": cfg.get("dock")}
+            cfg["bar"], cfg["dock"] = (dict(x) for x in auxo_desktops.SHELL_BAR[name])
+        elif "saved_bar" in cfg and not (name == "hyprland" and _layered):   # (not the base under another style)
+            saved = cfg.pop("saved_bar") or {}
+            for k in ("bar", "dock"):
+                if saved.get(k) is None:
+                    cfg.pop(k, None)
+                else:
+                    cfg[k] = saved[k]
         auxo_shellcfg.save(home, cfg, owner=user)
     if name in RICE_PRESET:
         look = auxo_look.preset(auxo_look.load(home), RICE_PRESET[name])
@@ -553,10 +577,15 @@ def cmd_desktop(args):
 # short names people type for the Hyprland styles
 STYLE_ALIASES = {"island": "auxo", "bloodmoon": "auxo", "default": "auxo", "macos": "mac", "osx": "mac", "apple": "mac", "glass": "mac", "liquid-glass": "mac",
                  "win": "windows", "win11": "windows", "windows11": "windows", "default": "auxo", "normal": "auxo",
-                 "98": "retro", "win98": "retro", "windows98": "retro", "classic": "retro", "1998": "retro"}
+                 "98": "retro", "win98": "retro", "windows98": "retro", "classic": "retro", "1998": "retro",
+                 "cyberpunk": "neon", "synthwave": "neon",
+                 "tiled": "tiling", "hacker": "tiling", "keyboard": "tiling", "calm": "zen",
+                 "black": "obsidian", "red": "obsidian", "8bit": "pixel", "pixelart": "pixel", "mono": "eclipse",
+                 "monochrome": "eclipse", "bw": "eclipse"}
 RICE_ALIASES = {"mac": "hyprland-mac", "hyprland-macos": "hyprland-mac", "hypr-mac": "hyprland-mac",
                 "windows": "hyprland-win", "hyprland-windows": "hyprland-win", "hypr-win": "hyprland-win",
-                "retro": "hyprland-retro", "hypr-retro": "hyprland-retro"}
+                "retro": "hyprland-retro", "hypr-retro": "hyprland-retro",
+                **{st: r for st, r, _n, _d in auxo_desktops.HYPR_STYLES if st not in ("auxo", "windows", "mac", "retro")}}
 
 
 def rice_name(value):
@@ -584,7 +613,7 @@ def forgiving_argv(argv):
 
 
 def cmd_style(args):
-    """auxo-tweak style auxo|mac|windows|neon|zen|candy: the Hyprland rice for that style."""
+    """auxo-tweak style auxo|windows|mac|retro|neon|tiling|zen|obsidian|pixel|eclipse: the Hyprland rice for that style."""
     args.name = auxo_desktops.STYLE_RICE[args.name]
     cmd_rice(args)
 
@@ -1238,6 +1267,7 @@ def cmd_grub_theme(args):
         print(f"\n{DIM}change it: sudo auxo-tweak grub-theme NAME{RESET}")
         return
     require_root()
+    args.name = auxo_desktops.STYLE_GRUB.get(args.name, args.name) if args.name not in styles else args.name
     write_conf({"GRUB_STYLE": args.name})
     auxo_theme.apply_grub(auxo_theme.current(), style=args.name)
     log(f"boot menu → {args.name} ({styles[args.name][0]}). You'll see it at the next boot.")
@@ -2269,7 +2299,8 @@ def main():
     s.set_defaults(fn=cmd_power)
     s = sub.add_parser("firewall"); s.add_argument("state", choices=["on", "off", "status"]); s.set_defaults(fn=cmd_firewall)
     s = sub.add_parser("grub-theme", help="the boot menu's look: " + ", ".join(auxo_theme.GRUB_STYLES))
-    s.add_argument("name", nargs="?", choices=list(auxo_theme.GRUB_STYLES)); s.set_defaults(fn=cmd_grub_theme)
+    s.add_argument("name", nargs="?", choices=list(dict.fromkeys([*auxo_theme.GRUB_STYLES, *auxo_desktops.STYLE_GRUB])))
+    s.set_defaults(fn=cmd_grub_theme)
     s = sub.add_parser("birthday", help="your birthday (MM-DD): Axo celebrates it · off · show")
     s.add_argument("value", nargs="?"); s.add_argument("--user"); s.set_defaults(fn=cmd_birthday)
     s = sub.add_parser("occasions", help="birthdays and holidays on the desktop: on, off or status")

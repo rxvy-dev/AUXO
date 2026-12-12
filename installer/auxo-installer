@@ -54,6 +54,7 @@ def main():
     ap.add_argument("--gui", action="store_true", help="the graphical installer (default in a desktop session)")
     ap.add_argument("--tui", action="store_true", help="the text installer")
     ap.add_argument("--setup", action="store_true", help="Auxo Setup: full screen, straight on the display")
+    ap.add_argument("--window", action="store_true", help="with --setup: in a window (the live desktop)")
     ap.add_argument("--shots", help=argparse.SUPPRESS)          # with --setup --dry-run: screenshots of every step
     ap.add_argument("--progress", action="store_true", help=argparse.SUPPRESS)  # machine-readable, for the GUI
     ap.add_argument("--target", default=TARGET, help=argparse.SUPPRESS)
@@ -78,7 +79,7 @@ def main():
         except ImportError as e:
             print(f"auxo-installer: Auxo Setup needs PyQt6 with Qt Quick ({e})", file=sys.stderr)
             sys.exit(2)
-        sys.exit(setup_app.main(demo=args.dry_run, shots=args.shots))
+        sys.exit(setup_app.main(demo=args.dry_run, shots=args.shots, window=args.window))
 
     # the graphical installer runs as you (Qt as root on Wayland is trouble); it starts the install
     # itself as root with --no-tui --progress. sudo auxo-installer keeps the text installer.

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Install Auxo
+Comment=Put Auxo GNU/Linux on this computer
+Icon=auxo-installer
+Exec=auxo-live-install
+Terminal=false
+Categories=System;
+Actions=text;
+
+[Desktop Action text]
+Name=Text installer
+Exec=kitty --class auxo-setup -e sudo auxo-installer --tui

@@ -185,6 +185,13 @@ if [[ -n $ov && $ov != off && ! -e /var/lib/auxo/overlay-510 ]]; then
   $SUDO auxo-tweak overlay on --position "$ov" >/dev/null 2>&1 && $SUDO touch /var/lib/auxo/overlay-510
 fi
 
+# 5.10.1: the Welcome window no longer opens by itself when the desktop starts (it's still in the app
+# menu). Installs got an autostart entry for it; take it away once per user.
+if [[ ! -e /var/lib/auxo/no-welcome-autostart ]]; then
+  for h in /home/*; do rm -f "$h/.config/autostart/auxo-welcome.desktop" 2>/dev/null || $SUDO rm -f "$h/.config/autostart/auxo-welcome.desktop"; done
+  $SUDO mkdir -p /var/lib/auxo && $SUDO touch /var/lib/auxo/no-welcome-autostart
+fi
+
 # 5.10: Auxo's own app icons follow the theme (your accent, light/dark, pixel). Once per user.
 for h in /home/*; do
   u=$(basename "$h")

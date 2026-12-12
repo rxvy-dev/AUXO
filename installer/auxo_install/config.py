@@ -74,10 +74,16 @@ APPS = [
 DEFAULT_EXTRAS = ["snapshots", "zram", "drivers", "gaming", "discord"]
 # Hyprland styles: the rices `auxo-tweak rice` applies on top of the Auxo Hyprland rice
 # (kept in step with auxo_desktops.HYPR_STYLES; tests/test-installer.py checks)
-STYLES = {"auxo": ("Auxo", "The island at the top and the command center (Super): AUXO 5's own look", "hyprland"),
+STYLES = {"auxo": ("Auxo", "A floating bar you build yourself and a dock: AUXO's own look", "hyprland"),
           "windows": ("Windows", "A taskbar with Start in the middle, quick settings bottom right", "hyprland-win"),
           "mac": ("Mac", "A menu bar at the top and a dock that grows under the mouse", "hyprland-mac"),
-          "retro": ("Retro", "A grey taskbar, a Start button and blue title bars, like 1998", "hyprland-retro")}
+          "retro": ("Retro", "A grey taskbar, a Start button and blue title bars, like 1998", "hyprland-retro"),
+          "neon": ("Neon", "Cyberpunk: a flat top bar, glowing pink and cyan borders, monospaced type", "hyprland-neon"),
+          "tiling": ("Tiling", "For the keyboard: a thin bar with system stats, no dock, tight square windows", "hyprland-tiling"),
+          "zen": ("Zen", "Calm and dark: one small pill at the bottom, wide gaps, nothing that glows", "hyprland-zen"),
+          "obsidian": ("Obsidian", "Black glass and red light: a flat panel at the bottom, square, hard red edges", "hyprland-obsidian"),
+          "pixel": ("Pixel", "The pixel look over a pixel city at night: square menus, hard shadows, pixel font", "hyprland-pixel"),
+          "eclipse": ("Eclipse", "Black and white only: a thin bar, a dock that hides, silver edges", "hyprland-eclipse")}
 
 
 @dataclass

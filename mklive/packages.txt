@@ -1,6 +1,7 @@
-# Auxo GNU/Linux live ISO (AUXO 5.0): a minimal console system that runs the text installer
-# (auxo-tui) on tty1. No desktop: the one you pick downloads during the install (Hyprland comes
-# from Auxo's own repository, which the ISO carries). Offline, you get this console system.
+# Auxo GNU/Linux live ISO (5.10.1): boots into a live Hyprland desktop with the Auxo Shell, and Auxo Setup
+# (the graphical installer) opens on it. The whole desktop is on the ISO, so installing works offline:
+# the installer copies this system to the disk. If the PC can't run Hyprland (no 3D), the session falls
+# back to Sway in software; boot with auxo.text for the text installer (auxo-tui) on the console.
 # One package per line, # comments. Every name checked against void-packages.
 
 # Auxo
@@ -8,8 +9,7 @@ auxo-tools
 auxo-installer
 cybervis
 
-# Auxo Setup (5.10): the full-screen installer, drawn straight on the display (Qt on KMS/EGL, no desktop).
-# If the graphics can't start, the text installer runs instead.
+# Auxo Setup (the graphical installer): PyQt6 + Qt Quick 3D
 python3-pyqt6-gui
 python3-pyqt6-network
 python3-pyqt6-declarative
@@ -17,6 +17,94 @@ qt6-quick3d
 qt6-svg
 mesa-dri
 font-inter
+
+# the live desktop: Hyprland + the Auxo Shell + every style, and the Sway fallback. The same list as
+# live_packages() in auxo_desktops.py (minus Plymouth: no splash over the live session), so Hyprland
+# installs without internet. SDDM is here for installed systems; the live session doesn't use it.
+dbus
+elogind
+polkit
+NetworkManager
+pipewire
+wireplumber
+alsa-pipewire
+xdg-user-dirs
+xdg-utils
+vulkan-loader
+noto-fonts-ttf
+noto-fonts-emoji
+font-firacode
+papirus-icon-theme
+python3-pyqt6
+python3-pyqt6-widgets
+python3-pyqt6-multimedia
+python3-pyqt6-dbus
+python3-mutagen
+qt6-quick3dphysics
+firefox
+hyprland
+hyprpaper
+hypridle
+hyprlock
+xdg-desktop-portal-hyprland
+kitty
+quickshell
+qt6-declarative
+python3-Pillow
+upower
+fontconfig
+qt6ct
+qt5ct
+Waybar
+wofi
+mako
+grim
+slurp
+wl-clipboard
+wf-recorder
+swappy
+cliphist
+rofimoji
+gammastep
+swww
+mpvpaper
+qt6-wayland
+qt5-wayland
+xdg-desktop-portal-gtk
+Thunar
+thunar-archive-plugin
+gvfs
+pulseaudio-utils
+network-manager-applet
+blueman
+brightnessctl
+playerctl
+power-profiles-daemon
+font-awesome6
+breeze-gtk
+breeze-icons
+adwaita-icon-theme
+polkit-gnome
+sddm
+xorg-minimal
+python3-gobject
+gtk-layer-shell
+wireguard-tools
+sway
+swaybg
+swayidle
+swaylock
+foot
+
+# graphics extras and VM guest tools (auxo-tweak drivers --prune keeps only the right one)
+mesa-vulkan-radeon
+mesa-vulkan-intel
+mesa-vaapi
+intel-video-accel
+qemu-ga
+spice-vdagent
+open-vm-tools
+virtualbox-ose-guest
 
 # installer needs
 grub
@@ -39,9 +127,6 @@ ncurses
 terminus-font
 
 # network: Wi-Fi with nmtui, and VPNs (Mullvad / WireGuard / OpenVPN) set up by the installer
-dbus
-NetworkManager
-wireguard-tools
 openvpn
 
 # the console system you get offline (and keep under any desktop)

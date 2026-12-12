@@ -62,7 +62,7 @@ os.chmod(ai, 0o755)
 pk = os.path.join(bindir, "fake-pkexec")
 open(pk, "w").write(f'#!/bin/sh\nshift\necho "root $@" >> {calls}\n')
 os.chmod(pk, 0o755)
-os.environ.update(QT_QPA_PLATFORM="offscreen", AUXO_ROOT=root, AUXO_HOME=home, AUXO_LIB=f"{PKG}/lib", AUXO_WALLPAPERS=f"{PKG}/share/wallpapers",
+os.environ.update(QT_QPA_PLATFORM="offscreen", AUXO_ROOT=root, AUXO_HOME=home, AUXO_LIB=f"{PKG}/lib", AUXO_WALLPAPERS=f"{PKG}/share/wallpapers", AUXO_STYLE_PICS=f"{PKG}/share/auxo/styles",
                   AUXO_TWEAK=fake, AUXO_PKEXEC=pk, AUXO_AI=ai, AUXO_WALLPAPER=fake)
 sys.path.insert(0, f"{PKG}/lib")
 import importlib.machinery  # noqa: E402
@@ -72,7 +72,7 @@ spec = importlib.util.spec_from_loader("auxo_settings", loader)
 S = importlib.util.module_from_spec(spec)
 loader.exec_module(S)
 from PyQt6.QtCore import QEventLoop, QTimer  # noqa: E402
-from PyQt6.QtWidgets import QApplication, QCheckBox, QPushButton  # noqa: E402
+from PyQt6.QtWidgets import QApplication, QCheckBox, QPushButton, QToolButton  # noqa: E402
 
 app = QApplication(sys.argv)
 win = S.Settings()
@@ -137,10 +137,15 @@ check("a card for every desktop, Chrono included", len(cards) == 7 and any("Chro
 check("the current desktop offers to re-apply its rice", any(c.text() == "Re-apply the Auxo rice" for c in cards))
 next(c for c in cards if c.text() == "Re-apply the Auxo rice").click(); wait_proc()
 check("re-apply runs pkexec auxo-tweak rice hyprland", "root rice hyprland" in log())
-mac = next((b for b in win.findChildren(QPushButton) if b.text() == "Mac" and b.toolTip().startswith("A menu bar")), None)
-winb = next((b for b in win.findChildren(QPushButton) if b.text() == "Windows" and b.toolTip().startswith("A taskbar")), None)
+# 5.10.1: the styles are pictures (tool buttons, five across)
+mac = next((b for b in win.findChildren(QToolButton) if b.text() == "Mac" and b.toolTip().startswith("A menu bar")), None)
+winb = next((b for b in win.findChildren(QToolButton) if b.text() == "Windows" and b.toolTip().startswith("A taskbar")), None)
 check("Hyprland card offers the Windows style", winb is not None)
 check("Hyprland card offers the Mac style", mac is not None)
+import auxo_desktops as _AD  # noqa: E402
+_tips = {d for _s, _r, _n, d in _AD.HYPR_STYLES}
+check("…and all ten styles, each with its picture",
+      sum(1 for b in win.findChildren(QToolButton) if b.toolTip() in _tips and not b.icon().isNull()) == 10)
 mac.click(); wait_proc()
 check("Mac style runs pkexec auxo-tweak rice hyprland-mac", "root rice hyprland-mac" in log())
 

@@ -234,11 +234,13 @@ check("auxo-autostart: shell syntax + only auxo-* entries",
       and "auxo-*.desktop" in open(f"{PKG}/bin/auxo-autostart").read())
 post = open(f"{HERE}/mklive/postsetup.sh").read()
 sway_conf = open(f"{PKG}/share/auxo/rices/sway/sway/config").read()
-check("no live desktop rice (5.0 minimal ISO); the Sway fallback runs the Auxo Shell",
-      "rice hyprland --user" not in post and "hyprland-win" not in post
+check("live desktop (5.10.1): the Hyprland rice in /etc/skel; the Sway fallback runs the Auxo Shell",
+      "rice hyprland --user auxoskel" in post and "DESKTOP=hyprland" in post
       and "AUXO_SWAY_SHELL=1" in open(f"{PKG}/bin/auxo-session").read() and "exec auxo-shell" in sway_conf)
-check("ISO boots to the text installer, no live desktop entries", not os.path.exists(f"{HERE}/mklive/include/usr/share/applications")
-      and "auxo-installer" in open(f"{HERE}/mklive/include/etc/sv/auxo-installer/start").read())
+live_sh = open(f"{HERE}/mklive/include/etc/profile.d/auxo-live.sh").read()
+check("tty1 starts the live desktop; auxo.text (or no desktop) → the text installer",
+      "auxo-session hyprland" in live_sh and "grep -qw auxo.text /proc/cmdline" in live_sh and "auxo-installer --tui" in live_sh
+      and not os.path.exists(f"{HERE}/mklive/include/etc/sv/auxo-installer"))
 
 print("▲ auxo-fetch")
 Fe = load_script("auxo_fetch", f"{PKG}/bin/auxo-fetch")
@@ -737,6 +739,29 @@ check("the search takes the style's look: Spotlight on Mac, Windows Search on Wi
 check("auxo-shell start / launchpad; Start and Launchpad are blurred like the other panels",
       "launcher|start|launchpad|" in open(f"{PKG}/bin/auxo-shell").read()
       and "(launcher|start|launchpad|" in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read())
+
+print("▲ 5.10.1: more styles, each with a picture")
+import auxo_desktops as AD  # noqa: E402
+keys = [k for k, *_ in AD.HYPR_STYLES]
+check("ten styles: Auxo, Windows, Mac, Retro, Neon, Tiling, Zen, Obsidian, Pixel, Eclipse",
+      keys == ["auxo", "windows", "mac", "retro", "neon", "tiling", "zen", "obsidian", "pixel", "eclipse"])
+check("every style has its rice (hypr/style.conf) and a picture of what it looks like",
+      all(os.path.exists(f"{PKG}/share/auxo/rices/{r}/hypr/style.conf") or r == "hyprland" for _k, r, *_ in AD.HYPR_STYLES)
+      and all(os.path.exists(f"{PKG}/share/auxo/styles/{k}.jpg") for k in keys))
+check("the new styles bring their own bar and dock, and a boot menu", all(f"hyprland-{k}" in AD.SHELL_BAR for k in
+      ("neon", "tiling", "zen", "obsidian", "pixel", "eclipse")) and all(k in AD.STYLE_GRUB for k in keys))
+tw2 = load_script("auxo_tweak_styles", f"{PKG}/bin/auxo-tweak")
+check("each new style: its look preset and wallpaper (dark), its own animations",
+      all(f"hyprland-{k}" in tw2.RICE_PRESET and tw2.RICE_LOOK[f"hyprland-{k}"]["mode"] == "dark"
+          and tw2.RICE_LOOK[f"hyprland-{k}"].get("animations") == "on" for k in ("neon", "tiling", "zen", "obsidian", "pixel", "eclipse"))
+      and all(os.path.exists(f"{PKG}/share/wallpapers/" + os.path.basename(tw2.RICE_LOOK[f"hyprland-{k}"]["wallpaper"]))
+              for k in ("neon", "tiling", "zen", "obsidian", "pixel", "eclipse")))
+check("style names work as the boot menu too (retro used to fail)", tw2.rice_name("cyberpunk") == "hyprland-neon"
+      and tw2.rice_name("i3") == "i3" and tw2.rice_name("mono") == "hyprland-eclipse")
+check("Settings and Setup show the pictures", "STYLE_PICS" in open(f"{PKG}/bin/auxo-settings").read()
+      and "modelData.picture" in open(f"{HERE}/installer/auxo_install/setup_qml/Main.qml").read())
+check("no welcome window at login: auxo-update takes the old autostart away once",
+      "no-welcome-autostart" in open(f"{PKG}/bin/auxo-update").read())
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

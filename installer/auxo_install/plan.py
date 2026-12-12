@@ -28,6 +28,7 @@ RSYNC_EXCLUDES = ["/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*", "/mnt/*", "
                   "/var/cache/xbps/*", "/swapfile"]
 # live-session files: from the Auxo ISO overlay, plus what void-mklive's boot hooks create
 LIVE_FILES = ["/etc/auxo/live", "/etc/xdg/autostart/auxo-live-welcome.desktop",
+              "/etc/xdg/autostart/auxo-live-install.desktop", "/usr/local/bin/auxo-live-install",
               "/usr/share/applications/auxo-install.desktop", "/etc/profile.d/auxo-live.sh",
               "/etc/sudoers.d/99-void-live", "/etc/polkit-1/rules.d/void-live.rules",
               "/etc/sddm.conf", "/etc/default/live.conf", "/etc/greetd/auxo-live.toml", "/etc/dracut.conf.d/90-auxo-live.conf"]
@@ -444,7 +445,7 @@ def build_plan(cfg, env):
     if desktop == "hyprland" and cfg.style != "auxo":
         acts.append(tweak(T, "rice", STYLES[cfg.style][2], *u))
     if desktop == "hyprland":
-        acts.append(tweak(T, "grub-theme", cfg.style))       # the boot menu matches the style
+        acts.append(tweak(T, "grub-theme", cfg.style))       # the boot menu matches the style (auxo-tweak maps it)
     if desktop != "none":
         acts.append(tweak(T, "bootanim", "on"))             # the Plymouth splash in your accent
     # a faster start: an initramfs made for this PC (built in step 9) and a 2 s boot menu
@@ -468,9 +469,7 @@ def build_plan(cfg, env):
     if apps:
         # soft: one package missing from the mirror shouldn't stop the install
         acts.append(Cmd(chroot(T, "xbps-install", "-Sy", *dict.fromkeys(apps)), soft=True, desc="apps"))
-    acts.append(Write(f"{T}/home/{cfg.username}/.config/autostart/auxo-welcome.desktop",
-                      "[Desktop Entry]\nType=Application\nName=Welcome to Auxo\nExec=auxo-welcome\n"
-                      "X-GNOME-Autostart-enabled=true\n"))
+    # (5.10.1: no welcome window at the first login: it's in the app menu as Welcome to Auxo)
     acts.append(Cmd(chroot(T, "chown", "-R", f"{cfg.username}:{cfg.username}", f"/home/{cfg.username}"), soft=True))
     steps.append(Step("auxo", "Setting up your desktop", acts, weight=8))
     if vpn:

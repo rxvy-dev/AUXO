@@ -622,8 +622,8 @@ static const char *HELP[][2] = {
     /* desktops */
     {"hyprland", "Auxo's own desktop: Hyprland with the Auxo Shell. Windows tile next to each other automatically, "
                  "with smooth animations, and there's a launcher, a control center, widgets and Axo on the desktop.\n\n"
-                 "You pick a layout next: the Auxo island bar, a Windows-style taskbar, a Mac-style dock or the "
-                 "retro Windows 98 look. Needs a graphics card that does 3D (almost every PC from the last 10 years)."},
+                 "You pick a style next: Auxo, Windows, Mac, Retro, Neon, Tiling, Zen, Obsidian, Pixel or Eclipse. Needs a "
+                 "graphics card that does 3D (almost every PC from the last 10 years)."},
     {"sway", "A calm tiling desktop driven by the keyboard, riced by Auxo. Lighter than Hyprland and it works on "
              "any graphics, even in a virtual machine without 3D."},
     {"gnome", "The GNOME desktop: clean and simple, with its own app overview and settings. Uses GDM, GNOME's own "
@@ -639,8 +639,20 @@ static const char *HELP[][2] = {
     {"none", "No desktop: Auxo starts to a text console. Handy for servers and for building your own setup. Add a "
              "desktop any time later with: auxo-tweak desktop hyprland"},
     /* layouts */
-    {"auxo", "The Auxo island: a small floating bar at the top with the clock, your apps and status icons. Click it "
-             "for the control center. Clean and out of the way."},
+    {"auxo", "Auxo's own look: a floating bar at the top that you can build yourself (Settings, Bar & dock) and a "
+             "dock for your apps at the bottom."},
+    {"neon", "Cyberpunk: a flat bar along the top, window borders that glow pink and cyan and slowly turn, sharp "
+             "corners and monospaced type, on the Neon wallpaper."},
+    {"tiling", "For people who live on the keyboard: a thin flat bar with workspaces, CPU and memory, no dock, tight "
+               "square windows that tile, Fira Code everywhere."},
+    {"zen", "Calm and dark: one small pill at the bottom with the clock, wide gaps between windows, no borders, "
+            "nothing that glows or blinks, and slow, soft movement over dark misty mountains."},
+    {"obsidian", "Black glass and red light: a flat panel along the bottom, square corners, a hard red edge on the "
+                 "window you're in and nothing on the rest, on the Obsidian wallpaper."},
+    {"pixel", "Auxo's pixel look over a pixel city at night: square menus with hard shadows, the pixel font, crisp "
+              "borders and windows that snap like an old game."},
+    {"eclipse", "Black and white only: a thin floating bar, a dock that hides until you need it, silver window edges "
+                "and the Eclipse moon. Every colour stays grey."},
     {"windows", "A taskbar at the bottom with a start button, search, pinned apps and the tray. Feels at home if you "
                 "come from Windows 10 or 11."},
     {"mac", "A menu bar at the top and a dock at the bottom with your apps. Feels at home if you come from macOS."},
@@ -1568,7 +1580,7 @@ static int desktop_page(void) {
         free(it);
         online = !strcmp(sysval("online"), "1");
         if (strcmp(cfg.desktop, "hyprland")) return 0;
-        if (choose("style", "Desktop: layout", "Pick how the Auxo Shell sits on your screen. This only changes the bar, menu and window buttons; your apps are the same in every layout. Switch any time in Settings, Desktop.",
+        if (choose("style", "Desktop: layout", "Pick a style: where the bar and menu sit, how windows look and move, and the wallpaper. Your apps and keys are the same in every style. Switch any time in Settings, Desktop.",
                    2, 3, cfg.style, sizeof cfg.style, 0, NULL) >= 0)
             return 0;
     }

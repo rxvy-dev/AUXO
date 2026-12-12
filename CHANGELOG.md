@@ -1,5 +1,33 @@
 # Changelog
 
+## 5.10.1
+
+### The live USB is a desktop again
+- **The ISO boots into a live Hyprland desktop**, and Auxo Setup (the graphical installer) opens on it as a
+  window. You can look around first: "Install Auxo" is pinned in the dock.
+- **The whole desktop is on the ISO**, so installing works without internet (the installer copies it to
+  the disk). The ISO is bigger because of it; GitHub gets it in parts if it ever passes 2 GB.
+- No 3D (some VMs): the live desktop falls back to Sway in software. Boot with `auxo.text` for the text
+  installer.
+
+### Ten styles
+- **Six new styles**: Neon (cyberpunk, glowing pink and cyan borders), Tiling (for the keyboard), Zen (calm
+  and dark), Obsidian (black glass and red), Pixel (the pixel look over a pixel city) and Eclipse (black and
+  white only). Each has its own bar and dock, window look, movement, wallpaper and boot menu.
+- **You see what each style looks like**: real pictures in the installer and in Settings → Desktop.
+- `auxo-tweak style neon` (and the rest) switches straight to one; your own bar comes back with the old styles.
+- Picking Retro in the installer now gets a matching boot menu (it used to fail quietly).
+
+### Windows and Mac launchers
+- Windows style: a Windows 11 Start menu (Pinned, Recommended, All apps) and Windows-style search.
+- Mac style: Launchpad from the dock, and Spotlight on Super.
+
+### Fixes
+- **3D chess**: clicks land on the piece or square you point at, and pieces move again. The square under
+  the mouse is lit.
+- **No Welcome window at every login** (it's still in the app menu). `auxo-update` takes the old autostart away.
+- The text installer's header no longer runs into itself on narrow screens.
+
 ## 5.10 Ember
 
 ### The game overlay works

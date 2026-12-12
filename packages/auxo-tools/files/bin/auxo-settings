@@ -37,6 +37,7 @@ from auxo_desktops import DESKTOPS, HYPR_STYLES, KERNELS, SHELLS  # noqa: E402
 ROOT = os.environ.get("AUXO_ROOT", "/").rstrip("/")
 TWEAK = os.environ.get("AUXO_TWEAK", "auxo-tweak")
 WALLPAPERS = os.environ.get("AUXO_WALLPAPERS", ROOT + "/usr/share/wallpapers")
+STYLE_PICS = os.environ.get("AUXO_STYLE_PICS", ROOT + "/usr/share/auxo/styles")   # what each Hyprland style looks like
 LIVE_WALL = os.environ.get("AUXO_WALLPAPER", "auxo-wallpaper")
 FONT_EXTS = (".ttf", ".otf", ".ttc", ".otc", ".zip")
 PKEXEC = os.environ.get("AUXO_PKEXEC", "pkexec")
@@ -1298,21 +1299,30 @@ class Settings(QMainWindow):
             v.addWidget(d)
             row = QHBoxLayout()
             if k == "hyprland" and k == current:
-                styles = QHBoxLayout()
-                styles.addWidget(QLabel("Style:"))
+                # 5.10.1: every style as a picture of what it looks like (/usr/share/auxo/styles), five across
+                v.addWidget(QLabel("Style:"))
+                styles = QGridLayout()
+                styles.setSpacing(8)
                 cur_style = conf().get("RICE_HYPRLAND", "hyprland")
                 grp = QButtonGroup(c)
-                for _style, rice_name, text, tip in HYPR_STYLES:
-                    sb = QPushButton(text)
+                for n, (style, rice_name, text, tip) in enumerate(HYPR_STYLES):
+                    sb = QToolButton()
+                    sb.setText(text)
                     sb.setCheckable(True)
                     sb.setChecked(rice_name == cur_style)
                     sb.setToolTip(tip)
+                    sb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+                    pic = os.path.join(STYLE_PICS, f"{style}.jpg")
+                    if os.path.exists(pic):
+                        sb.setIcon(QIcon(QPixmap(pic).scaled(176, 99, Qt.AspectRatioMode.KeepAspectRatio,
+                                                             Qt.TransformationMode.SmoothTransformation)))
+                        sb.setIconSize(QSize(176, 99))
+                    sb.setMinimumWidth(188)
                     sb.clicked.connect(lambda _=False, r=rice_name, t=text: self.run(
                         ["rice", r], root=True, label=f"Hyprland style → {t}",
                         done=lambda code: (self.reload_look(), self.refresh_desktops())))
                     grp.addButton(sb)
-                    styles.addWidget(sb)
-                styles.addStretch(1)
+                    styles.addWidget(sb, n // 5, n % 5)
                 v.addLayout(styles)
             if k == current:
                 b = QPushButton("Re-apply the Auxo rice")

@@ -142,7 +142,7 @@ class Setup(QObject):
 
     @pyqtProperty("QVariantList", constant=True)
     def styles(self):
-        return [{"key": k, "name": v[0], "line": v[1]} for k, v in CFG.STYLES.items()]
+        return [{"key": k, "name": v[0], "line": v[1], "picture": style_picture(k)} for k, v in CFG.STYLES.items()]
 
     @pyqtProperty("QVariantList", constant=True)
     def accents(self):
@@ -442,6 +442,17 @@ class Setup(QObject):
         self.chessChanged.emit()
 
 
+def style_picture(key):
+    """What a style looks like (auxo-tools ships /usr/share/auxo/styles/KEY.jpg); "" when it isn't there."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (os.environ.get("AUXO_STYLE_PICS", ""), "/usr/share/auxo/styles",
+              os.path.join(here, "..", "..", "packages", "auxo-tools", "files", "share", "auxo", "styles")):
+        p = os.path.join(d, f"{key}.jpg") if d else ""
+        if p and os.path.exists(p):
+            return QUrl.fromLocalFile(os.path.realpath(p)).toString()
+    return ""
+
+
 GPU_DRIVERS = {"i915", "xe", "amdgpu", "radeon", "nouveau", "nvidia", "nvidia-drm"}
 
 
@@ -460,11 +471,13 @@ def real_gpu():
     return False
 
 
-def main(demo=False, shots=None):
+def main(demo=False, shots=None, window=False):
+    """window: a window in a desktop session (the live ISO's Hyprland) instead of the whole screen."""
     from PyQt6.QtGui import QGuiApplication
     from PyQt6.QtQuick import QQuickView
     app = QGuiApplication(sys.argv[:1])
     app.setApplicationName("Auxo Setup")
+    app.setDesktopFileName("auxo-setup")          # the window's class: Hyprland floats and centres it
     setup = Setup(demo)
     view = QQuickView()
     view.rootContext().setContextProperty("setup", setup)
@@ -479,6 +492,18 @@ def main(demo=False, shots=None):
         view.resize(1920, 1080)
         view.show()
         QTimer.singleShot(200, lambda: _shoot(app, view, setup, shots))
+    elif window:
+        view.setTitle("Install Auxo")
+        g = app.primaryScreen().availableGeometry() if app.primaryScreen() else None
+        w, h = (min(1600, int(g.width() * 0.88)), min(1000, int(g.height() * 0.88))) if g else (1440, 900)
+        view.resize(max(1024, w), max(700, h))
+        view.show()
+        if not demo:                                          # the boot test reads the serial console
+            try:
+                with open("/dev/ttyS0", "w") as f:
+                    f.write("auxo: Auxo Setup is on the screen (a window on the live desktop)\n")
+            except OSError:
+                pass
     else:
         view.showFullScreen()
         if not demo:                                          # the boot test reads the serial console
