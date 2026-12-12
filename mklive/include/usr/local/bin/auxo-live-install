@@ -9,6 +9,7 @@ pgrep -f "auxo-installer --setup" >/dev/null && exit 0
 [ -n "${AUXO_SAFE_GRAPHICS:-}" ] && export LIBGL_ALWAYS_SOFTWARE=1 AUXO_SETUP_LITE=1
 keep=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,XDG_SESSION_TYPE,DISPLAY,LIBGL_ALWAYS_SOFTWARE,AUXO_SETUP_LITE,QT_QPA_PLATFORM
 say "starting the installer (Auxo Setup, in the live desktop)"
+# shellcheck disable=SC2024  # the log is the live user's own (/tmp), written as them on purpose
 QT_QPA_PLATFORM=wayland sudo -n --preserve-env=$keep auxo-installer --setup --window >>"$log" 2>&1
 rc=$?
 [ "$rc" = 0 ] && exit 0

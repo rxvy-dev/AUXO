@@ -736,8 +736,8 @@ check("Super opens each style's own menu: Start (Windows, retro), Spotlight (Mac
       "function launcher(): void { Shell.menu() }" in qml and 'Config.layout === "windows" || Config.layout === "retro") toggleStart()' in sh_qml)
 check("the search takes the style's look: Spotlight on Mac, Windows Search on Windows",
       'Config.layout === "mac" ? "spotlight"' in la and '"Spotlight Search"' in la and '"Top apps"' in la)
-check("auxo-shell start / launchpad; Start and Launchpad are blurred like the other panels",
-      "launcher|start|launchpad|" in open(f"{PKG}/bin/auxo-shell").read()
+check("auxo-shell startmenu / launchpad; Start and Launchpad are blurred like the other panels",
+      "startmenu)" in open(f"{PKG}/bin/auxo-shell").read() and "launcher|launchpad|" in open(f"{PKG}/bin/auxo-shell").read()
       and "(launcher|start|launchpad|" in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read())
 
 print("▲ 5.10.1: more styles, each with a picture")

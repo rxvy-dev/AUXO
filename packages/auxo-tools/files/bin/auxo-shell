@@ -4,7 +4,7 @@
 #   auxo-shell                 start it (Hyprland and the Sway fallback start it at login)
 #   auxo-shell launcher        open / close what Super opens: the command center; Start in the
 #                              Windows and retro layouts; Spotlight in the Mac layout
-#   auxo-shell start           the Start menu (Windows and retro layouts)
+#   auxo-shell startmenu       the Start menu (Windows and retro layouts)
 #   auxo-shell launchpad       Launchpad (Mac layout)
 #   auxo-shell search TEXT     open it with TEXT typed
 #   auxo-shell control         quick settings + notifications
@@ -32,7 +32,9 @@ case "${1:-start}" in
     [ -n "$AUXO_SAFE_GRAPHICS" ] && export QT_QUICK_BACKEND=software
     setsid qs -p "$SHELL_DIR" >"$HOME/.cache/auxo-shell.log" 2>&1 &
     ;;
-  launcher|start|launchpad|control|power|wallpapers|screenshot|close|dnd|layout|sound)
+  startmenu)
+    qs_run ipc call shell start ;;
+  launcher|launchpad|control|power|wallpapers|screenshot|close|dnd|layout|sound)
     qs_run ipc call shell "$1" ;;
   search|osd|output)
     qs_run ipc call shell "$1" "${2:-}" ;;
