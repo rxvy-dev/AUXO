@@ -20,6 +20,7 @@
   workaround (`INTEL_DEBUG=stall`) there.
 - **Gaming mode shows full-screen games directly** (Hyprland's direct scanout), so the desktop doesn't
   redraw every frame of the game: a big help on built-in graphics.
+- **Sober** (Roblox on Linux) is in the App Store, under Games.
 - `auxo-tweak gaming on` turns on compressed RAM swap (zram) on PCs with under 16 GB of RAM.
 - From a terminal: `auxo-games pc`, `auxo-games tune rdr2 cs2`, `auxo-games tune --all`.
 

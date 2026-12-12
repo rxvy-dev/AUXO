@@ -100,6 +100,8 @@ if os.environ.get("AUXO_SHOT"):
         time.sleep(0.02)
     w.grab().save(os.environ["AUXO_SHOT"])
 check("Eclipse look (Inter, near-black)", "\"Inter\"" in w.styleSheet() and "#08080a" in w.styleSheet())
+check("Sober (Roblox) is in Games, from Flathub", ("org.vinegarhq.Sober", "flathub") in
+      [(pid, src) for c, apps in auxo_store.CATALOG if c == "Games" for pid, src, *_ in apps])
 check("Discover lists the catalog", len(w.cards) == sum(len(a) for _c, a in auxo_store.CATALOG))
 gimp = [c for c in w.cards if c.app["id"] == "gimp"][0]
 check("not installed → Install button", gimp.btn.text() == "Install")

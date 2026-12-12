@@ -22,6 +22,8 @@ CATALOG = [
         ("vscode", "void", "Code - OSS", "VS Code, built from the open-source code", "code-oss"),
     ]),
     ("Games", [
+        ("org.vinegarhq.Sober", "flathub", "Sober", "Roblox on Linux: play Roblox games (not made by Roblox)",
+         "org.vinegarhq.Sober"),
         ("org.prismlauncher.PrismLauncher", "flathub", "Prism Launcher", "Minecraft: Java and modpacks, many instances",
          "org.prismlauncher.PrismLauncher"),
         ("lutris", "void", "Lutris", "One library for games from every store", "lutris"),
