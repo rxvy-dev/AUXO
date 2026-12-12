@@ -11,3 +11,6 @@ if ! command -v gnome-keyring-daemon >/dev/null 2>&1; then
 fi
 # joins the keyring your login already unlocked, or starts one (it asks for a password the first time)
 gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1
+# Electron apps (Discord…) only look for a keyring on desktops they know by name: point them at it
+python3 -c 'import os, sys; sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo")); import auxo_keyring as K; K.electron_fix(os.path.expanduser("~"))' 2>/dev/null
+exit 0

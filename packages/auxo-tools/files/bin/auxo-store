@@ -420,6 +420,12 @@ class StoreWindow(QWidget):
             c.busy = False
             c.app["installed"] = app["installed"]
             c.update_button()
+        if ok and app["source"] == "flathub":
+            try:                                # Discord & co.: told where the keyring is, from the first start
+                import auxo_keyring
+                auxo_keyring.electron_fix(os.path.expanduser("~"))
+            except (ImportError, OSError):
+                pass
         if ok:
             self.status.setText(f"✓ {app['name']} {'installed' if action == 'install' else 'removed'}"
                                 + (" — find it in your app menu" if action == "install" else ""))

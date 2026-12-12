@@ -178,5 +178,25 @@ spot.btn.click()
 check("Flathub app without Flathub: says to add it first", shown and "Add Flathub first" in shown[0])
 w.proc = None
 w.close()
+# Discord says "no working keyring" on Hyprland: Electron only looks for one on desktops it knows
+import auxo_keyring as K  # noqa: E402
+kh = tempfile.mkdtemp()
+ex = f"{kh}/exports"
+os.makedirs(ex)
+open(f"{ex}/com.discordapp.Discord.desktop", "w").write(
+    "[Desktop Entry]\nName=Discord\nExec=/usr/bin/flatpak run --branch=stable --arch=x86_64 "
+    "--command=com.discordapp.Discord --file-forwarding com.discordapp.Discord @@u %U @@\nIcon=com.discordapp.Discord\n")
+done = K.electron_fix(kh, exports=[ex])
+mine = f"{kh}/.local/share/applications/com.discordapp.Discord.desktop"
+txt = open(mine).read() if os.path.exists(mine) else ""
+check("Discord gets --password-store=gnome-libsecret in your menu entry, before %U",
+      done == [mine] and "com.discordapp.Discord --password-store=gnome-libsecret @@u %U @@" in txt and K.MARK in txt)
+check("…written once, not again and again", K.electron_fix(kh, exports=[ex]) == [])
+os.remove(f"{ex}/com.discordapp.Discord.desktop")
+check("…and taken away with the app", K.electron_fix(kh, exports=[ex]) == [mine] and not os.path.exists(mine))
+open(mine, "w").write("[Desktop Entry]\nName=My Discord\nExec=discord\n")
+open(f"{ex}/com.discordapp.Discord.desktop", "w").write("[Desktop Entry]\nExec=flatpak run com.discordapp.Discord\n")
+check("a menu entry you wrote yourself is left alone", K.electron_fix(kh, exports=[ex]) == []
+      and "My Discord" in open(mine).read())
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

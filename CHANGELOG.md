@@ -46,11 +46,17 @@
 - GNOME Keyring comes with every window-manager desktop and opens with your login password, so Discord,
   browsers, Wi-Fi and git can keep passwords. "Passwords and Keys" shows what's in it. `auxo-update` sets
   it up once on existing installs (log out and in after). `auxo-tweak keyring on|off|status`.
+- **Discord said "no working keyring found" anyway.** Electron apps only look for a keyring on desktops
+  they know by name (GNOME, KDE…), not Hyprland. Auxo now tells Discord, Vesktop, Slack, Signal,
+  Obsidian, VS Code and other Electron apps from Flathub where it is. It does this at every login,
+  after every update, and right after the App Store installs one.
 
 ### No more broken icons after a style switch
 - Switching styles rebuilt the icon theme by deleting it first. The dock could look icons up in that
   moment and show a purple-and-black "missing" square for every app. The theme is now left alone when it
   hasn't changed, and swapped in whole when it has. The bar and dock restart cleanly after a style switch.
+- **A style switch left the dock empty** (no pinned apps, no icons): the restarted shell was started
+  without your session's settings. Hyprland itself starts it now, with everything it needs.
 
 ### Updates actually update Auxo's tools
 - Every build of Auxo's tools had the same package version (5.10_1), so `auxo-update` thought there was

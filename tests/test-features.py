@@ -464,6 +464,21 @@ print("▲ no old Waybar on top of the Auxo Shell")
 tw = open(f"{PKG}/bin/auxo-tweak").read()
 rs = tw[tw.index("def refresh_session"):tw.index("DISPLAY_MANAGERS")]
 check("a style/mood change only restarts a Waybar that was running", "pgrep -x waybar >/dev/null || exit 0" in rs)
+check("a style switch has Hyprland start the new shell (its environment: icons, pins, tray)",
+      '["hyprctl", "dispatch", "exec", "auxo-shell restart"]' in rs and "setsid auxo-shell" not in rs)
+_sb = tempfile.mkdtemp()
+for _c in ("hyprctl", "qs"):
+    open(f"{_sb}/{_c}", "w").write(f'#!/bin/sh\necho "{_c} $*" >> {_sb}/calls\n')
+    os.chmod(f"{_sb}/{_c}", 0o755)
+_env = {**os.environ, "PATH": f"{_sb}:{os.environ['PATH']}", "HYPRLAND_INSTANCE_SIGNATURE": "x", "HOME": _sb}
+subprocess.run(["sh", f"{PKG}/bin/auxo-shell", "restart"], env=_env)
+_first = open(f"{_sb}/calls").read()
+subprocess.run(["sh", f"{PKG}/bin/auxo-shell", "restart"], env={**_env, "AUXO_SHELL_VIA_HYPR": "1"})
+time.sleep(0.3)
+_second = open(f"{_sb}/calls").read()[len(_first):]
+check("auxo-shell restart from anywhere goes through Hyprland; Hyprland's own run restarts it",
+      _first.strip() == "hyprctl dispatch exec env AUXO_SHELL_VIA_HYPR=1 auxo-shell restart"
+      and "qs -p /usr/share/auxo/shell kill" in _second and "hyprctl" not in _second)
 th = open(f"{PKG}/lib/auxo_theme.py").read()
 check("look changes don't start Waybar either", 'run(["pgrep", "-x", "waybar"], check=False) != 0' in th)
 

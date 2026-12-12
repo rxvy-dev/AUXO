@@ -27,6 +27,12 @@ case "${1:-start}" in
     qs -p "$SHELL_DIR" >"$HOME/.cache/auxo-shell.log" 2>&1
     ;;
   restart)
+    # on Hyprland, the new shell is started by Hyprland itself: only its children get the session's
+    # environment (icon theme, D-Bus, app folders). Started from elsewhere (a script run with sudo or
+    # pkexec), the dock came up with no app icons and no pinned apps.
+    if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ] && [ -z "$AUXO_SHELL_VIA_HYPR" ] && command -v hyprctl >/dev/null 2>&1; then
+      exec hyprctl dispatch exec "env AUXO_SHELL_VIA_HYPR=1 auxo-shell restart" >/dev/null
+    fi
     qs -p "$SHELL_DIR" kill >/dev/null 2>&1
     sleep 0.3
     [ -n "$AUXO_SAFE_GRAPHICS" ] && export QT_QUICK_BACKEND=software

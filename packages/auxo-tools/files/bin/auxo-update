@@ -223,6 +223,14 @@ if [[ ! -e /var/lib/auxo/keyring-on ]] && command -v auxo-tweak >/dev/null; then
     note "System keyring on: log out and back in once, then Discord can sign in"
   fi
 fi
+# 5.10.2: Discord and other Electron apps only find the keyring when told where it is (every update, so
+# apps installed since are covered too; auxo-keyring does it at every login as well)
+for h in /home/*; do
+  u=$(basename "$h")
+  if id "$u" >/dev/null 2>&1 && [[ -d $h/.local/share ]]; then
+    $SUDO runuser -u "$u" -- env HOME="$h" python3 -c 'import os, sys; sys.path.insert(0, "/usr/lib/auxo"); import auxo_keyring as K; K.electron_fix(os.environ["HOME"])' 2>/dev/null || true
+  fi
+done
 
 # 5.10: Auxo's own app icons follow the theme (your accent, light/dark, pixel). Once per user.
 for h in /home/*; do

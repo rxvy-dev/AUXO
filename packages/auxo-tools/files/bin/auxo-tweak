@@ -438,9 +438,10 @@ def refresh_session(name, user):
     if name.startswith("hyprland"):
         # a fresh Auxo Shell: its new layout, look and icons from a clean start (reloading in place could
         # keep the old style's pieces, and an icon theme it had cached while it was being rewritten)
-        run(["sh", "-c", "if pgrep -f 'qs -p /usr/share/auxo/shell' >/dev/null; then auxo-shell restart; "
-                         "else setsid auxo-shell >/dev/null 2>&1 & fi"], check=False, user=user,
-            env={**env, "HOME": home_of(user)})
+        # started BY Hyprland (hyprctl dispatch exec), never from here: only Hyprland's own children get
+        # its environment (the icon theme, the D-Bus session, where apps are). A shell started from
+        # auxo-tweak came up with no app icons, no pinned apps and no tray.
+        run(["hyprctl", "dispatch", "exec", "auxo-shell restart"], check=False, user=user, env=env)
     return True
 
 
