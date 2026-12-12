@@ -255,6 +255,11 @@ qml = open(os.path.join(ART.ART_DIR, "board3d.qml")).read()
 check("3D: he smashes the board when he loses, spins when he wins, shrugs at a draw",
       'over === "you"' in qml and "smash.restart()" in qml and "cheer.restart()" in qml and '"shrug"' in qml
       and "setLinearVelocity" in qml and "DynamicRigidBody" in qml)
+check("3D: a click picks what you see: the pieces' own meshes (no invisible columns), else the board square",
+      "view.pickAll(" in qml and "root.pickable(this)" in qml and "pickable: pc.sq >= 0" not in qml
+      and "squareUnder(p.x, p.y)" in qml and "view.mapFromItem(root" in qml)
+check("3D: a legal square hidden behind a piece still takes the move; the square under the pointer is lit",
+      "targets.indexOf(board) >= 0 ? board : piece" in qml and "HoverHandler" in qml and "root.hover" in qml)
 check("3D: his hands put taken pieces beside the board, then move his piece", "function choreograph" in qml
       and "for (const i of taken) steps.push({ i: i, hand: true" in qml)
 # salty Axo

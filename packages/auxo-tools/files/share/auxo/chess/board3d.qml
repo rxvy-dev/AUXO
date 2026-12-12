@@ -56,6 +56,32 @@ Item {
         if (flipped) { f = 7 - f; r = 7 - r }
         return f >= 0 && f < 8 && r >= 0 && r < 8 ? r * 8 + f : -1
     }
+    // what's under the pointer at (x, y) in the view: the piece itself where you see one (its real shape: the
+    // set's meshes are made pickable as they load), else the square of the board. (It used to be an invisible
+    // column, as tall as a queen, round every piece: a pawn's stood in front of the squares behind it, and a
+    // click on the top of a piece went to the column in front of it.)
+    function pieceOf(o) {
+        for (let n = o; n; n = n.parent) if (n.kind !== undefined && n.sq !== undefined) return n
+        return null
+    }
+    function squareUnder(x, y) {
+        let piece = -1, board = -1
+        for (const hit of view.pickAll(x, y)) {            // nearest first
+            const o = hit.objectHit
+            if (!o) continue
+            const pc = pieceOf(o)
+            if (pc && pc.sq >= 0 && piece < 0 && board < 0) piece = pc.sq
+            if (o.isBoard && board < 0) board = squareAt(hit.scenePosition)
+            if (board >= 0) break
+        }
+        if (piece < 0 || targets.indexOf(piece) >= 0) return piece < 0 ? board : piece
+        // a piece stands in front of where you pointed: with a piece picked up and the square behind it one it
+        // can go to, that's the move (the board is seen from low down, so the front rows hide the squares behind)
+        return selected >= 0 && targets.indexOf(board) >= 0 ? board : piece
+    }
+    function pickable(n) {
+        for (const c of n.children || []) { if (c.pickable !== undefined) c.pickable = true; pickable(c) }
+    }
     // where a piece stands: its square, or (taken) in a row beside the board, by whoever took it
     function place(sq, tk, white) {
         if (sq >= 0) return sqPos(sq, 0)
@@ -286,6 +312,12 @@ Item {
                     materials: PrincipledMaterial { baseColor: "#f5d76e"; opacity: 0.28; lighting: PrincipledMaterial.NoLighting }
                 }
             }
+            Model {     // the square under the pointer: what a click picks
+                visible: root.hover >= 0
+                source: "#Rectangle"; eulerRotation.x: -90; position: root.sqPos(Math.max(0, root.hover), 0.5)
+                materials: PrincipledMaterial { baseColor: root.targets.indexOf(root.hover) >= 0 ? root.accent : "#ffffff"
+                                                opacity: 0.22; lighting: PrincipledMaterial.NoLighting }
+            }
             Model {
                 visible: root.selected >= 0
                 source: "#Rectangle"; eulerRotation.x: -90; position: root.sqPos(Math.max(0, root.selected), 0.6)
@@ -375,18 +407,10 @@ Item {
 
                 RuntimeLoader {
                     source: root.art ? "file://" + root.art + "/" + (pc.white ? "w-" : "b-") + pc.kind + ".glb" : ""
+                    onStatusChanged: if (status === RuntimeLoader.Success) root.pickable(this)
                     scale: Qt.vector3d(100, 100, 100)
                     eulerRotation: Qt.vector3d(pc.rock, (pc.kind === "knight" ? (pc.white ? -40 : 140) : 0) + (root.flipped ? 180 : 0),
                                                pc.rock * 0.6)
-                }
-                Model {   // what a click hits: the piece's own square
-                    property int square: pc.sq
-                    visible: !root.wrecked
-                    source: "#Cylinder"
-                    pickable: pc.sq >= 0
-                    y: 80
-                    scale: Qt.vector3d(0.75, 1.6, 0.75)
-                    materials: PrincipledMaterial { opacity: 0.0; lighting: PrincipledMaterial.NoLighting }
                 }
             }
         }
@@ -771,13 +795,21 @@ Item {
         camera: cam
         panEnabled: false
     }
+    property int hover: -1
+    function under(pos) {
+        if (wrecked) return -1
+        const p = view.mapFromItem(root, pos.x, pos.y)
+        return squareUnder(p.x, p.y)
+    }
+    HoverHandler {
+        cursorShape: root.hover >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onPointChanged: root.hover = hovered ? root.under(point.position) : -1
+        onHoveredChanged: if (!hovered) root.hover = -1
+    }
     TapHandler {
         onTapped: (pt) => {
-            if (root.wrecked) return
-            const hit = view.pick(pt.position.x, pt.position.y)
-            if (!hit.objectHit) return
-            const sq = hit.objectHit.square !== undefined ? hit.objectHit.square
-                     : hit.objectHit.isBoard ? root.squareAt(hit.scenePosition) : -1
+            const sq = root.under(pt.position)
+            root.hover = sq
             if (sq >= 0) root.squareClicked(sq)
         }
     }
