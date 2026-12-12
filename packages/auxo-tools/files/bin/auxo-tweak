@@ -263,9 +263,13 @@ SESSION_RICES = {"gnome", "xfce", "cinnamon", "chrono"}
 # Rice styles layered on a base rice: the base is applied first, then the style's files on top
 # every Hyprland style is layered on the Auxo Hyprland rice
 RICE_LAYERS = {r: "hyprland" for _s, r, _n, _d in auxo_desktops.HYPR_STYLES if r != "hyprland"}
-RICE_PRESET = {"hyprland-mac": "mac", "hyprland-win": "win", "hyprland-retro": "classic",       # the look preset that goes with a style
+RICE_PRESET = {"hyprland": "auxo", "hyprland-mac": "mac", "hyprland-win": "win", "hyprland-retro": "classic",       # the look preset that goes with a style
                "hyprland-neon": "neon", "hyprland-tiling": "minimal", "hyprland-zen": "zen",
                "hyprland-obsidian": "minimal", "hyprland-pixel": "pixel", "hyprland-eclipse": "auxo"}
+# what a style may change in the look that the next style has to put back: Pixel's square pixel menus,
+# Neon and Tiling's monospaced font (a font you picked yourself is kept)
+STYLE_LOOK_RESET = {"shell": "rounded", "colors": "wallpaper"}
+STYLE_FONTS = {"Pixelify Sans", "Fira Code"}
 # each style starts on its own wallpaper, dark (change both freely afterwards)
 RICE_LOOK = {"hyprland-mac": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-lagoon-night.jpg"},
              "hyprland-win": {"mode": "dark", "wallpaper": "/usr/share/wallpapers/auxo-bloodmoon.png"},
@@ -324,7 +328,14 @@ def apply_rice(name, user, _layered=False):
         import auxo_shellcfg                 # keep your bar, dock and main monitor; only the layout changes
         cfg = auxo_shellcfg.load(home)
         layout = auxo_desktops.SHELL_LAYOUT[name]
-        if not (layout == "bar" and cfg.get("layout") == "auxo" and name == "hyprland"):
+        if name == "hyprland" and _layered:
+            pass                             # the base under another style: that style sets the layout
+        elif name == "hyprland":
+            # back to Auxo: the layout you had on it (the island or your bar), not the last style's
+            cfg["layout"] = cfg.pop("saved_layout", None) or ("auxo" if cfg.get("layout") == "auxo" else "bar")
+        else:
+            if "saved_layout" not in cfg and cfg.get("layout", "bar") in ("bar", "auxo"):
+                cfg["saved_layout"] = cfg.get("layout", "bar")
             cfg["layout"] = layout
         # 5.10.1: Neon, Tiling, Zen, Obsidian, Pixel and Eclipse bring their own bar and dock; yours is kept aside and comes
         # back with any other style
@@ -340,8 +351,12 @@ def apply_rice(name, user, _layered=False):
                 else:
                     cfg[k] = saved[k]
         auxo_shellcfg.save(home, cfg, owner=user)
-    if name in RICE_PRESET:
-        look = auxo_look.preset(auxo_look.load(home), RICE_PRESET[name])
+    if name in RICE_PRESET and not _layered:
+        look = auxo_look.load(home)
+        look.update(STYLE_LOOK_RESET)        # the last style's pixel menus and fonts don't follow you
+        if look.get("ui_font") in STYLE_FONTS:
+            look["ui_font"] = auxo_look.DEFAULTS["ui_font"]
+        look = auxo_look.preset(look, RICE_PRESET[name])
         for k, v in RICE_LOOK.get(name, {}).items():
             if k != "wallpaper" or os.path.exists(R(v)):
                 look[k] = v

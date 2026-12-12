@@ -674,7 +674,17 @@ out=$(QT_QPA_PLATFORM=offscreen AUXO_HOME="$A" python3 "$HERE/tests/test-shell.p
 echo "$out" | sed 's/^/    /' | tail -3
 check "launcher + control center (offscreen)" "[ $rc = 0 ]"
 "$T" rice hyprland --user alex >/dev/null 2>&1
-check "back to the Auxo style (the bar)"   "! grep -q 'Mac style' $A/.config/hypr/style.conf && grep -q '\"layout\": \"bar\"' $A/.config/auxo/shell.json && grep -q 'RICE_HYPRLAND=\"hyprland\"' $ROOT/etc/auxo/auxo.conf"
+check "back to the Auxo style (the island you had before Mac and Windows)"   "! grep -q 'Mac style' $A/.config/hypr/style.conf && grep -q '\"layout\": \"auxo\"' $A/.config/auxo/shell.json && grep -q 'RICE_HYPRLAND=\"hyprland\"' $ROOT/etc/auxo/auxo.conf"
+
+"$T" bar layout island --user alex >/dev/null 2>&1
+"$T" bar set position=top right=clock,power --user alex >/dev/null 2>&1
+"$T" style pixel --user alex >/dev/null 2>&1
+check "Pixel: the pixel menus and font"     "grep -q 'shell=\"pixel\"' $A/.config/auxo/look.conf && grep -q 'Pixelify Sans' $A/.config/auxo/look.conf"
+"$T" style zen --user alex >/dev/null 2>&1
+"$T" style mac --user alex >/dev/null 2>&1
+"$T" style auxo --user alex >/dev/null 2>&1
+check "Pixel → Zen → Mac → Auxo: the island and your own top bar back, no pixel menus or font" "grep -q '\"layout\": \"auxo\"' $A/.config/auxo/shell.json && python3 -c \"import json,sys; c=json.load(open('$A/.config/auxo/shell.json')); sys.exit(not (c['bar']['position']=='top' and c['bar']['right']==['clock','power'] and 'saved_bar' not in c and 'saved_layout' not in c))\" && grep -q 'shell=\"rounded\"' $A/.config/auxo/look.conf && ! grep -q 'Pixelify Sans' $A/.config/auxo/look.conf && grep -q 'rounding=\"12\"' $A/.config/auxo/look.conf"
+"$T" bar layout bar --user alex >/dev/null 2>&1
 
 echo "▲ keyboard shortcuts (auxo-keys)"
 out=$(env -u WAYLAND_DISPLAY -u DISPLAY AUXO_HOME="$A" "$PKG/bin/auxo-keys" --wm hyprland --print 2>&1)

@@ -30,6 +30,11 @@
 - **A system log that survives a reboot** (socklog, with the kernel's messages): when a game freezes the
   whole screen, `sudo tail -50 /var/log/socklog/kernel/current` shows afterwards what happened.
 
+### Switching styles back to Auxo
+- Going back to the Auxo style after another one kept that style's leftovers: Pixel's square pixel menus
+  and font, Neon's monospaced font, and a bar layout instead of your island. Auxo now gets its own look
+  back, and the layout you had on it (the island or your bar) comes back with it.
+
 ### App Store search works
 - Searching Flathub found nothing: flatpak only searches its own copy of Flathub's app list, and never
   fetched it. The App Store now fetches it (once a day), and the hand-picked apps always show up first
