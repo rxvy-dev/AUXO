@@ -427,14 +427,21 @@ static void header(void) {
     fill(0, 0, H, W, col(K_TEXT, K_BG));
     put(0, 1, col(K_ACC, K_BG) | A_BOLD, "▲", 1);
     put(0, 3, col(K_WHITE, K_BG) | A_BOLD, "Auxo GNU/Linux", -1);
-    put(0, 18, col(K_DIM, K_BG), VERSION "  ·  Installer", -1);
     char where[96];
     snprintf(where, sizeof where, "Step %d of %d: %s", cur_step + 1, NSTEPS, STEPS[cur_step]);
-    put(0, (W - u8len(where)) / 2, col(K_TEXT, K_BG), where, -1);
     const char *on = sysval("online");
     char net[64];
     snprintf(net, sizeof net, "%s%s", dry_run ? "dry run  ·  " : "", !strcmp(on, "1") ? "● Online" : "○ Offline (W for Wi-Fi)");
-    put(0, W - u8len(net) - 1, col(!strcmp(on, "1") ? K_OK : K_WARN, K_BG), net, -1);
+    int wx = (W - u8len(where)) / 2, nx = W - u8len(net) - 1;
+    /* on a narrow console the step can't sit in the middle without running over the version:
+       it moves right, and the version gets shorter (or goes) so nothing is drawn over */
+    const char *ver = VERSION "  ·  Installer";
+    if (wx < 18 + u8len(ver) + 2) ver = VERSION;
+    if (wx < 18 + u8len(ver) + 2) wx = 18 + u8len(ver) + 2;
+    if (wx + u8len(where) + 2 > nx) { ver = ""; wx = 18; }
+    if (*ver) put(0, 18, col(K_DIM, K_BG), ver, -1);
+    put(0, wx, col(K_TEXT, K_BG), where, -1);
+    put(0, nx, col(!strcmp(on, "1") ? K_OK : K_WARN, K_BG), net, -1);
 }
 static void keybar(const char *keys) {
     fill(H - 1, 0, 1, W, col(K_TEXT, K_BG));
