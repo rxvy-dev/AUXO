@@ -13,7 +13,10 @@
   around the NVIDIA start-up crash on new drivers. After the first start it picks DirectX 12 on AMD and
   Vulkan elsewhere.
 - **Counter-Strike 2**: kept uncapped and out of gamescope (it wants frames, and has FSR built in), on
-  the fast graphics card.
+  the fast graphics card. On built-in graphics (Intel UHD, AMD APUs) it starts at 720p, and Auxo says
+  which in-game settings to turn down.
+- **Gaming mode shows full-screen games directly** (Hyprland's direct scanout), so the desktop doesn't
+  redraw every frame of the game: a big help on built-in graphics.
 - `auxo-tweak gaming on` turns on compressed RAM swap (zram) on PCs with under 16 GB of RAM.
 - From a terminal: `auxo-games pc`, `auxo-games tune rdr2 cs2`, `auxo-games tune --all`.
 

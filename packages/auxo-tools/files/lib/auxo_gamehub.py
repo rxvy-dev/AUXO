@@ -411,6 +411,8 @@ def run_argv(prof, argv, have=shutil.which, key="", hw=None):
                 v = f"{cur};{v}"                   # keep yours (mods: dinput8=n,b…) and add Auxo's
             env[k] = v
         cmd += [a for a in fix.get("args", ()) if a not in cmd]
+        if hw and weak_graphics(hw) and "-w" not in cmd:
+            cmd += fix.get("weak_args", [])          # built-in graphics: the game's own resolution down
     if prof.get("dgpu") and hw:
         env.update(dgpu_env(hw))
     overlay = bool(prof.get("overlay") and have("mangohud"))
@@ -486,6 +488,11 @@ def best_gpu(hw):
     return next((g for g in gpus if not g["integrated"]), gpus[0])
 
 
+def weak_graphics(hw):
+    """Only built-in graphics (Intel UHD/Iris, AMD APUs): the game has to run smaller to be playable."""
+    return best_gpu(hw)["integrated"]
+
+
 def tier(hw):
     """low (integrated graphics, under 12 GB of RAM, or an old card), mid, or high."""
     g = best_gpu(hw)
@@ -559,9 +566,12 @@ GAME_FIXES = {
         "native": True,                                    # a Linux game: no Proton
         "competitive": True,                               # wants frames over looks: no FPS cap, no gamescope
         "args": ["-nojoy"],
-        "fixes": ["starts without scanning for gamepads"],
-        "first": "In CS2's Video settings: Low preset, and turn on FidelityFX Super Resolution (it's built in, "
-                 "and sharper than running at a low resolution). Auxo leaves the FPS uncapped for you.",
+        "weak_args": ["-w", "1280", "-h", "720"],          # built-in graphics can't push 1080p in CS2
+        "fixes": ["starts without scanning for gamepads", "720p on built-in graphics"],
+        "first": "In CS2's Video settings: every setting on its lowest, Boost Player Contrast off, Multisampling "
+                 "None, and FidelityFX Super Resolution on Quality. The first few matches stutter while it builds "
+                 "its shaders (Steam → Settings → Downloads: keep Shader Pre-Caching on); it smooths out after. "
+                 "Play plugged in: on battery a laptop slows its graphics down. Auxo leaves the FPS uncapped.",
     },
 }
 
@@ -627,7 +637,9 @@ def tune(home, g, hw=None, steam_closed=True):
         done += fix["settings"](home, hw)
     if fix:
         nvidia = best_gpu(hw)["vendor"] == "nvidia"
-        done += [f for f in fix.get("fixes", []) if not f.startswith("Proton") and (nvidia or "NVIDIA" not in f)]
+        weak = weak_graphics(hw)
+        done += [f for f in fix.get("fixes", []) if not f.startswith("Proton") and (nvidia or "NVIDIA" not in f)
+                 and (weak or "built-in graphics" not in f)]
     return done, fix.get("first", "")
 
 

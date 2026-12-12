@@ -190,6 +190,13 @@ del os.environ["WINEDLLOVERRIDES"]
 _a, renv2 = H.run_argv(H.suggest(apu), ["%command%"], have=lambda x: True, key="steam:1174180", hw=apu)
 check("…no NVIDIA fix on AMD, and fixes can be turned off", "VKD3D_DISABLE_EXTENSIONS" not in renv2
       and H.run_argv({"fixes": False}, ["g"], have=lambda x: False, key="steam:1174180")[0] == ["g"])
+n305 = H.hardware(fake_pc(8, [("0x8086", "i915", 0)], battery=True, plugged=False))
+cs_weak, _e = H.run_argv(H.suggest(n305, "steam:730"), ["%command%"], have=lambda x: False, key="steam:730", hw=n305)
+cs_big, _e = H.run_argv(H.suggest(big, "steam:730"), ["%command%"], have=lambda x: False, key="steam:730", hw=big)
+cs_own, _e = H.run_argv({}, ["%command%", "-w", "1920"], have=lambda x: False, key="steam:730", hw=n305)
+check("CS2 on Intel graphics (an i3 laptop): 720p, no cap; a real graphics card: its own resolution; yours wins",
+      cs_weak == ["%command%", "-nojoy", "-w", "1280", "-h", "720"] and cs_big == ["%command%", "-nojoy"]
+      and cs_own.count("-w") == 1 and "1280" not in cs_own and H.weak_graphics(n305) and not H.weak_graphics(laptop))
 os.makedirs(f"{steam}/config", exist_ok=True)
 open(f"{steam}/config/config.vdf", "w").write(
     '"InstallConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n'

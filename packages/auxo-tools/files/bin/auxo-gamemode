@@ -3,7 +3,8 @@
 #   auxo-gamemode            toggle (Super+G, or the Game mode button in the Control Center)
 #   auxo-gamemode on|off     switch it
 #   auxo-gamemode status     prints on or off
-# On: no blur, shadows, animations, gaps or rounding (Hyprland; Sway: no gaps), notifications
+# On: no blur, shadows, animations, gaps or rounding, and full-screen games shown directly without
+# Hyprland redrawing them every frame (a big help on built-in graphics; Sway: no gaps), notifications
 # held back (mako / dunst), the performance power profile. Off puts everything back.
 # Runs as you; no password. Games themselves can still use `gamemoderun %command%` in Steam.
 STATE="${XDG_RUNTIME_DIR:-/tmp}/auxo-gamemode"
@@ -17,7 +18,7 @@ on() {
   if [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ] && have hyprctl; then
     hyprctl --batch "keyword animations:enabled 0; keyword decoration:blur:enabled 0; \
 keyword decoration:shadow:enabled 0; keyword general:gaps_in 0; keyword general:gaps_out 0; \
-keyword decoration:rounding 0; keyword misc:vfr 1" >/dev/null
+keyword decoration:rounding 0; keyword misc:vfr 1; keyword render:direct_scanout 1" >/dev/null
   elif [ -n "$SWAYSOCK" ] && have swaymsg; then
     swaymsg "gaps inner all set 0; gaps outer all set 0" >/dev/null
   fi
