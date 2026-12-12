@@ -25,6 +25,7 @@ COMMON_WM = [
     "Thunar", "thunar-archive-plugin", "gvfs", "pulseaudio-utils", "network-manager-applet",
     "blueman", "brightnessctl", "playerctl", "power-profiles-daemon", "font-awesome6", "papirus-icon-theme",
     "breeze-gtk", "breeze-icons", "adwaita-icon-theme", "polkit-gnome",
+    "gnome-keyring", "libsecret", "seahorse",   # the system keyring: Discord, browsers and git keep passwords in it
 ] + LOGIN
 WAYLAND_WM = ["Waybar", "wofi", "mako", "grim", "slurp", "wl-clipboard", "wf-recorder", "swappy", "cliphist", "rofimoji",
               "gammastep", "swww", "mpvpaper",

@@ -156,6 +156,18 @@ w.search.setText("mine")
 w.do_search()
 check("search page fills in the background", wait(lambda: any(c.app["name"] == "Prism Launcher" for c in w.cards
                                                                 if not c.isHidden())))
+# typing, then Enter: two searches in a row, the first one's cards already deleted by Qt (this crashed,
+# and no search ever showed results)
+from PyQt6.QtCore import QCoreApplication, QEvent  # noqa: E402
+for word in ("mine", "minet", "mine"):
+    w.search.setText(word)
+    w.do_search()
+    wait(lambda: not w.workers)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    app.processEvents()
+check("search again and again: the results show every time",
+      wait(lambda: any(c.app["name"] == "Prism Launcher" for c in w.cards if not c.isHidden()))
+      and w.pages[1][1].itemAt(0).widget().text().endswith("“mine”"))
 state["flathub"] = False
 w.check_flathub()
 check("no Flathub: offers to add it", not w.flathub_btn.isHidden())

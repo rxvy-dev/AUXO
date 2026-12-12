@@ -19,6 +19,7 @@ from auxo_store import Store  # noqa: E402
 
 from PyQt6.QtCore import QProcess, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QColor, QIcon, QPainter  # noqa: E402
+from PyQt6 import sip  # noqa: E402
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel,  # noqa: E402
                              QSizePolicy,
                              QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget,
@@ -276,10 +277,13 @@ class StoreWindow(QWidget):
         while lay.count():
             item = lay.takeAt(0)
             if item.widget():
+                item.widget().hide()             # hidden now, deleted later: out of self.cards straight away
                 item.widget().deleteLater()
             elif item.layout():
                 self._clear(item.layout())
-        self.cards = [c for c in self.cards if c.parent() is not None and not c.isHidden()]
+        # a card Qt already deleted can't even be asked for its parent: that crashed the second search,
+        # so typing a search and pressing Enter (two searches) never showed any results
+        self.cards = [c for c in self.cards if not sip.isdeleted(c) and c.parent() is not None and not c.isHidden()]
 
     def _grid(self, lay, apps):
         g = QGridLayout()

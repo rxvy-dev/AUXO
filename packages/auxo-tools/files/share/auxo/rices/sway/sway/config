@@ -39,6 +39,7 @@ exec wl-paste --watch cliphist store
 exec nm-applet --indicator
 exec blueman-applet
 exec auxo-polkit-agent
+exec auxo-keyring
 exec auxo-tweak session-apply --once
 exec auxo-autostart
 # lock / screen off when you're away: Settings → Bar & dock (never, by default)

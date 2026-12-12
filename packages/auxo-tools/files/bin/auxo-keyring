@@ -1,0 +1,13 @@
+#!/bin/sh
+# auxo-keyring — the system keyring for this desktop session (the Auxo Hyprland, Sway and i3 rices
+# start it). Apps like Discord, browsers, Wi-Fi and git keep their passwords in it. Your login
+# password unlocks it (auxo-tweak keyring on sets that up); "Passwords and Keys" (Seahorse) shows it.
+# Apps started by D-Bus (the keyring itself, portals) need this session's display variables
+command -v dbus-update-activation-environment >/dev/null 2>&1 && \
+  dbus-update-activation-environment --all >/dev/null 2>&1
+if ! command -v gnome-keyring-daemon >/dev/null 2>&1; then
+  echo "auxo-keyring: gnome-keyring isn't installed (sudo auxo-tweak keyring on)" >&2
+  exit 1
+fi
+# joins the keyring your login already unlocked, or starts one (it asks for a password the first time)
+gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1

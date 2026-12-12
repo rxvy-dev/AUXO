@@ -686,6 +686,20 @@ check "Pixel: the pixel menus and font"     "grep -q 'shell=\"pixel\"' $A/.confi
 check "Pixel → Zen → Mac → Auxo: the island and your own top bar back, no pixel menus or font" "grep -q '\"layout\": \"auxo\"' $A/.config/auxo/shell.json && python3 -c \"import json,sys; c=json.load(open('$A/.config/auxo/shell.json')); sys.exit(not (c['bar']['position']=='top' and c['bar']['right']==['clock','power'] and 'saved_bar' not in c and 'saved_layout' not in c))\" && grep -q 'shell=\"rounded\"' $A/.config/auxo/look.conf && ! grep -q 'Pixelify Sans' $A/.config/auxo/look.conf && grep -q 'rounding=\"12\"' $A/.config/auxo/look.conf"
 "$T" bar layout bar --user alex >/dev/null 2>&1
 
+echo "▲ system keyring (Discord needs one)"
+mkdir -p "$ROOT/etc/pam.d"
+printf '#%%PAM-1.0\nauth\t\tinclude\t\tsystem-login\naccount\t\tinclude\t\tsystem-login\npassword\tinclude\t\tsystem-login\nsession\t\tinclude\t\tsystem-login\n' > "$ROOT/etc/pam.d/sddm"
+printf 'password\trequired\tpam_unix.so sha512 shadow\n' > "$ROOT/etc/pam.d/passwd"
+out=$("$T" keyring on 2>&1)
+check "keyring on: GNOME Keyring, libsecret, Passwords and Keys (installed with the desktop already)" "echo \"\$out\" | grep -q 'keyring on' && ( for p in gnome-keyring libsecret seahorse; do [ -e $ROOT/var/db/xbps/.auxo-test/\$p ] || exit 1; done )"
+check "unlocked by the login password: auth after auth, session at the end, password with passwd" "sed -n 3p $ROOT/etc/pam.d/sddm | grep -q '^-auth .*pam_gnome_keyring.so$' && tail -1 $ROOT/etc/pam.d/sddm | grep -q 'pam_gnome_keyring.so auto_start' && grep -q '^-password .*pam_gnome_keyring.so use_authtok' $ROOT/etc/pam.d/passwd"
+"$T" keyring on >/dev/null 2>&1
+check "…only once, however often"          "[ \$(grep -c pam_gnome_keyring $ROOT/etc/pam.d/sddm) = 2 ]"
+"$T" keyring off >/dev/null 2>&1
+check "keyring off takes the PAM lines out" "! grep -q pam_gnome_keyring $ROOT/etc/pam.d/sddm $ROOT/etc/pam.d/passwd"
+check "every rice starts it, and it comes with every window-manager desktop" "grep -q '^exec-once = auxo-keyring' $PKG/share/auxo/rices/hyprland/hypr/hyprland.conf && grep -q '^exec auxo-keyring' $PKG/share/auxo/rices/sway/sway/config && grep -q 'auxo-keyring' $PKG/share/auxo/rices/i3/i3/config && python3 -c \"import sys; sys.path.insert(0,'$PKG/lib'); import auxo_desktops as D; sys.exit(not {'gnome-keyring','libsecret'} <= set(D.COMMON_WM))\" && sh -n $PKG/bin/auxo-keyring && grep -q 'keyring-on' $PKG/bin/auxo-update"
+rm -f "$ROOT/etc/pam.d/sddm" "$ROOT/etc/pam.d/passwd"
+
 echo "▲ keyboard shortcuts (auxo-keys)"
 out=$(env -u WAYLAND_DISPLAY -u DISPLAY AUXO_HOME="$A" "$PKG/bin/auxo-keys" --wm hyprland --print 2>&1)
 check "lists the Hyprland shortcuts in words" "echo \"\$out\" | grep -q 'Super+Enter *Terminal' && echo \"\$out\" | grep -q 'Super+1…9 *Go to workspace 1–9'"

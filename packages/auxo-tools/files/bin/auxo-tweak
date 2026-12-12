@@ -40,6 +40,8 @@ Run with no arguments for the interactive menu, or use a sub-command:
   auxo-tweak cleanup                  clear the package cache, orphans and old kernels
   auxo-tweak mirrors [--url URL]      pick a faster Void mirror
   auxo-tweak zram on|off              compressed RAM swap
+  auxo-tweak keyring on|off|status    the system keyring (Discord, browsers, Wi-Fi and git keep passwords in it),
+                                      unlocked when you log in
   auxo-tweak repo nonfree|multilib    enable Void's extra repositories
   auxo-tweak service NAME on|off      bluetooth | cups | sshd | power-profiles
   auxo-tweak info                     show current Auxo settings
@@ -433,9 +435,12 @@ def refresh_session(name, user):
     run(["sh", "-c", "pgrep -x waybar >/dev/null || exit 0; pkill -x waybar; sleep 0.3; "
                      "if command -v auxo-bar >/dev/null; then setsid auxo-bar >/dev/null 2>&1 & "
                      "else setsid waybar >/dev/null 2>&1 & fi"], check=False, user=user, env=env)
-    if name.startswith("hyprland"):          # the Auxo Shell picks up the new layout by itself; make sure it runs
-        run(["sh", "-c", "pgrep -f 'qs -p /usr/share/auxo/shell' >/dev/null || setsid auxo-shell >/dev/null 2>&1 &"],
-            check=False, user=user, env=env)
+    if name.startswith("hyprland"):
+        # a fresh Auxo Shell: its new layout, look and icons from a clean start (reloading in place could
+        # keep the old style's pieces, and an icon theme it had cached while it was being rewritten)
+        run(["sh", "-c", "if pgrep -f 'qs -p /usr/share/auxo/shell' >/dev/null; then auxo-shell restart; "
+                         "else setsid auxo-shell >/dev/null 2>&1 & fi"], check=False, user=user,
+            env={**env, "HOME": home_of(user)})
     return True
 
 
@@ -547,6 +552,8 @@ def cmd_desktop(args):
             local_repo(args.name, d["repo"], auxo_desktops.HYPRLAND_PACKAGES_URL, refresh=True)
         log(f"installing {d['name']}")
         xbps_install(*d["packages"])
+        if installed("gnome-keyring") or DRY:
+            keyring_pam(True)                    # the keyring opens with your login password
         if d.get("build") == "chrono":
             import auxo_chrono
             auxo_chrono.build(getattr(args, "chrono_ref", None) or auxo_chrono.REF)
@@ -1502,6 +1509,54 @@ def cmd_mirrors(args):
     log("mirror updated")
 
 
+# ── the system keyring (GNOME Keyring: the Secret Service apps like Discord need) ─────────────────
+KEYRING_PKGS = ["gnome-keyring", "libsecret", "seahorse"]
+# PAM: unlock it with your login password (graphical login and the text console), and change its
+# password with yours. The "-" skips the line quietly if the module is ever missing.
+KEYRING_PAM = {"/etc/pam.d/sddm": ("-auth       optional     pam_gnome_keyring.so",
+                                   "-session    optional     pam_gnome_keyring.so auto_start"),
+               "/etc/pam.d/login": ("-auth       optional     pam_gnome_keyring.so",
+                                    "-session    optional     pam_gnome_keyring.so auto_start"),
+               "/etc/pam.d/passwd": ("-password   optional     pam_gnome_keyring.so use_authtok",)}
+
+
+def keyring_pam(on=True):
+    """Add (or take out) pam_gnome_keyring in the login PAM files that exist. Returns the files changed."""
+    changed = []
+    for path, lines in KEYRING_PAM.items():
+        p = R(path)
+        if not os.path.exists(p):
+            continue
+        text = open(p).read().splitlines()
+        new = [ln for ln in text if "pam_gnome_keyring" not in ln]
+        if on:
+            for line in lines:
+                kind = line.lstrip("-").split()[0]
+                # after the last line of the same kind (auth after auth…), else at the end
+                at = max((i for i, ln in enumerate(new) if ln.lstrip("-").split()[:1] == [kind]), default=len(new) - 1)
+                new.insert(at + 1, line)
+        if new != text:
+            write_file(path, "\n".join(new) + "\n")
+            changed.append(path)
+    return changed
+
+
+def cmd_keyring(args):
+    if args.state == "status":
+        pam = [p for p in KEYRING_PAM if os.path.exists(R(p)) and "pam_gnome_keyring" in open(R(p)).read()]
+        print(f"  keyring     {'installed' if installed('gnome-keyring') else 'not installed'}")
+        print(f"  unlocked at login by  {', '.join(pam) or '-'}")
+        return
+    require_root()
+    if args.state == "on":
+        xbps_install(*KEYRING_PKGS)
+        keyring_pam(True)
+        log("keyring on: apps keep passwords in it, and it opens when you log in (log out and in once)")
+    else:
+        keyring_pam(False)
+        log("keyring: no longer unlocked at login (the packages stay)")
+
+
 def cmd_zram(args):
     require_root()
     if args.state == "on":
@@ -2352,6 +2407,7 @@ def main():
     s.add_argument("--url"); s.add_argument("--default", action="store_true")
     s.set_defaults(fn=cmd_mirrors)
     s = sub.add_parser("zram"); s.add_argument("state", choices=["on", "off"]); s.set_defaults(fn=cmd_zram)
+    s = sub.add_parser("keyring"); s.add_argument("state", choices=["on", "off", "status"]); s.set_defaults(fn=cmd_keyring)
     s = sub.add_parser("repo"); s.add_argument("name", choices=["nonfree", "multilib"]); s.set_defaults(fn=cmd_repo)
     s = sub.add_parser("aether"); s.add_argument("state", choices=["on", "off", "status"])
     s.set_defaults(fn=cmd_aether)

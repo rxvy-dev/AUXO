@@ -36,9 +36,21 @@
   back, and the layout you had on it (the island or your bar) comes back with it.
 
 ### App Store search works
-- Searching Flathub found nothing: flatpak only searches its own copy of Flathub's app list, and never
+- **Search showed no results at all.** Typing a search and pressing Enter starts two searches, and the
+  second one crashed while clearing the first one's results. Fixed.
+- Flathub results were missing too: flatpak only searches its own copy of Flathub's app list, and never
   fetched it. The App Store now fetches it (once a day), and the hand-picked apps always show up first
   (searching "roblox" finds Sober).
+
+### A system keyring (Discord needs one)
+- GNOME Keyring comes with every window-manager desktop and opens with your login password, so Discord,
+  browsers, Wi-Fi and git can keep passwords. "Passwords and Keys" shows what's in it. `auxo-update` sets
+  it up once on existing installs (log out and in after). `auxo-tweak keyring on|off|status`.
+
+### No more broken icons after a style switch
+- Switching styles rebuilt the icon theme by deleting it first. The dock could look icons up in that
+  moment and show a purple-and-black "missing" square for every app. The theme is now left alone when it
+  hasn't changed, and swapped in whole when it has. The bar and dock restart cleanly after a style switch.
 
 ### Updates actually update Auxo's tools
 - Every build of Auxo's tools had the same package version (5.10_1), so `auxo-update` thought there was

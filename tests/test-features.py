@@ -355,6 +355,31 @@ check("Axo guides the first run", "AXO_LINES" in open(f"{PKG}/bin/auxo-welcome")
 
 print("▲ every app in the Auxo colours (auxo_apptheme)")
 import auxo_apptheme as AT  # noqa: E402
+# the folder icon theme: swapped in whole, and left alone when it hasn't changed (a style switch)
+_r = tempfile.mkdtemp()
+for c in ("red", "blue"):
+    os.makedirs(f"{_r}{AT.PAPIRUS}/22x22/places", exist_ok=True)
+    open(f"{_r}{AT.PAPIRUS}/22x22/places/folder-{c}.svg", "w").write("<svg/>")
+_R = (lambda x: _r + x)
+
+
+def _wf(path, text):
+    os.makedirs(os.path.dirname(_R(path)), exist_ok=True)
+    open(_R(path), "w").write(text)
+
+
+_dark = {"mode": "dark", "apps": "on"}
+_t1 = AT.write("/home/ic", {**auxo_palette.build("blood", {}), "accent": "#e53935"}, _dark, _wf, R=_R)
+_theme = f"{_r}/home/ic/.local/share/icons/Auxo"
+_ino = os.stat(_theme).st_ino
+_t2 = AT.write("/home/ic", {**auxo_palette.build("blood", {}), "accent": "#e53935"}, _dark, _wf, R=_R)
+check("icon theme: written once; the same accent again leaves it alone (no moment without icons)",
+      ".local/share/icons/Auxo" in _t1 and ".local/share/icons/Auxo" not in _t2 and os.stat(_theme).st_ino == _ino
+      and os.readlink(f"{_theme}/22x22/places/folder.svg") == f"{AT.PAPIRUS}/22x22/places/folder-red.svg")
+AT.write("/home/ic", {**auxo_palette.build("blood", {}), "accent": "#5294e2"}, _dark, _wf, R=_R)
+check("…a new accent swaps in the new theme whole, nothing left over",
+      os.readlink(f"{_theme}/22x22/places/folder.svg").endswith("folder-blue.svg")
+      and sorted(os.listdir(f"{_r}/home/ic/.local/share/icons")) == ["Auxo"])
 pal = auxo_palette.build("blood", {"colors": "accent"})
 check("GTK 3 + GTK 4 css use the palette's accent and background",
       pal["accent"] in AT.gtk3_css(pal) and pal["bg"] in AT.gtk4_css(pal) and "accent_bg_color" in AT.gtk4_css(pal))

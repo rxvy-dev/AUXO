@@ -204,6 +204,26 @@ if [[ ! -e /var/lib/auxo/socklog-on ]] && [[ -d /etc/sv/socklog-unix ]] && [[ -d
   $SUDO mkdir -p /var/lib/auxo && $SUDO touch /var/lib/auxo/socklog-on
 fi
 
+# 5.10.2: a system keyring (Discord, browsers, Wi-Fi and git keep passwords in it), unlocked by your
+# login password. Once: the packages and PAM, and the rices start it (configs from before get the line).
+if [[ ! -e /var/lib/auxo/keyring-on ]] && command -v auxo-tweak >/dev/null; then
+  step "System keyring"
+  if $SUDO auxo-tweak keyring on; then
+    for h in /home/*; do
+      f="$h/.config/hypr/hyprland.conf"
+      if [[ -f $f ]] && ! grep -q auxo-keyring "$f" && grep -q '^exec-once = auxo-polkit-agent' "$f"; then
+        $SUDO sed -i 's|^exec-once = auxo-polkit-agent$|&\nexec-once = auxo-keyring|' "$f"
+      fi
+      f="$h/.config/sway/config"
+      if [[ -f $f ]] && ! grep -q auxo-keyring "$f" && grep -q '^exec auxo-polkit-agent' "$f"; then
+        $SUDO sed -i 's|^exec auxo-polkit-agent$|&\nexec auxo-keyring|' "$f"
+      fi
+    done
+    $SUDO mkdir -p /var/lib/auxo && $SUDO touch /var/lib/auxo/keyring-on
+    note "System keyring on: log out and back in once, then Discord can sign in"
+  fi
+fi
+
 # 5.10: Auxo's own app icons follow the theme (your accent, light/dark, pixel). Once per user.
 for h in /home/*; do
   u=$(basename "$h")

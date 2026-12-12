@@ -277,19 +277,45 @@ def write(home, p, look, write_file, R=lambda x: x, desktop=None):
         touched.append(f".config/auxo/{name}")
     files, _colour = icon_theme_files(p["accent"], R(PAPIRUS))
     base = f"{home}/.local/share/icons/{ICON_THEME}"
-    if files:
+    if files and not _icon_theme_same(R(base), files, R):
+        # built next to the old one and swapped in: the running shell and apps never see the theme
+        # missing (deleting it first left the dock with no icons at all until you logged in again)
         import shutil
-        if os.path.isdir(R(base)):
-            shutil.rmtree(R(base))
+        new, old = R(base) + ".new", R(base) + ".old"
+        for d in (new, old):
+            shutil.rmtree(d, ignore_errors=True)
         for rel, val in files.items():
-            dst = R(f"{base}/{rel}")
+            dst = f"{new}/{rel}"
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if rel == "index.theme":
-                write_file(f"{base}/{rel}", val)
+                write_file(f"{base}.new/{rel}", val)
             else:
-                os.symlink(val.replace(R(PAPIRUS), PAPIRUS) if R(PAPIRUS) != PAPIRUS else val, dst)
+                os.symlink(_real(val, R), dst)
+        if os.path.isdir(R(base)):
+            os.rename(R(base), old)
+        os.rename(new, R(base))
+        shutil.rmtree(old, ignore_errors=True)
         touched.append(f".local/share/icons/{ICON_THEME}")
     return touched
+
+
+def _real(val, R):
+    return val.replace(R(PAPIRUS), PAPIRUS) if R(PAPIRUS) != PAPIRUS else val
+
+
+def _icon_theme_same(path, files, R):
+    """The theme on disk already is this one (a style switch doesn't change your accent's folders)."""
+    try:
+        for rel, val in files.items():
+            f = os.path.join(path, rel)
+            if rel == "index.theme":
+                if open(f).read() != val:
+                    return False
+            elif os.readlink(f) != _real(val, R):
+                return False
+    except OSError:
+        return False
+    return True
 
 
 RETRO_ICONS = "Auxo-Retro"
