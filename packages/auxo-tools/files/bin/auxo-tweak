@@ -2056,6 +2056,16 @@ def cmd_aether(args):
     log("Aether installed: open it from the app menu, or type aether. Axo will watch your builds.")
 
 
+def ram_bytes():
+    if DRY:
+        return int(os.environ.get("AUXO_TEST_RAM", "0"))
+    try:
+        with open("/proc/meminfo") as f:
+            return int(next(ln for ln in f if ln.startswith("MemTotal:")).split()[1]) * 1024
+    except (OSError, StopIteration, ValueError):
+        return 0
+
+
 def cmd_gaming(args):
     conf = read_conf()
     if args.state == "status":
@@ -2088,8 +2098,12 @@ def cmd_gaming(args):
         run(["sysctl", "--system"], check=False)
         run(["modprobe", "ntsync"], check=False)
         write_conf({"GAMING": "on"})
+        # under 16 GB, big games (RDR2 wants 12) run out of memory and stutter: compressed RAM swap helps a lot
+        if 0 < ram_bytes() < 16 * 1024 ** 3 and read_conf().get("ZRAM") != "on":
+            cmd_zram(argparse.Namespace(state="on"))
         log("gaming on")
-        print(f"   {DIM}Steam launch options:{RESET}  gamemoderun mangohud %command%")
+        print(f"   {DIM}Low-end PC or laptop:{RESET}  Auxo Games → Make every game run on this PC (or auxo-games tune --all)")
+        print(f"   {DIM}Steam launch options:{RESET}  auxo-game-run %command%  (Auxo Games writes it for you)")
         print(f"   {DIM}Gaming CPU scheduler:{RESET}  auxo-tweak scheduler lavd --mode gaming")
         print(f"   {DIM}Proton-GE:{RESET}             auxo-tweak flatpak on && flatpak install flathub net.davidotek.pupgui2")
     else:

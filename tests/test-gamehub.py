@@ -129,6 +129,106 @@ lo = H.vdf_load(open(f"{steam}/userdata/1234/config/localconfig.vdf").read())
 check("a game with no options yet gets just the wrapper",
       lo["UserLocalConfigStore"]["Software"]["Valve"]["Steam"]["apps"]["1091500"]["LaunchOptions"] == "auxo-game-run %command%")
 
+print("▲ low-end PCs and laptops, and games that need help")
+GBy = 1024 ** 3
+
+
+def fake_pc(ram_gb, gpus, battery=False, plugged=True):
+    """A /proc and /sys with this much RAM, these GPUs [(vendor id, driver, vram)], maybe a battery."""
+    r = tempfile.mkdtemp()
+    os.makedirs(f"{r}/proc")
+    open(f"{r}/proc/meminfo", "w").write(f"MemTotal:       {ram_gb * 1024 * 1024} kB\nMemFree: 1 kB\n")
+    for i, (vendor, driver, vram) in enumerate(gpus):
+        d = f"{r}/sys/class/drm/card{i}/device"
+        os.makedirs(d)
+        os.makedirs(f"{r}/sys/class/drm/card{i}-eDP-1")
+        open(f"{d}/vendor", "w").write(vendor + "\n")
+        open(f"{d}/uevent", "w").write(f"DRIVER={driver}\nPCI_ID=1234:5678\n")
+        if vram:
+            open(f"{d}/mem_info_vram_total", "w").write(str(vram * GBy))
+    if battery:
+        for name, kind, extra in (("BAT0", "Battery", {}), ("AC", "Mains", {"online": "1" if plugged else "0"})):
+            os.makedirs(f"{r}/sys/class/power_supply/{name}")
+            open(f"{r}/sys/class/power_supply/{name}/type", "w").write(kind)
+            for k, v in extra.items():
+                open(f"{r}/sys/class/power_supply/{name}/{k}", "w").write(v)
+    return r
+
+
+laptop = H.hardware(fake_pc(8, [("0x8086", "i915", 0), ("0x10de", "nvidia", 4)], battery=True, plugged=False))
+check("a laptop: 8 GB, Intel graphics + NVIDIA, on battery (connectors aren't GPUs)",
+      laptop["laptop"] and laptop["on_battery"] and laptop["hybrid"] and len(laptop["gpus"]) == 2
+      and round(laptop["ram"] / GBy) == 8 and laptop["gpus"][1]["vendor"] == "nvidia")
+check("…low-end, and described in plain words", H.tier(laptop) == "low"
+      and H.describe(laptop) == "Laptop · Intel graphics + NVIDIA · 8 GB RAM · low-end")
+apu = H.hardware(fake_pc(16, [("0x1002", "amdgpu", 1)]))
+big = H.hardware(fake_pc(32, [("0x1002", "amdgpu", 16)]))
+mid = H.hardware(fake_pc(16, [("0x10de", "nvidia", 6)]))
+check("AMD APU (1 GB set aside) is built-in graphics: low; 32 GB + a 16 GB card: fast; 6 GB card: mid",
+      apu["gpus"][0]["integrated"] and H.tier(apu) == "low" and H.tier(big) == "high" and H.tier(mid) == "mid"
+      and not big["laptop"])
+s_lo = H.suggest(laptop)
+check("low-end: gamescope at 720p, FSR, 30 FPS on battery, the NVIDIA card, a calm desktop",
+      s_lo["gamescope"] and s_lo["fsr"] and (s_lo["width"], s_lo["height"]) == (1280, 720) and s_lo["fps"] == 30
+      and s_lo["dgpu"] and s_lo["calm"])
+check("…a fast PC is left alone", not H.suggest(big)["gamescope"] and H.suggest(big)["fps"] == 0
+      and not H.suggest(big)["calm"])
+check("…mid-range: 900p with FSR at 60", (H.suggest(mid)["width"], H.suggest(mid)["fps"]) == (1600, 60))
+check("CS2 wants frames: no cap, no gamescope, even on a weak laptop",
+      not H.suggest(laptop, "steam:730")["gamescope"] and H.suggest(laptop, "steam:730")["fps"] == 0)
+check("the fast card: NVIDIA's PRIME offload; Mesa: DRI_PRIME; one GPU: nothing",
+      H.dgpu_env(laptop)["__NV_PRIME_RENDER_OFFLOAD"] == "1"
+      and H.dgpu_env(H.hardware(fake_pc(8, [("0x8086", "i915", 0), ("0x1002", "amdgpu", 4)]))) == {"DRI_PRIME": "1"}
+      and H.dgpu_env(big) == {})
+os.environ["WINEDLLOVERRIDES"] = "dinput8=n,b"
+rargv, renv = H.run_argv({**s_lo, "gamemode": False}, ["%command%"], have=lambda x: True,
+                         key="steam:1174180", hw=laptop)
+check("RDR2: launcher fix (keeping your mod's override), shader-cache fix, NVIDIA crash fix, on the NVIDIA card",
+      renv["WINEDLLOVERRIDES"] == "dinput8=n,b;version=n,b" and rargv[-1] == "-ignorepipelinecache"
+      and renv["VKD3D_DISABLE_EXTENSIONS"] == "VK_NV_raw_access_chains" and renv["__VK_LAYER_NV_optimus"] == "NVIDIA_only")
+del os.environ["WINEDLLOVERRIDES"]
+_a, renv2 = H.run_argv(H.suggest(apu), ["%command%"], have=lambda x: True, key="steam:1174180", hw=apu)
+check("…no NVIDIA fix on AMD, and fixes can be turned off", "VKD3D_DISABLE_EXTENSIONS" not in renv2
+      and H.run_argv({"fixes": False}, ["g"], have=lambda x: False, key="steam:1174180")[0] == ["g"])
+os.makedirs(f"{steam}/config", exist_ok=True)
+open(f"{steam}/config/config.vdf", "w").write(
+    '"InstallConfigStore"\n{\n\t"Software"\n\t{\n\t\t"Valve"\n\t\t{\n\t\t\t"Steam"\n\t\t\t{\n'
+    '\t\t\t\t"AutoUpdateWindowEnabled"\t\t"0"\n\t\t\t}\n\t\t}\n\t}\n}\n')
+settings = f"{steam}/steamapps/compatdata/1174180/pfx/drive_c/users/steamuser/Documents/Rockstar Games/" \
+           "Red Dead Redemption 2/Settings"
+os.makedirs(settings)
+open(f"{settings}/system.xml", "w").write("<rage__fwuiSystemSettingsCollection>\n  <API>kSettingAPI_Vulkan</API>\n"
+                                          "</rage__fwuiSystemSettingsCollection>\n")
+rdr2 = H.Game(id="1174180", name="Red Dead Redemption 2", source="steam", launch=["steam", "steam://rungameid/1174180"])
+done, first = H.tune(home, rdr2, apu)
+cfgv = H.vdf_load(open(f"{steam}/config/config.vdf").read())
+tool = cfgv["InstallConfigStore"]["Software"]["Valve"]["Steam"]["CompatToolMapping"]["1174180"]
+lo = H.vdf_load(open(f"{steam}/userdata/1234/config/localconfig.vdf").read())
+check("one click on RDR2: this PC's settings, Steam starts it through Auxo, Proton picked (Steam's other settings kept)",
+      H.profile_get(home, "steam:1174180")["gamescope"] and tool["name"] == "proton_experimental"
+      and lo["UserLocalConfigStore"]["Software"]["Valve"]["Steam"]["apps"]["1174180"]["LaunchOptions"]
+      == "auxo-game-run %command%" and "AutoUpdateWindowEnabled" in cfgv["InstallConfigStore"]["Software"]["Valve"]["Steam"]
+      and "Proton: Proton Experimental" in done)
+check("…DirectX 12 in its own settings on AMD (backed up), and what to expect the first time",
+      "<API>kSettingAPI_DX12</API>" in open(f"{settings}/system.xml").read()
+      and os.path.exists(f"{settings}/system.xml.auxo-bak") and "Rockstar launcher" in first
+      and "DirectX 12 picked in its settings" in done)
+os.makedirs(os.path.join(H.compat_dir(home), "GE-Proton10-4"), exist_ok=True)
+H.tune(home, rdr2, laptop)
+cfgv = H.vdf_load(open(f"{steam}/config/config.vdf").read())
+check("…GE-Proton when you have it; Vulkan on NVIDIA",
+      cfgv["InstallConfigStore"]["Software"]["Valve"]["Steam"]["CompatToolMapping"]["1174180"]["name"] == "GE-Proton10-4"
+      and "<API>kSettingAPI_Vulkan</API>" in open(f"{settings}/system.xml").read())
+shutil.rmtree(os.path.join(H.compat_dir(home), "GE-Proton10-4"))
+H.profile_set(home, "defaults", H.suggest(laptop))
+check("every game: this PC's settings unless it has its own", H.profile_get(home, "steam:999")["gamescope"]
+      and H.profile_get(home, "steam:570")["fps"] == 144)
+check("…but not emulators: they keep their full speed", not H.profile_get(home, "retro:snes/x.sfc")["gamescope"]
+      and H.profile_get(home, "retro:snes/x.sfc")["fps"] == 0)
+os.remove(os.path.join(home, H.CONFIG))
+H.profile_set(home, "steam:570", {**H.DEFAULT_PROFILE, "overlay": True, "fps": 144, "gamescope": True,
+                                   "width": 1920, "height": 1080, "fsr": True})
+
 print("▲ GE-Proton and controllers")
 os.makedirs(os.path.join(H.compat_dir(home), "GE-Proton9-20"), exist_ok=True)
 os.makedirs(os.path.join(H.compat_dir(home), "GE-Proton10-4"), exist_ok=True)
@@ -297,6 +397,11 @@ w.lib.search.setText("")
 w.lib.grid.setCurrentRow(1)
 app.processEvents()
 check("picking one shows its settings", w.lib.current and w.lib.title.text() == w.lib.current["name"])
+check("…a 'Make it run on this PC' button, and a top button for every game", w.lib.tuneb.text() == "Make it run on this PC"
+      and any(b.text() == "Make every game run on this PC" for b in w.findChildren(A.QPushButton)))
+w.lib.grid.setCurrentRow([g["name"] for g in w.lib.games].index("Dota 2"))
+app.processEvents()
+check("…no fixes line for a game that doesn't need any", w.lib.fixes.isHidden())
 if shots:
     os.makedirs(shots, exist_ok=True)
     w.lib.grid.setCurrentRow([g["name"] for g in w.lib.games].index("Dota 2"))

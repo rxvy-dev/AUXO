@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """auxo-game-run — start a game with its Auxo Games settings (GameMode, the overlay, an FPS cap,
-gamescope with FSR). Steam: put `auxo-game-run %command%` in a game's launch options (Auxo Games
-does it for you); it finds the game by SteamAppId.
+gamescope with FSR, the fast graphics card on a laptop, a calm desktop) and its known fixes (RDR2,
+CS2…). Steam: put `auxo-game-run %command%` in a game's launch options (Auxo Games does it for you);
+it finds the game by SteamAppId.
 
   auxo-game-run [--game steam:APPID] COMMAND…
 """
 import os
+import shutil
+import signal
+import subprocess
 import sys
 
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
@@ -21,6 +25,25 @@ if not args:
     print(__doc__.strip(), file=sys.stderr)
     sys.exit(2)
 prof = H.profile_get(os.path.expanduser("~"), key or "")
-argv, env = H.run_argv(prof, args)
+argv, env = H.run_argv(prof, args, key=key or "", hw=H.hardware())
 os.environ.update(env)
-os.execvp(argv[0], argv)
+
+
+def gamemode(*a):
+    return subprocess.run(["auxo-gamemode", *a], capture_output=True, text=True).stdout.strip()
+
+
+# a calm desktop (no blur, animations or notifications) only while the game runs, then back as it was
+if not prof.get("calm") or not shutil.which("auxo-gamemode") or gamemode("status") == "on":
+    os.execvp(argv[0], argv)
+gamemode("on")
+try:
+    child = subprocess.Popen(argv)
+except OSError as e:
+    gamemode("off")
+    sys.exit(f"auxo-game-run: {argv[0]}: {e.strerror}")
+for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(sig, lambda s, _f: child.send_signal(s))      # Steam's Stop button: pass it on, then clean up
+rc = child.wait()
+gamemode("off")
+sys.exit(rc)

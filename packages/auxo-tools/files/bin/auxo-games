@@ -3,12 +3,17 @@
 
   Library      Steam, Lutris, Heroic and the games installed as apps, with their covers. Pick one:
                play it, and set GameMode, the overlay, an FPS cap and gamescope (with FSR) for it.
+               "Make it run on this PC": settings picked for your hardware (low-end PCs and laptops:
+               720p sharpened up with FSR, a steady FPS, the fast graphics card), plus known fixes
+               (Red Dead Redemption 2, Counter-Strike 2…) and Steam set up to use them, in one click.
   Proton       GE-Proton: see what's installed, get a new version, remove old ones.
   Emulators    RetroArch (NES to PlayStation), Dolphin, PCSX2, PPSSPP, Azahar, Ryujinx and RPCS3 from Flathub.
                Games in ~/Games/ROMs/<system> show up in the library with their box art.
   Controllers  your gamepads, and a live test of every button and stick.
 
   auxo-games [library|proton|emulators|controllers]
+  auxo-games tune [GAME…|--all]   the same from a terminal (GAME: a name or steam:APPID; Steam closed)
+  auxo-games pc                   what Auxo sees in this PC, and the settings it would pick
 """
 import hashlib
 import os
@@ -27,6 +32,7 @@ from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, Q
                              QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 HOME = os.path.expanduser("~")
+HW = H.hardware()
 CW, CH = 150, 225                               # cover size (Steam's 600×900 shape)
 SOURCES = {"steam": "Steam", "lutris": "Lutris", "heroic": "Heroic", "retro": "Emulated", "app": "Installed"}
 
@@ -158,6 +164,15 @@ class Library(QWidget):
         self.playb.setMinimumHeight(40)
         self.playb.clicked.connect(self.play)
         sl.addWidget(self.playb)
+        self.tuneb = QPushButton("Make it run on this PC")
+        self.tuneb.setToolTip("Settings picked for this PC (" + H.describe(HW) + "), this game's known fixes, "
+                              "and Steam set up to use them")
+        self.tuneb.clicked.connect(self.tune)
+        sl.addWidget(self.tuneb)
+        self.fixes = QLabel("")
+        self.fixes.setObjectName("muted")
+        self.fixes.setWordWrap(True)
+        sl.addWidget(self.fixes)
         perf = QLabel("Performance")
         perf.setObjectName("h3")
         sl.addWidget(perf)
@@ -176,13 +191,20 @@ class Library(QWidget):
         row = QHBoxLayout()
         row.addWidget(QLabel("FPS cap"))
         row.addWidget(self.fps, 1)
+        self.calm = QCheckBox("Calm desktop while playing")
+        self.calm.setToolTip("No blur, animations or notifications while the game runs: more of your PC for the game")
+        self.dgpu = QCheckBox("Use the fast graphics card")
+        self.dgpu.setToolTip("This laptop has two graphics chips, and games start on the slow one unless told")
         sl.addWidget(self.gm)
+        sl.addWidget(self.calm)
+        if HW["hybrid"]:
+            sl.addWidget(self.dgpu)
         sl.addWidget(self.ov)
         sl.addLayout(row)
         sl.addWidget(self.gs)
         sl.addWidget(self.res)
         sl.addWidget(self.fsr)
-        for w in (self.gm, self.ov, self.gs, self.fsr):
+        for w in (self.gm, self.ov, self.gs, self.fsr, self.calm, self.dgpu):
             w.toggled.connect(self.save_profile)
         for w in (self.fps, self.res):
             w.activated.connect(self.save_profile)
@@ -223,7 +245,7 @@ class Library(QWidget):
                 g["cover"] = path
                 it.setIcon(QIcon(cover_pixmap(g)))
                 if self.current is not None and self.current.key == key:
-                    self.cover.setPixmap(cover_pixmap(g, 210, 315))
+                    self.cover.setPixmap(cover_pixmap(g, 160, 240))
 
     def source(self):
         b = self.filters.checkedButton()
@@ -249,21 +271,26 @@ class Library(QWidget):
         self.side.setEnabled(bool(g))
         if not g:
             return
-        self.cover.setPixmap(cover_pixmap(g, 210, 315))
+        self.cover.setPixmap(cover_pixmap(g, 160, 240))
         self.title.setText(g["name"])
         where = f"{g['system_name']} · {g['emulator']}" if g["source"] == "retro" else SOURCES[g["source"]]
         self.meta.setText(where + (f" · {H.human_size(g['size'])}" if g.get("size") else ""))
         prof = H.profile_get(HOME, g.key)
-        for w in (self.gm, self.ov, self.gs, self.fsr, self.fps, self.res):
+        for w in (self.gm, self.ov, self.gs, self.fsr, self.fps, self.res, self.calm, self.dgpu):
             w.blockSignals(True)
+        self.calm.setChecked(prof["calm"])
+        self.dgpu.setChecked(prof["dgpu"])
         self.gm.setChecked(prof["gamemode"])
         self.ov.setChecked(prof["overlay"])
         self.gs.setChecked(prof["gamescope"])
         self.fsr.setChecked(prof["fsr"])
         self.fps.setCurrentIndex(max(0, self.fps.findData(prof["fps"])))
         self.res.setCurrentIndex(max(0, self.res.findData(f"{prof['width']}x{prof['height']}")))
-        for w in (self.gm, self.ov, self.gs, self.fsr, self.fps, self.res):
+        for w in (self.gm, self.ov, self.gs, self.fsr, self.fps, self.res, self.calm, self.dgpu):
             w.blockSignals(False)
+        fix = H.GAME_FIXES.get(g.key)
+        self.fixes.setText(("One click fixes: " + ", ".join(fix["fixes"]) + ".") if fix else "")
+        self.fixes.setVisible(bool(fix))
         self.res.setEnabled(self.gs.isChecked())
         self.fsr.setEnabled(self.gs.isChecked())
         self.steamb.setVisible(g["source"] == "steam")
@@ -279,7 +306,8 @@ class Library(QWidget):
     def profile(self):
         w, h = (int(x) for x in (self.res.currentData() or "0x0").split("x"))
         return {"gamemode": self.gm.isChecked(), "overlay": self.ov.isChecked(), "fps": self.fps.currentData() or 0,
-                "gamescope": self.gs.isChecked(), "width": w, "height": h, "fsr": self.fsr.isChecked()}
+                "gamescope": self.gs.isChecked(), "width": w, "height": h, "fsr": self.fsr.isChecked(),
+                "calm": self.calm.isChecked(), "dgpu": self.dgpu.isChecked(), "fixes": True}
 
     def save_profile(self, *_a):
         if not self.current:
@@ -302,13 +330,38 @@ class Library(QWidget):
                 self.win.show_page("emulators")
                 return
         if g["source"] in ("app", "retro"):
-            argv, extra = H.run_argv(self.profile(), argv)
+            argv, extra = H.run_argv(self.profile(), argv, key=g.key, hw=HW)
             env.update(extra)
         try:
             subprocess.Popen(argv, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             self.win.status(f"Starting {g['name']}…")
         except OSError as e:
             self.win.status(f"Couldn't start it: {e.strerror}")
+
+    def tune(self):
+        g = self.current
+        if not g:
+            return
+        closed = g["source"] != "steam" or not steam_running()
+        if not closed:
+            QMessageBox.information(self, "Auxo Games", "Close Steam first (Steam → Exit): it rewrites its settings "
+                                                        "when it quits, and would undo this.")
+            return
+        done, first = H.tune(HOME, g, HW)
+        self.show_game(self.grid.currentItem())
+        self.win.status(f"{g['name']}: " + ", ".join(done))
+        QMessageBox.information(self, "Auxo Games", f"{g['name']} is set up for this PC.\n\n"
+                                + "\n".join("✓ " + d for d in done) + (f"\n\n{first}" if first else ""))
+
+    def tune_all(self):
+        if steam_running():
+            QMessageBox.information(self, "Auxo Games", "Close Steam first (Steam → Exit): it rewrites its settings "
+                                                        "when it quits, and would undo this.")
+            return
+        n = tune_all(HOME, self.games)
+        self.win.status(f"Every game is set for this PC ({H.describe(HW)}): {n} set up")
+        if self.current:
+            self.show_game(self.grid.currentItem())
 
     def to_steam(self):
         g = self.current
@@ -734,6 +787,10 @@ class Games(QWidget):
             head.addWidget(b)
             self.stack.addWidget(w)
         head.addStretch(1)
+        tune = QPushButton("Make every game run on this PC")
+        tune.setToolTip(H.describe(HW))
+        tune.clicked.connect(self.lib.tune_all)
+        head.addWidget(tune)
         refresh = QPushButton("Refresh")
         refresh.clicked.connect(self.lib.load)
         head.addWidget(refresh)
@@ -742,6 +799,7 @@ class Games(QWidget):
         self.bar = QLabel("")
         self.bar.setObjectName("muted")
         root.addWidget(self.bar)
+        self.status("This PC: " + H.describe(HW))
         self.show_page(page)
         QTimer.singleShot(0, self.lib.load)
 
@@ -762,10 +820,59 @@ def pages_of(win):
             ("controllers", "Controllers", win.pads))
 
 
+def tune_all(home, games, hw=HW):
+    """Every game without its own settings gets this PC's; Steam games start through Auxo; known games get fixed."""
+    H.profile_set(home, "defaults", H.suggest(hw))
+    n = 0
+    for g in games:
+        if g.key in H.GAME_FIXES:
+            H.tune(home, g, hw)
+        elif g["source"] == "steam":
+            H.steam_launch_option(home, g["id"], on=True)
+        n += g["source"] == "steam"
+    return n
+
+
+def cli(args):
+    if args[0] == "pc":
+        print(H.describe(HW))
+        p = H.suggest(HW)
+        picks = ["gamescope at {}x{} with FSR".format(p["width"], p["height"]) if p["gamescope"]
+                 else "your screen's resolution", f"{p['fps']} FPS cap" if p["fps"] else "no FPS cap"]
+        picks += ["the fast graphics card"] * p["dgpu"] + ["calm desktop"] * p["calm"]
+        print("Settings it picks:", " · ".join(picks))
+        print("Games it knows fixes for:", ", ".join(f["name"] for f in H.GAME_FIXES.values()))
+        return 0
+    if steam_running():
+        print("Close Steam first (Steam → Exit): it rewrites its settings when it quits.", file=sys.stderr)
+        return 1
+    games = H.library(HOME)
+    if args[1:] == ["--all"]:
+        print(f"{tune_all(HOME, games)} Steam games set up; every game uses this PC's settings ({H.describe(HW)})")
+        return 0
+    if not args[1:]:
+        print(__doc__.strip())
+        return 2
+    rc = 0
+    for want in args[1:]:
+        w = want.lower()
+        g = next((g for g in games if want in (g.key, str(g["id"])) or w in g["name"].lower()
+                  or w in H.GAME_FIXES.get(g.key, {}).get("aliases", ())), None)
+        if not g:
+            print(f"{want}: not in your library (auxo-games tune NAME|steam:APPID|--all)", file=sys.stderr)
+            rc = 1
+            continue
+        done, first = H.tune(HOME, g, HW)
+        print(f"{g['name']}:\n" + "\n".join("  ✓ " + d for d in done) + (f"\n  {first}" if first else ""))
+    return rc
+
+
 def main():
     if "-h" in sys.argv or "--help" in sys.argv:
         print(__doc__.strip())
         return 0
+    if sys.argv[1:2] in (["tune"], ["pc"]):
+        return cli(sys.argv[1:])
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Auxo Games")
     app.setDesktopFileName("auxo-games")

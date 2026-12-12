@@ -86,7 +86,7 @@ auxo-rollback --list                  # list snapshots
 | **Performance** | Tuned defaults (the right I/O scheduler per disk, no copy stalls, game-ready memory maps), sched-ext CPU schedulers through `scx-loader` (`lavd`, `bpfland`, `flash`, `cosmos`, `rusty`) with gaming/low-latency/power-save modes, power profiles, zram. |
 | **Time-travel snapshots** | Flat btrfs layout (`@ @home @log @cache @snapshots`). snapper snapshots before every `auxo-update` and hourly, grub-btrfs makes them bootable, and `auxo-rollback` turns one back into your live system. `/home` is never touched. |
 | **Network & security** | `auxo-tweak firewall on` (ufw), `auxo-tweak dns cloudflare\|quad9\|google` (NetworkManager, every connection), VPNs. Every build is linted, security-scanned and signed: see [SECURITY.md](SECURITY.md). |
-| **Gaming** | `auxo-tweak gaming on`: nonfree + multilib repos, Steam with its 32-bit libraries, GameMode, MangoHud, gamescope, `vm.max_map_count`, split-lock and ntsync tweaks. |
+| **Gaming** | `auxo-tweak gaming on`: nonfree + multilib repos, Steam with its 32-bit libraries, GameMode, MangoHud, gamescope, `vm.max_map_count`, split-lock and ntsync tweaks, zram under 16 GB. Auxo Games: **Make it run on this PC** (low-end PCs and laptops: 720p + FSR, a steady FPS, the fast graphics card, a calm desktop) and one-click fixes for Red Dead Redemption 2 and Counter-Strike 2 (`auxo-games tune rdr2`). |
 | **Housekeeping** | `auxo-tweak cleanup` (package cache, orphans, old kernels via `vkpurge`), `auxo-tweak flatpak on` (Flathub), `auxo-tweak mirrors` (xmirror). |
 | **runit** | No systemd. Services are runit services in `/etc/sv`; Auxo enables them by linking into the default runlevel, the Void way. |
 

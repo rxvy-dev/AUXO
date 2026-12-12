@@ -7,6 +7,8 @@ per-game performance settings; controllers.
   profile_get(home, key) / profile_set(home, key, prof)  per-game: gamemode, overlay, fps cap, gamescope
   run_argv(prof, argv)          the command line a profile turns `argv` into (auxo-game-run uses it)
   steam_launch_option(home, appid, on)  put "auxo-game-run %command%" in Steam's launch options
+  hardware() / tier(hw) / suggest(hw, key)  what this PC has, and settings that make games run on it
+  GAME_FIXES, tune(home, game)  known fixes (RDR2, CS2…) and the one-click "make it run on this PC"
   joysticks() / js_event(bytes)  game controllers and the Linux joystick API's events
 """
 import glob
@@ -363,7 +365,7 @@ def fetch_cover(home, g, fetch=_get_url):
 
 # ── per-game settings ──────────────────────────────────────────────────────────────────────────
 DEFAULT_PROFILE = {"gamemode": True, "overlay": False, "fps": 0, "gamescope": False, "width": 0, "height": 0,
-                   "fsr": False, "proton": ""}
+                   "fsr": False, "proton": "", "calm": False, "dgpu": False, "fixes": True}
 
 
 def _load_cfg(home):
@@ -376,12 +378,19 @@ def _load_cfg(home):
 
 def profile_get(home, key):
     cfg = _load_cfg(home)
-    return {**DEFAULT_PROFILE, **cfg.get("defaults", {}), **cfg.get("games", {}).get(key, {})}
+    # the PC-wide defaults are for PC games: emulators want their full 60 FPS, not a low-end 720p/30
+    defaults = {} if key.startswith("retro:") else cfg.get("defaults", {})
+    return {**DEFAULT_PROFILE, **defaults, **cfg.get("games", {}).get(key, {})}
 
 
 def profile_set(home, key, prof):
+    """Save a game's settings; key "defaults": every game without its own."""
     cfg = _load_cfg(home)
-    cfg.setdefault("games", {})[key] = {k: prof[k] for k in DEFAULT_PROFILE if k in prof}
+    clean = {k: prof[k] for k in DEFAULT_PROFILE if k in prof}
+    if key == "defaults":
+        cfg["defaults"] = clean
+    else:
+        cfg.setdefault("games", {})[key] = clean
     path = os.path.join(home, CONFIG)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
@@ -389,10 +398,21 @@ def profile_set(home, key, prof):
     return path
 
 
-def run_argv(prof, argv, have=shutil.which):
-    """The command line and extra environment for a game with this profile."""
+def run_argv(prof, argv, have=shutil.which, key="", hw=None):
+    """The command line and extra environment for a game with this profile. With `key` (steam:APPID):
+    its known fixes too; with `hw` (hardware()): the fast graphics card on a laptop that has two."""
     env = {}
     cmd = list(argv)
+    fix = GAME_FIXES.get(key) if prof.get("fixes", True) else None
+    if fix:
+        for k, v in fix_env(fix, hw).items():
+            cur = os.environ.get(k, "")
+            if k == "WINEDLLOVERRIDES" and cur and v not in cur:
+                v = f"{cur};{v}"                   # keep yours (mods: dinput8=n,b…) and add Auxo's
+            env[k] = v
+        cmd += [a for a in fix.get("args", ()) if a not in cmd]
+    if prof.get("dgpu") and hw:
+        env.update(dgpu_env(hw))
     overlay = bool(prof.get("overlay") and have("mangohud"))
     if overlay:
         env["MANGOHUD"] = "1"                      # Vulkan games (and anything Steam starts from them)
@@ -422,6 +442,195 @@ def run_argv(prof, argv, have=shutil.which):
     return cmd, env
 
 
+# ── this PC ────────────────────────────────────────────────────────────────────────────────────
+GPU_VENDORS = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel"}
+GB = 1024 ** 3
+
+
+def _read(*path):
+    try:
+        return open(os.path.join(*path)).read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def hardware(root="/"):
+    """{ram, cpus, gpus: [{vendor, driver, vram, integrated}], laptop, on_battery, hybrid} from /proc and /sys."""
+    ram = 0
+    for line in _read(root, "proc/meminfo").splitlines():
+        if line.startswith("MemTotal:"):
+            ram = int(line.split()[1]) * 1024
+    gpus = []
+    for card in sorted(glob.glob(os.path.join(root, "sys/class/drm/card[0-9]*"))):
+        if "-" in os.path.basename(card):                  # card0-HDMI-A-1: a connector, not a GPU
+            continue
+        dev = os.path.join(card, "device")
+        vendor = GPU_VENDORS.get(_read(dev, "vendor"))
+        if not vendor:
+            continue
+        driver = next((ln[7:] for ln in _read(dev, "uevent").splitlines() if ln.startswith("DRIVER=")), "")
+        vram = int(_read(dev, "mem_info_vram_total") or 0)
+        # Intel graphics share your RAM; so do AMD's APUs (a small slice set aside, 2 GB at most)
+        integrated = vendor == "intel" and driver != "xe" or vendor == "amd" and 0 < vram <= 2 * GB
+        gpus.append({"vendor": vendor, "driver": driver, "vram": vram, "integrated": integrated})
+    supplies = glob.glob(os.path.join(root, "sys/class/power_supply/*"))
+    laptop = any(_read(p, "type") == "Battery" and _read(p, "scope") != "Device" for p in supplies)
+    mains = [p for p in supplies if _read(p, "type") == "Mains"]
+    on_battery = laptop and bool(mains) and not any(_read(p, "online") == "1" for p in mains)
+    return {"ram": ram, "cpus": os.cpu_count() or 1, "gpus": gpus, "laptop": laptop, "on_battery": on_battery,
+            "hybrid": any(g["integrated"] for g in gpus) and any(not g["integrated"] for g in gpus)}
+
+
+def best_gpu(hw):
+    gpus = hw.get("gpus") or [{"vendor": "", "driver": "", "vram": 0, "integrated": True}]
+    return next((g for g in gpus if not g["integrated"]), gpus[0])
+
+
+def tier(hw):
+    """low (integrated graphics, under 12 GB of RAM, or an old card), mid, or high."""
+    g = best_gpu(hw)
+    weak = g["integrated"] or g["driver"] == "nouveau" or 0 < g["vram"] < 4 * GB
+    if weak or hw["ram"] < 12 * GB:
+        return "low"
+    if hw["ram"] < 16 * GB or 0 < g["vram"] < 8 * GB:
+        return "mid"
+    return "high"
+
+
+def describe(hw):
+    """'Laptop · Intel graphics + NVIDIA · 8 GB RAM · low-end'"""
+    names = {"nvidia": "NVIDIA", "amd": "AMD", "intel": "Intel"}
+    gpus = " + ".join(names[g["vendor"]] + (" graphics" if g["integrated"] else "") for g in hw["gpus"]) or "unknown graphics"
+    t = {"low": "low-end", "mid": "mid-range", "high": "fast"}[tier(hw)]
+    return f"{'Laptop' if hw['laptop'] else 'Desktop'} · {gpus} · {round(hw['ram'] / GB)} GB RAM · {t}"
+
+
+def dgpu_env(hw):
+    """On a laptop with two graphics chips, run the game on the fast one (it's the slow one by default)."""
+    if not hw.get("hybrid"):
+        return {}
+    g = best_gpu(hw)
+    if g["vendor"] == "nvidia" and g["driver"] == "nvidia":
+        return {"__NV_PRIME_RENDER_OFFLOAD": "1", "__GLX_VENDOR_LIBRARY_NAME": "nvidia",
+                "__VK_LAYER_NV_optimus": "NVIDIA_only"}
+    return {"DRI_PRIME": "1"}                              # Mesa (AMD, nouveau): OpenGL and Vulkan
+
+
+# ── games that need help ───────────────────────────────────────────────────────────────────────
+def _rdr2_settings(home, hw):
+    """RDR2's own settings file: DirectX 12 on AMD (its Vulkan crashes between scenes there), Vulkan elsewhere.
+    The file only exists once the game has started once."""
+    api = "kSettingAPI_DX12" if best_gpu(hw)["vendor"] == "amd" else "kSettingAPI_Vulkan"
+    done = []
+    root = steam_root(home)
+    for lib in steam_libraries(root) if root else []:
+        path = os.path.join(lib, "steamapps/compatdata/1174180/pfx/drive_c/users/steamuser/Documents",
+                            "Rockstar Games/Red Dead Redemption 2/Settings/system.xml")
+        try:
+            text = open(path, errors="replace").read()
+        except OSError:
+            continue
+        new = re.sub(r"<API>\w+</API>", f"<API>{api}</API>", text)
+        if new != text:
+            shutil.copy2(path, path + ".auxo-bak")
+            open(path, "w").write(new)
+        done.append(path)
+    return [("DirectX 12" if "DX12" in api else "Vulkan") + " picked in its settings"] if done else []
+
+
+GAME_FIXES = {
+    "steam:1174180": {
+        "name": "Red Dead Redemption 2",
+        "aliases": ["rdr2", "rdr", "red dead"],
+        "proton": True,                                    # needs Proton: Auxo picks one in Steam for it
+        "env": {"WINEDLLOVERRIDES": "version=n,b"},        # the Rockstar launcher stuck signing in
+        "nvidia_env": {"VKD3D_DISABLE_EXTENSIONS": "VK_NV_raw_access_chains"},   # crash at start, newer drivers
+        "args": ["-ignorepipelinecache"],                  # a stale shader cache: crashes and black screens
+        "settings": _rdr2_settings,
+        "fixes": ["the Rockstar launcher signs in", "no crash from an old shader cache",
+                  "the NVIDIA start-up crash", "Proton picked for it"],
+        "first": "The first start is slow: the Rockstar launcher installs itself (a few minutes, a black or "
+                 "white window is normal) and asks you to sign in once. Then the game builds its shaders "
+                 "for a while. Start it once, quit, and set it up here again: Auxo then picks the right graphics API in its settings.",
+    },
+    "steam:730": {
+        "name": "Counter-Strike 2",
+        "aliases": ["cs2", "cs", "counter strike", "csgo"],
+        "native": True,                                    # a Linux game: no Proton
+        "competitive": True,                               # wants frames over looks: no FPS cap, no gamescope
+        "args": ["-nojoy"],
+        "fixes": ["starts without scanning for gamepads"],
+        "first": "In CS2's Video settings: Low preset, and turn on FidelityFX Super Resolution (it's built in, "
+                 "and sharper than running at a low resolution). Auxo leaves the FPS uncapped for you.",
+    },
+}
+
+
+def fix_env(fix, hw=None):
+    env = dict(fix.get("env", {}))
+    if hw and best_gpu(hw)["vendor"] == "nvidia":
+        env.update(fix.get("nvidia_env", {}))
+    return env
+
+
+def suggest(hw, key=""):
+    """Settings that make games playable on this PC. Low-end: gamescope renders at 720p and FSR sharpens it
+    up to your screen, 30 FPS on built-in graphics (steady beats jumpy), the desktop calms down while you play."""
+    t = tier(hw)
+    fix = GAME_FIXES.get(key, {})
+    prof = {**DEFAULT_PROFILE, "gamemode": True, "dgpu": bool(hw.get("hybrid")), "calm": t != "high"}
+    if t == "low":
+        slow = best_gpu(hw)["integrated"] or hw.get("on_battery")
+        prof.update(gamescope=True, fsr=True, width=1280, height=720, fps=30 if slow else 60)
+    elif t == "mid":
+        prof.update(gamescope=True, fsr=True, width=1600, height=900, fps=60)
+    if fix.get("competitive"):
+        prof.update(gamescope=False, fsr=False, width=0, height=0, fps=0)
+    return prof
+
+
+def steam_set_proton(home, appid, tool):
+    """Pick the Proton Steam uses for a game (Steam closed). Returns the file changed, or ""."""
+    root = steam_root(home)
+    path = os.path.join(root or "", "config/config.vdf")
+    if not root or not os.path.exists(path):
+        return ""
+    data = vdf_load(open(path, errors="replace").read())
+    store = _get(data, "InstallConfigStore") or data
+    steam = _get(store, "Software", "Valve", "Steam")
+    if steam is None:
+        return ""
+    steam.setdefault("CompatToolMapping", {})[str(appid)] = {"name": tool, "config": "", "priority": "250"}
+    shutil.copy2(path, path + ".auxo-bak")
+    with open(path, "w") as f:
+        f.write(vdf_dump(data))
+    return path
+
+
+def tune(home, g, hw=None, steam_closed=True):
+    """The one-click fix: settings for this PC, the game's known fixes, and Steam set up to use them.
+    Returns (things done, a note for the first start)."""
+    hw = hw or hardware()
+    key = g.key if isinstance(g, Game) else g["key"]
+    fix = GAME_FIXES.get(key, {})
+    profile_set(home, key, suggest(hw, key))
+    done = ["settings for this PC (" + {"low": "low-end", "mid": "mid-range", "high": "fast"}[tier(hw)] + ")"]
+    if g.get("source") == "steam" and steam_closed:
+        if steam_launch_option(home, g["id"], on=True):
+            done.append("Steam starts it through Auxo")
+        if fix.get("proton"):
+            tools = [t for t in proton_installed(home) if t.startswith("GE-Proton")]
+            tool = tools[0] if tools else "proton_experimental"
+            if steam_set_proton(home, g["id"], tool):
+                done.append(f"Proton: {tool.replace('proton_experimental', 'Proton Experimental')}")
+    if fix.get("settings"):
+        done += fix["settings"](home, hw)
+    if fix:
+        nvidia = best_gpu(hw)["vendor"] == "nvidia"
+        done += [f for f in fix.get("fixes", []) if not f.startswith("Proton") and (nvidia or "NVIDIA" not in f)]
+    return done, fix.get("first", "")
+
+
 # ── GE-Proton ──────────────────────────────────────────────────────────────────────────────────
 def compat_dir(home):
     root = steam_root(home) or os.path.join(home, ".local/share/Steam")
@@ -432,7 +641,9 @@ def proton_installed(home):
     d = compat_dir(home)
     if not os.path.isdir(d):
         return []
-    return sorted((n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))), reverse=True)
+    def version(n):                                # GE-Proton10-4 after GE-Proton9-20: numbers, not letters
+        return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n)]
+    return sorted((n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))), key=version, reverse=True)
 
 
 def proton_releases(timeout=10):

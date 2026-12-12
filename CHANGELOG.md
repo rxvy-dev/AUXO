@@ -1,5 +1,22 @@
 # Changelog
 
+## 5.10.2
+
+### Games on low-end PCs and laptops
+- **"Make it run on this PC"** in Auxo Games (one game) and **"Make every game run on this PC"** (all of
+  them). Auxo looks at your RAM and graphics and picks settings that fit. On a low-end PC or laptop, the
+  game renders at 720p in gamescope and FSR sharpens it up to your screen. Built-in graphics or a battery
+  get a steady 30 FPS, and the desktop goes calm while you play (no blur, animations or notifications).
+  A laptop with two graphics chips runs the game on the fast one, which games don't do by themselves.
+- **Red Dead Redemption 2 without the tinkering**: one click picks Proton for it in Steam and fixes the
+  Rockstar launcher hanging at sign-in. It also skips the stale shader cache that crashes it and works
+  around the NVIDIA start-up crash on new drivers. After the first start it picks DirectX 12 on AMD and
+  Vulkan elsewhere.
+- **Counter-Strike 2**: kept uncapped and out of gamescope (it wants frames, and has FSR built in), on
+  the fast graphics card.
+- `auxo-tweak gaming on` turns on compressed RAM swap (zram) on PCs with under 16 GB of RAM.
+- From a terminal: `auxo-games pc`, `auxo-games tune rdr2 cs2`, `auxo-games tune --all`.
+
 ## 5.10.1
 
 ### The live USB is a desktop again

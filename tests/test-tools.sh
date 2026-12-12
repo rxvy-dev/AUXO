@@ -418,6 +418,10 @@ check "nonfree + multilib repos enabled"     "( for r in nonfree multilib multil
 check "gaming stack + Steam 32-bit deps"     "echo \"\$out\" | grep -q 'xbps-install -y gamemode MangoHud gamescope steam libgcc-32bit'"
 check "AMD 32-bit Vulkan"                    "echo \"\$out\" | grep -q 'mesa-vulkan-radeon-32bit'"
 check "sysctl + ntsync"                      "grep -q 'vm.max_map_count = 2147483642' $ROOT/etc/sysctl.d/80-auxo-gaming.conf && grep -q '^ntsync' $ROOT/etc/modules-load.d/auxo-gaming.conf"
+check "enough RAM: zram left alone"            "! grep -q 'ZRAM=\"on\"' $ROOT/etc/auxo/auxo.conf"
+out=$(AUXO_TEST_RAM=8589934592 "$T" gaming on --no-steam 2>&1)
+check "8 GB: compressed RAM swap turned on for big games, and the low-end tip" "grep -q 'ZRAM=\"on\"' $ROOT/etc/auxo/auxo.conf && echo \"\$out\" | grep -q 'auxo-games tune --all'"
+"$T" zram off >/dev/null 2>&1
 out=$("$T" gaming on --no-steam 2>&1)
 check "--no-steam leaves Steam out"          "! echo \"\$out\" | grep -q ' steam'"
 "$T" gaming off --purge >/dev/null 2>&1
