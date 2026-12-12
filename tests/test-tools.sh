@@ -92,6 +92,7 @@ out=$("$T" desktop hyprland --user alex --replace 2>&1); echo "$out" | sed 's/^/
 check "uses Auxo's local Hyprland repository"  "grep -qx 'repository=/var/lib/auxo/hyprland-repo' $ROOT/etc/xbps.d/20-hyprland.conf"
 check "the dead hyprland-void repo is replaced" "! grep -q Makrennel $ROOT/etc/xbps.d/20-hyprland.conf && ! grep -rq Makrennel $PKG/bin $PKG/lib/auxo_desktops.py --exclude=auxo_desktops.py"
 check "no signing key to accept"               "! echo \"\$out\" | grep -q 'signing key'"
+check "every build is a newer package version, so auxo-update installs it" "v=\$(PRINT_VERSION=1 $HERE/packages/build-xbps.sh) && echo \"\$v\" | grep -qx \"\$(sed 's/[.]/[.]/g' $HERE/VERSION)[.][0-9]\\{8,\\}\" && grep -q 'auxo-tools-\${PKGVER}_' $HERE/packages/build-xbps.sh && grep -q 'auxo-installer-\${PKGVER}_' $HERE/packages/build-xbps.sh"
 check "auxo-fetch-repo is packaged and parses" "sh -n $PKG/libexec/auxo-fetch-repo && grep -q auxo-fetch-repo $HERE/packages/build-xbps.sh"
 FR=$(mktemp -d); mkdir -p "$FR/src"; printf 'x' > "$FR/src/a-1_1.x86_64.xbps"; printf 'r' > "$FR/src/x86_64-repodata"; tar -cf "$FR/p.tar" -C "$FR/src" .
 check "auxo-fetch-repo makes a local repo from an archive" "PATH=\"$FR/bin:\$PATH\" sh $PKG/libexec/auxo-fetch-repo file://$FR/p.tar $FR/repo && [ -f $FR/repo/a-1_1.x86_64.xbps ] && [ -f $FR/repo/x86_64-repodata ]"

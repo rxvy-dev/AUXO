@@ -10,6 +10,11 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-$HERE/out/repo}
 VERSION=$(cat "$HERE/VERSION")
 REV=1
+# Every build gets a newer package version (5.10.29456789: the commit's time in minutes), so
+# auxo-update installs it. With just VERSION, every build of 5.10 was "5.10_1" and xbps skipped it.
+stamp=$(git -c safe.directory='*' -C "$HERE" log -1 --format=%ct 2>/dev/null || true)
+PKGVER="${VERSION}.$(( ${stamp:-$(date +%s)} / 60 ))"
+if [[ ${PRINT_VERSION:-0} == 1 ]]; then echo "$PKGVER"; exit 0; fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT"
@@ -171,12 +176,12 @@ fi
 
 cd "$OUT"
 rm -f auxo-tools-*.xbps auxo-installer-*.xbps cybervis-*.xbps aether-*.xbps
-xbps-create -A noarch -n "auxo-tools-${VERSION}_${REV}" \
+xbps-create -A noarch -n "auxo-tools-${PKGVER}_${REV}" \
   -s "Auxo Linux tools: auxo-tweak, auxo-update, auxo-fetch, themes and rices" \
   -D "python3>=0 newt>=0 pciutils>=0 sudo>=0 polkit>=0 xmirror>=0 util-linux>=0" \
   -F "/etc/auxo/auxo.conf" -H "https://auxolinux.com" -l "GPL-3.0-or-later" \
   -m "rxvy <https://github.com/rxvy-dev>" "$d"
-xbps-create -A x86_64 -n "auxo-installer-${VERSION}_${REV}" \
+xbps-create -A x86_64 -n "auxo-installer-${PKGVER}_${REV}" \
   -s "Auxo GNU/Linux installer (Auxo Setup, full screen; and the text installer)" \
   -D "auxo-tools>=0 python3>=0 ncurses>=0 rsync>=0 gptfdisk>=0 parted>=0 btrfs-progs>=0 dosfstools>=0 xfsprogs>=0 e2fsprogs>=0 grub>=0" \
   -H "https://auxolinux.com" -l "GPL-3.0-or-later" -m "rxvy <https://github.com/rxvy-dev>" "$i"

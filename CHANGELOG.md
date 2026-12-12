@@ -17,6 +17,11 @@
 - `auxo-tweak gaming on` turns on compressed RAM swap (zram) on PCs with under 16 GB of RAM.
 - From a terminal: `auxo-games pc`, `auxo-games tune rdr2 cs2`, `auxo-games tune --all`.
 
+### Updates actually update Auxo's tools
+- Every build of Auxo's tools had the same package version (5.10_1), so `auxo-update` thought there was
+  nothing new and skipped them. Each build now has a newer version, so this release (and the 5.10.1
+  fixes: chess, no welcome popup, the launchers) reaches installed systems.
+
 ## 5.10.1
 
 ### The live USB is a desktop again
