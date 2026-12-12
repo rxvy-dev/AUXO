@@ -30,6 +30,11 @@
 - **A system log that survives a reboot** (socklog, with the kernel's messages): when a game freezes the
   whole screen, `sudo tail -50 /var/log/socklog/kernel/current` shows afterwards what happened.
 
+### App Store search works
+- Searching Flathub found nothing: flatpak only searches its own copy of Flathub's app list, and never
+  fetched it. The App Store now fetches it (once a day), and the hand-picked apps always show up first
+  (searching "roblox" finds Sober).
+
 ### Updates actually update Auxo's tools
 - Every build of Auxo's tools had the same package version (5.10_1), so `auxo-update` thought there was
   nothing new and skipped them. Each build now has a newer version, so this release (and the 5.10.1

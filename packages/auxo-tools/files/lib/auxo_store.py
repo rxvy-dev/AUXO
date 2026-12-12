@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 # Hand-picked apps for the Discover page. Void names checked against Void's package list;
 # apps Void doesn't ship (or can't: Discord is restricted) come from Flathub (each ID checked against
@@ -222,6 +223,21 @@ class Store:
         rc, out = self.run(["flatpak", "remotes", "--columns=name"])
         return rc == 0 and "flathub" in out.split()
 
+    def refresh_appstream(self, stamp=None, max_age=86400):
+        """Flathub's app list. `flatpak search` only reads a local copy, which flatpak doesn't fetch when
+        Flathub is added: without this, searching Flathub finds nothing. Fetched once a day at most."""
+        stamp = stamp or os.path.join(os.path.expanduser("~"), ".cache/auxo/flathub-appstream")
+        try:
+            if time.time() - os.path.getmtime(stamp) < max_age:
+                return False
+        except OSError:
+            pass
+        rc, _out = self.run(["flatpak", "update", "--appstream", "--noninteractive"], timeout=120)
+        if rc == 0:
+            os.makedirs(os.path.dirname(stamp), exist_ok=True)
+            open(stamp, "w").close()
+        return rc == 0
+
     def flat_installed(self, refresh=False):
         if self._flat_installed is None or refresh:
             ids = {}
@@ -278,6 +294,13 @@ class Store:
         if not text:
             return []
         results, seen = [], set()
+        t = text.lower()
+        # the hand-picked apps first: they're found even when Void's index or Flathub's can't be read
+        for _cat, apps in self.catalog():
+            for a in apps:
+                if a["id"] not in seen and any(t in a[k].lower() for k in ("name", "summary", "id")):
+                    seen.add(a["id"])
+                    results.append(a)
         rc, out = self.run(["xbps-query", "-Rs", text])
         for line in out.splitlines():
             m = re.match(r"^\[(.)\]\s+(\S+?)-[^-\s]+_\d+\s+(.*)$", line)
@@ -290,6 +313,7 @@ class Store:
             results.append({"id": name, "source": "void", "name": name, "summary": m.group(3).strip(), "icon": name,
                             "installed": m.group(1) == "*"})
         if self.flathub_ready():
+            self.refresh_appstream()
             rc, out = self.run(["flatpak", "search", "--columns=application,name,description", text])
             for line in out.splitlines():
                 parts = line.split("\t")
@@ -299,8 +323,9 @@ class Store:
                 results.append({"id": parts[0], "source": "flathub", "name": parts[1],
                                 "summary": parts[2] if len(parts) > 2 else "", "icon": parts[0],
                                 "installed": parts[0] in self.flat_installed()})
-        t = text.lower()
-        results.sort(key=lambda a: (a["name"].lower() != t, not a["name"].lower().startswith(t), a["source"] != "flathub"
+        picked = {pid for _c, apps in CATALOG for pid, *_ in apps}
+        results.sort(key=lambda a: (a["name"].lower() != t, not a["name"].lower().startswith(t), a["id"] not in picked,
+                                    a["source"] != "flathub"
                                     if " " in a["name"] else a["source"] == "flathub", a["name"].lower()))
         return results[:80]
 

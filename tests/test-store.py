@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(PKG, "lib"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["AUXO_LIB"] = os.path.join(PKG, "lib")
 os.environ["AUXO_HOME"] = tempfile.mkdtemp()
+os.environ["HOME"] = os.environ["AUXO_HOME"]
 import auxo_store  # noqa: E402
 from auxo_store import Store  # noqa: E402
 
@@ -28,6 +29,7 @@ def check(name, cond):
         print("  ✗", name)
 
 
+appstream = []
 state = {"void": {"firefox"}, "flat": {"com.discordapp.Discord": "Discord"}, "flathub": True}
 
 
@@ -42,7 +44,12 @@ def run(argv, timeout=60):
         return 0, "flathub\n" if state["flathub"] else ""
     if argv[:3] == ["flatpak", "list", "--app"]:
         return 0, "".join(f"{i}\t{n}\t1.0\n" for i, n in state["flat"].items())
+    if argv[:3] == ["flatpak", "update", "--appstream"]:
+        appstream.append(argv)
+        return 0, ""
     if argv[:2] == ["flatpak", "search"]:
+        if argv[-1].lower() not in "a launcher for minecraft prism":
+            return 0, "com.example.Other\tOther\tSomething about roblox\n"
         return 0, "org.prismlauncher.PrismLauncher\tPrism Launcher\tA launcher for Minecraft\n"
     return 1, ""
 
@@ -58,6 +65,12 @@ res = s.search("mine")
 names = [a["name"] for a in res]
 check("search: Void + Flathub, no -devel", "minetest" in names and "Prism Launcher" in names
       and "minetest-devel" not in names)
+check("search: Flathub's app list fetched first (flatpak search reads only a local copy), once a day",
+      len(appstream) == 1 and (s.search("mine") or True) and len(appstream) == 1)
+sob = s.search("roblox")
+check("search: the hand-picked apps match by name and description, first (Sober for 'roblox')",
+      [a["id"] for a in sob if a["source"] == "flathub"][:2] == ["org.vinegarhq.Sober", "org.vinegarhq.Vinegar"]
+      and s.search("SOBER")[0]["name"] == "Sober")
 check("search: installed flag from xbps [*]", [a for a in res if a["name"] == "firefox"][0]["installed"])
 check("Void install = pkexec xbps-install -Sy", s.command({"id": "gimp", "source": "void"}, "install", pkexec="pk")
       == ["pk", "xbps-install", "-Sy", "gimp"])
