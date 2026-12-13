@@ -4,15 +4,22 @@ import qs
 import qs.services
 
 // One notification: app icon, summary, body, actions. Click: the default action (or dismiss).
+// In the Windows and Mac layouts it's drawn as theirs are: Windows 11's grey card (the app's name small
+// and quiet above), macOS's frosted rounded one.
 Rectangle {
     id: card
     property var n: null
     property bool compact: false
-    implicitHeight: col.implicitHeight + 20
-    radius: Theme.radius
-    color: mouse.containsMouse ? Theme.bg3 : Theme.bg2
-    border.width: 1
-    border.color: n && n.urgency === 2 ? Theme.urgent : Theme.line
+    readonly property bool win: Config.layout === "windows" && !Theme.pixel
+    readonly property bool mac: Config.layout === "mac" && !Theme.pixel
+    implicitHeight: col.implicitHeight + (mac ? 24 : 20)
+    radius: win ? WinUI.radiusFlyout : mac ? 16 : Theme.radius
+    color: win ? (mouse.containsMouse ? Qt.rgba(0.2, 0.2, 0.2, 0.98) : Qt.rgba(0.17, 0.17, 0.17, 0.98))
+         : mac ? "transparent"
+         : mouse.containsMouse ? Theme.bg3 : Theme.bg2
+    border.width: mac ? 0 : 1
+    Glass { anchors.fill: parent; visible: card.mac; radius: card.radius }     // Liquid Glass
+    border.color: n && n.urgency === 2 ? Theme.urgent : win ? WinUI.strokeStrong : mac ? Qt.rgba(1, 1, 1, 0.12) : Theme.line
     Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
     MouseArea {
         id: mouse
@@ -25,23 +32,31 @@ Rectangle {
     }
     Image {
         id: icon
-        anchors { left: parent.left; top: parent.top; margins: 10 }
-width: 34; height: 34
+        anchors { left: parent.left; top: parent.top; margins: card.mac ? 12 : 10; topMargin: card.win ? 34 : card.mac ? 12 : 10 }
+        width: card.win ? 32 : 34; height: width
         source: card.n ? (card.n.image || (card.n.appIcon ? Quickshell.iconPath(card.n.appIcon, true) : "")) : ""
         visible: source != "" && status === Image.Ready
         fillMode: Image.PreserveAspectFit; asynchronous: true
     }
-    Icon { anchors.centerIn: icon; name: "bell"; size: 22; visible: !icon.visible; color: Theme.accent }
+    Icon { anchors.centerIn: icon; name: "bell"; size: 22; visible: !icon.visible; color: card.win || card.mac ? "#ffffff" : Theme.accent }
     Column {
         id: col
-        anchors { left: icon.right; leftMargin: 10; right: close.left; rightMargin: 6; top: parent.top; topMargin: 10 }
-spacing: 3
-        Row {
+        anchors { left: icon.right; leftMargin: card.mac ? 12 : 10; right: close.left; rightMargin: 6; top: parent.top
+                  topMargin: card.mac ? 12 : 10 }
+        spacing: 3
+        Row {   // the app's name (Windows: small and grey, on its own line above, across the card)
             spacing: 8
-            PText { text: card.n ? card.n.appName : ""; font.pixelSize: Theme.textS; color: Theme.accent }
+            x: card.win ? -icon.width - 10 : 0
+            PText { text: card.n ? card.n.appName : ""; font.pixelSize: card.win ? WinUI.caption : Theme.textS
+                    color: card.win ? WinUI.text2 : card.mac ? Qt.rgba(1, 1, 1, 0.55) : Theme.accent
+                    visible: !card.mac }
         }
-        PText { width: parent.width; text: card.n ? card.n.summary : ""; font.bold: true; font.pixelSize: Theme.text }
-        PText { width: parent.width; text: card.n ? card.n.body : ""; color: Theme.muted; font.pixelSize: Theme.textS + 1
+        Item { width: 1; height: card.win ? 6 : 0 }
+        PText { width: parent.width; text: card.n ? card.n.summary : ""; font.bold: true
+                font.pixelSize: card.win ? WinUI.body : card.mac ? 13 : Theme.text }
+        PText { width: parent.width; text: card.n ? card.n.body : ""
+                color: card.win ? WinUI.text2 : card.mac ? Qt.rgba(1, 1, 1, 0.82) : Theme.muted
+                font.pixelSize: card.win ? WinUI.body : card.mac ? 13 : Theme.textS + 1
                 wrapMode: Text.Wrap; maximumLineCount: card.compact ? 2 : 4; elide: Text.ElideRight
                 visible: text !== "" }
         Row {

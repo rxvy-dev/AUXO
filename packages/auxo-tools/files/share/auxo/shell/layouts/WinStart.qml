@@ -85,16 +85,18 @@ PanelWindow {
 
     MouseArea { anchors.fill: parent; onClicked: Shell.start = false }
 
-    Panel {
+    SoftShadow { anchors.fill: card; radius: card.radius; visible: !Theme.pixel; opacity: card.opacity }
+    Rectangle {
         id: card
-        width: Math.min(parent.width - 24, 660)
-        height: Math.min(parent.height - 24, 720)
+        width: Math.min(parent.width - 24, 642)
+        height: Math.min(parent.height - 24, 726)
         x: (parent.width - width) / 2
         y: parent.height - height - 12 + (Shell.start ? 0 : 40)
         radius: Theme.pixel ? 0 : 8
         // Windows 11's own greys (acrylic), not Auxo's tinted panel; light mode: its light greys
         readonly property bool lightUI: Theme.bg.hslLightness > 0.5
-        color: Theme.pixel ? Theme.bg : lightUI ? Qt.rgba(0.95, 0.95, 0.95, 0.94) : Qt.rgba(0.125, 0.125, 0.125, 0.93)
+        color: Theme.pixel ? Theme.bg : lightUI ? Qt.rgba(0.95, 0.95, 0.95, 0.94) : WinUI.flyout
+        border.width: 1; border.color: Theme.pixel ? Theme.line : WinUI.strokeStrong
         opacity: Shell.start ? 1 : 0
         Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.fade } }
@@ -113,7 +115,7 @@ PanelWindow {
                 anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
                 width: parent.width - 2 * parent.radius; height: 2; color: Theme.accent
             }
-            Icon { id: sicon; name: "search"; size: 16; color: Theme.muted
+            Icon { id: sicon; name: "search"; size: 16; color: WinUI.text2
                    anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } }
             TextInput {
                 id: search
@@ -124,7 +126,7 @@ PanelWindow {
                 Keys.onEscapePressed: Shell.start = false
                 Keys.onReturnPressed: if (win.pinned[0]) win.go(() => Apps.launch(win.pinned[0]))
                 PText { visible: !search.text; anchors.verticalCenter: parent.verticalCenter
-                        text: "Search for apps, settings, and documents"; color: Theme.muted; font.pixelSize: Theme.text - 1 }
+                        text: "Search for apps, settings, and documents"; color: WinUI.text2; font.pixelSize: Theme.text - 1 }
             }
         }
 
@@ -162,8 +164,8 @@ PanelWindow {
                     Rectangle {
                         id: rec
                         required property var modelData
-                        width: (recGrid.width - 8) / 2; height: 56; radius: Theme.radius
-                        color: rm.containsMouse ? Theme.hover : "transparent"
+                        width: (recGrid.width - 8) / 2; height: 56; radius: WinUI.radius
+                        color: rm.containsMouse ? WinUI.subtleHover : "transparent"
                         Item {
                             id: ri; width: 32; height: 32
                             anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
@@ -175,7 +177,7 @@ PanelWindow {
                         Column {
                             anchors { left: ri.right; leftMargin: 12; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             PText { width: parent.width; text: rec.modelData.t; font.pixelSize: Theme.textS + 1; font.weight: Font.Medium }
-                            PText { width: parent.width; text: rec.modelData.s; font.pixelSize: Theme.textS - 1; color: Theme.muted }
+                            PText { width: parent.width; text: rec.modelData.s; font.pixelSize: Theme.textS - 1; color: WinUI.text2 }
                         }
                         MouseArea {
                             id: rm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -188,7 +190,7 @@ PanelWindow {
             PText {
                 visible: win.recommended.length === 0
                 anchors { top: recHead.bottom; topMargin: 24; horizontalCenter: parent.horizontalCenter }
-                text: "The files you open and the apps you use will show up here."; color: Theme.muted; font.pixelSize: Theme.textS
+                text: "The files you open and the apps you use will show up here."; color: WinUI.text2; font.pixelSize: Theme.textS
             }
         }
 
@@ -213,8 +215,8 @@ PanelWindow {
                             anchors.verticalCenter: parent.verticalCenter; font.weight: Font.DemiBold; color: Theme.fg }
                     Rectangle {
                         visible: !!row.modelData.app
-                        anchors.fill: parent; radius: Theme.radius
-                        color: am.containsMouse ? Theme.hover : "transparent"
+                        anchors.fill: parent; radius: WinUI.radius
+                        color: am.containsMouse ? WinUI.subtleHover : "transparent"
                         Image { id: ai; width: 28; height: 28; asynchronous: true; sourceSize: Qt.size(56, 56)
                                 anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                                 source: row.modelData.app ? Quickshell.iconPath(row.modelData.app.icon, "application-x-executable") : "" }
@@ -235,13 +237,13 @@ PanelWindow {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1 }
             height: 64
             radius: card.radius
-            color: Theme.pixel ? Theme.alpha(Theme.bg2, 0.7) : card.lightUI ? Qt.rgba(0.93, 0.93, 0.93, 0.95) : Qt.rgba(0.1, 0.1, 0.1, 0.6)
+            color: Theme.pixel ? Theme.alpha(Theme.bg2, 0.7) : card.lightUI ? Qt.rgba(0.93, 0.93, 0.93, 0.95) : WinUI.footer
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: parent.radius; color: parent.color }
-            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.alpha(Theme.fg, 0.08) }
+            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: WinUI.divider }
             Rectangle {
                 anchors { left: parent.left; leftMargin: 40; verticalCenter: parent.verticalCenter }
-                width: you.implicitWidth + 20; height: 44; radius: Theme.radius
-                color: um.containsMouse ? Theme.hover : "transparent"
+                width: you.implicitWidth + 20; height: 44; radius: WinUI.radius
+                color: um.containsMouse ? WinUI.subtleHover : "transparent"
                 Row {
                     id: you
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
@@ -288,9 +290,9 @@ PanelWindow {
         Rectangle {
             visible: h.button !== ""
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            width: bl.implicitWidth + 24; height: 28; radius: Theme.radiusSmall
-            color: bm.containsMouse ? Theme.alpha(Theme.fg, 0.12) : Theme.alpha(Theme.fg, 0.06)
-            border.width: 1; border.color: Theme.alpha(Theme.fg, 0.08)
+            width: bl.implicitWidth + 24; height: 28; radius: WinUI.radius
+            color: bm.pressed ? WinUI.controlDown : bm.containsMouse ? WinUI.controlHover : WinUI.control
+            border.width: 1; border.color: WinUI.stroke
             PText { id: bl; anchors.centerIn: parent; font.pixelSize: Theme.textS
                     text: h.arrowFirst ? h.arrow + "  " + h.button : h.button + "  " + h.arrow }
             MouseArea { id: bm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: h.pressed() }
@@ -303,8 +305,8 @@ PanelWindow {
         property var app
         Rectangle {
             anchors { fill: parent; margins: 3 }
-            radius: Theme.radius
-            color: tm.containsMouse ? Theme.hover : "transparent"
+            radius: WinUI.radius
+            color: tm.containsMouse ? WinUI.subtleHover : "transparent"
             scale: tm.pressed ? 0.95 : 1
             Behavior on scale { NumberAnimation { duration: Theme.fast } }
             Image { id: ti; width: 36; height: 36; asynchronous: true; sourceSize: Qt.size(72, 72)

@@ -61,9 +61,11 @@ Sheet {
                         Rectangle {   // rounded: a frosted circle, the chosen one in your accent (pixel look: a solid block)
                             anchors.fill: parent
                             radius: Theme.pixel ? 0 : width / 2
-                            color: hot ? (Theme.pixel ? Theme.fg : Theme.accent) : Theme.alpha(Theme.bg2, Theme.panelAlpha)
-                            border.width: Theme.stroke; border.color: hot ? (Theme.pixel ? Theme.fg : Theme.accent) : Theme.panelLine
+                            readonly property bool glass: Config.layout === "mac" && !Theme.pixel && !hot   // Liquid Glass
+                            color: hot ? (Theme.pixel ? Theme.fg : Theme.accent) : glass ? "transparent" : Theme.alpha(Theme.bg2, Theme.panelAlpha)
+                            border.width: glass ? 0 : Theme.stroke; border.color: hot ? (Theme.pixel ? Theme.fg : Theme.accent) : Theme.panelLine
                             Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
+                            Glass { anchors.fill: parent; radius: parent.radius; visible: parent.glass }
                             Rectangle { visible: hot && Theme.pixel; width: parent.width; height: 6; color: Theme.accent }
                         }
                         Icon { anchors.centerIn: parent; name: modelData.icon; size: 34

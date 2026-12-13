@@ -79,6 +79,56 @@ def colors(accent=None):
     return c
 
 
+SHELL_JSON = os.path.expanduser("~/.config/auxo/shell.json")
+
+
+def shell_layout():
+    """The shell's layout: bar | auxo | windows | mac | retro (~/.config/auxo/shell.json)."""
+    try:
+        with open(SHELL_JSON, encoding="utf-8") as f:
+            return str(json.load(f).get("layout", "") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def mac_glass():
+    """The Mac style's Liquid Glass, for apps: {alpha, tinted, shine} from Settings → Windows & bar →
+    Liquid Glass, when you're in the Mac style on Hyprland (which frosts what shows through a see-through
+    window). Anywhere else None: nothing would blur behind the glass, so windows stay solid."""
+    if shell_layout() != "mac" or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return None
+    g = {}
+    try:
+        with open(PALETTE, encoding="utf-8") as f:
+            g = json.load(f).get("glass") or {}
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        see, shine = float(g.get("see", 0.58)), float(g.get("shine", 0.42))
+    except (TypeError, ValueError):
+        see, shine = 0.58, 0.42
+    return {"alpha": round(max(0.15, min(0.96, 1 - see)), 3), "tinted": bool(g.get("tinted")),
+            "shine": max(0.0, min(1.0, shine))}
+
+
+def glass_qss(g, accent="#0a84ff"):
+    """Menus, drop-downs and tooltips as Liquid Glass (macOS 26): see-through, rounded, a bright rim."""
+    if not g:
+        return ""
+    a, rim = g["alpha"], round(0.12 + 0.22 * g["shine"], 3)
+    body = f"rgba(30,30,33,{a})" if not g["tinted"] else f"rgba(34,30,36,{min(0.96, a + 0.1)})"
+    return f"""
+    QMenu {{ background: {body}; border: 1px solid rgba(255,255,255,{rim}); border-radius: 14px; padding: 5px; }}
+    QMenu::item {{ padding: 6px 26px 6px 12px; border-radius: 8px; background: transparent; color: #ffffff; }}
+    QMenu::item:selected {{ background: {accent}; color: #ffffff; }}
+    QMenu::separator {{ height: 1px; background: rgba(255,255,255,0.12); margin: 5px 10px; }}
+    QComboBox QAbstractItemView {{ background: {body}; border: 1px solid rgba(255,255,255,{rim}); border-radius: 14px; }}
+    QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selected {{ background: {accent};
+                                                                                            color: #ffffff; }}
+    QToolTip {{ background: {body}; color: #ffffff; border: 1px solid rgba(255,255,255,{rim}); border-radius: 10px; }}
+    """
+
+
 def rgba(hex_color, a):
     h = hex_color.lstrip("#")
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -311,7 +361,7 @@ def qss(c=None, accent=None):
     QMenuBar {{ background: {bg}; border-bottom: 1px solid {line}; padding: 2px 6px; }}
     QMenuBar::item {{ background: transparent; padding: 6px 12px; border-radius: 8px; }}
     QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {bg3}; }}
-    """
+    """ + glass_qss(mac_glass(), a)
 
 
 def tag(text):

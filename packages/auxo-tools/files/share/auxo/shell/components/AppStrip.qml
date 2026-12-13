@@ -12,6 +12,7 @@ Row {
     property int cell: 44
     property bool magnify: false        // the Mac dock: icons grow under the mouse
     property bool mac: false            // the Mac dock: no tiles, a dot under open apps, a name label on hover
+    property bool win: false            // the Windows taskbar: Windows 11's square hover, and its pill under open apps
     property bool vertical: false
     property var barWindow: null
     property real mouseX: -1000
@@ -57,8 +58,9 @@ Row {
             Rectangle {
                 visible: !strip.mac
                 anchors.fill: parent
-                radius: Theme.radius
-                color: am.containsMouse ? Theme.bg3 : cellItem.focused ? Theme.alpha(Theme.accent, 0.14) : "transparent"
+                radius: strip.win ? WinUI.radius : Theme.radius
+                color: strip.win ? (am.pressed ? WinUI.subtleDown : am.containsMouse || cellItem.focused ? WinUI.subtleHover : "transparent")
+                                 : am.containsMouse ? Theme.bg3 : cellItem.focused ? Theme.alpha(Theme.accent, 0.14) : "transparent"
                 Behavior on color { ColorAnimation { duration: Theme.fast; easing.type: Theme.fade } }
             }
             Image {
@@ -94,10 +96,10 @@ Row {
             }
             Rectangle {
                 visible: !strip.mac && cellItem.open
-                anchors { bottom: parent.bottom; bottomMargin: 1; horizontalCenter: parent.horizontalCenter }
-height: 3; radius: 1
-                width: cellItem.focused ? 18 : 6
-                color: cellItem.focused ? Theme.accent : Theme.muted
+                anchors { bottom: parent.bottom; bottomMargin: strip.win ? 2 : 1; horizontalCenter: parent.horizontalCenter }
+                height: 3; radius: strip.win ? 1.5 : 1
+                width: cellItem.focused ? (strip.win ? 16 : 18) : 6
+                color: cellItem.focused ? (strip.win ? WinUI.accent : Theme.accent) : (strip.win ? WinUI.text3 : Theme.muted)
                 Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
             }
             MouseArea {

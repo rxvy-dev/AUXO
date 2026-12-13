@@ -329,7 +329,7 @@ def _glass_hypr(look):
             f"        brightness = {round(1.0 + 0.14 * g['shine'] - (0.06 if g['tinted'] else 0), 3)}\n"
             f"        contrast = {round(1.0 + 0.06 * g['shine'], 3)}\n"
             f"        noise = {0.03 if g['tinted'] else 0.015}\n"
-            f"        popups = true\n    }}\n}}\n")
+            f"        popups = true\n        popups_ignorealpha = 0.12\n    }}\n}}\n")
 
 
 def _swayish(look, wm):

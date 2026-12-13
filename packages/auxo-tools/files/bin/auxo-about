@@ -230,12 +230,16 @@ def main(argv):
 
     if style == "mac":
         # ── About This Mac (macOS 15): a small glass window, the device, its name, the specs, More Info…
+        # Liquid Glass (on Hyprland in the Mac style): as see-through as you set it; Hyprland frosts the desktop behind
+        glass = U.mac_glass()
         w = QWidget()
         w.setWindowTitle("About This PC")
         w.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         w.setFixedSize(300, 520 + (16 if i["serial"] else 0))
         w.setStyleSheet(f"""
-            QWidget#mac {{ background: rgba(38,38,42,0.86); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; }}
+            QWidget#mac {{ background: rgba(38,38,42,{glass["alpha"] if glass else 0.86});
+                           border: 1px solid rgba(255,255,255,{round(0.14 + 0.18 * glass["shine"], 3) if glass else 0.14});
+                           border-radius: 16px; }}
             QLabel {{ color: #f2f2f4; font-family: Inter; background: transparent; }}
             QLabel#name {{ font-size: 21px; font-weight: 700; }}
             QLabel#sub, QLabel#k, QLabel#foot {{ color: rgba(235,235,245,0.55); }}

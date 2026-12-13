@@ -1,5 +1,32 @@
 # Changelog
 
+## 5.10.3
+
+### The Windows and Mac styles, closer to the real thing
+- **The Windows style is Windows 11's taskbar**: Windows 11's sizes and greys, the Search pill, Task View,
+  your apps with the small pill under the open ones, hidden icons behind the ^, and network, sound and battery
+  in one button. The clock and date (in your language's format) sit next to the bell.
+- **Windows 11's quick settings** (network, sound and battery on the taskbar, or Windows + A): toggle tiles
+  with their names underneath (Wi-Fi, Bluetooth, Airplane mode, Energy saver, Night light, Do not disturb;
+  the › lists networks), thin sliders for brightness and volume, and the battery and Settings along the bottom.
+- **Windows 11's notification center** (the clock, or Windows + N): your notifications on top, today's date
+  and the month underneath. Notifications and pop-ups look like Windows 11's too.
+- **Start** in Windows 11's colours, corners and buttons.
+- **The Mac style's Control Center is macOS's**: Wi-Fi, Bluetooth and the microphone together, Focus,
+  Night Shift and a screenshot, Display and Sound sliders, and what's playing.
+- **Every menu and panel in the Mac style is Liquid Glass**: Control Center, the menu bar's menus and
+  right-click menus, Spotlight, the power menu, notifications, the dock. They're see-through with a rim
+  that catches the light. Hyprland now frosts even the faintest parts, so turning See-through up
+  (Settings → Windows & bar → Liquid Glass) still blurs.
+- **Apps are Liquid Glass in the Mac style too**: About This PC and Auxo Settings let the desktop show
+  through, frosted, as see-through as you set it, and every app's menus, drop-downs and tooltips do the
+  same. (Hyprland only: elsewhere nothing would blur behind them, so they stay solid.)
+- **Auxo Settings follows the style**: Windows 11's Settings in the Windows style (you at the top, "Find a
+  setting", the accent pill), macOS's System Settings in the Mac style (search on top, a coloured tile for
+  every page). It changes as soon as you switch styles.
+- More of Tabler's icons in the shell (Bluetooth, airplane, leaf, Task View…); `branding/gen-tabler-subset.py`
+  rebuilds the icon font from the icons the shell names.
+
 ## 5.10.2
 
 ### Games on low-end PCs and laptops

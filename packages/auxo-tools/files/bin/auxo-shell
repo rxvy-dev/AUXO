@@ -7,7 +7,8 @@
 #   auxo-shell startmenu       the Start menu (Windows and retro layouts)
 #   auxo-shell launchpad       Launchpad (Mac layout)
 #   auxo-shell search TEXT     open it with TEXT typed
-#   auxo-shell control         quick settings + notifications
+#   auxo-shell control         quick settings (+ notifications, except in the Windows layout)
+#   auxo-shell notifs          the Windows layout's notification center and calendar
 #   auxo-shell power | wallpapers | screenshot | close
 #   auxo-shell osd volume|brightness|mic
 #   auxo-shell dnd             Do Not Disturb on/off
@@ -55,12 +56,12 @@ case "${1:-start}" in
     ;;
   startmenu)
     qs_run ipc call shell start ;;
-  launcher|launchpad|control|power|wallpapers|screenshot|close|dnd|layout|sound)
+  launcher|launchpad|control|notifs|power|wallpapers|screenshot|close|dnd|layout|sound)
     qs_run ipc call shell "$1" ;;
   search|osd|output)
     qs_run ipc call shell "$1" "${2:-}" ;;
   -h|--help|help)
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
   *)
     echo "auxo-shell: unknown command '$1' (auxo-shell --help)" >&2; exit 2 ;;
 esac

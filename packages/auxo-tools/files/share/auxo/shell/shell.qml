@@ -61,7 +61,10 @@ ShellRoot {
     LazyLoader { active: Config.layout === "mac"; Launchpad {} }
     Occasion {}
     AxoBuddy {}
-    LazyLoader { active: Config.layout !== "auxo"; ControlPopup { top: Config.layout === "mac" || (Config.layout === "bar" && Config.barPosition === "top") } }
+    LazyLoader { active: Config.layout === "bar" || Config.layout === "retro"; ControlPopup { top: Config.layout === "bar" && Config.barPosition === "top" } }
+    LazyLoader { active: Config.layout === "windows"; WinQuick {} }      // Windows 11's quick settings
+    LazyLoader { active: Config.layout === "windows"; WinNotify {} }     // ... and its notification center + calendar
+    LazyLoader { active: Config.layout === "mac"; MacControl {} }        // macOS's Control Center
     LazyLoader { active: Config.layout !== "auxo"; Toasts { } }
 
     Launcher {}
@@ -86,6 +89,7 @@ ShellRoot {
         function dnd(): bool { Notifs.dnd = !Notifs.dnd; return Notifs.dnd }
         function layout(): string { return Config.layout }
         function start(): void { Shell.toggleStart() }
+        function notifs(): void { Shell.toggleNotifs() }
         function ask(): void { Shell.closeAll(); Shell.launcherText = "?"; Shell.launcher = true }
         function debug(): string { return "apps=" + Apps.all.length + " recent=" + Apps.recent.length + " ids=" + Apps.all.slice(0, 6).map(a => a.id).join(",") }
     }

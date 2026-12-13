@@ -282,7 +282,7 @@ check("logo pixels: 36×22, every block character decoded", len(bits) == 22 and 
 shell_dir = f"{PKG}/share/auxo/shell"
 check("launch buttons show the real Auxo mark (island, Start, Mac menu)",
       "AuxoLogo" in open(f"{shell_dir}/island/Island.qml").read()
-      and "logo: true" in open(f"{shell_dir}/layouts/WindowsBar.qml").read()
+      and "AuxoLogo" in open(f"{shell_dir}/layouts/WindowsBar.qml").read()
       and "AuxoLogo" in open(f"{shell_dir}/layouts/MacBar.qml").read()
       and "M16 112" in open(f"{PKG}/share/pixmaps/auxo-logo.svg").read()
       and "PathLine { x: 64 * logo.k; y: 22 * logo.k }" in open(f"{shell_dir}/components/AuxoLogo.qml").read())
@@ -555,7 +555,7 @@ check("the Mac menu: About This PC opens it; separators and shortcuts like the A
       "auxo-about --mac" in _mb and '{ t: "About This PC", icon: "info-box", run: () => bar.about() }' in _mb
       and '{ sep: true }' in _mb and 'key: "⌘L"' in _mb)
 check("the Windows style: right-click Start for the quick-link menu, System = About",
-      "auxo-about --windows" in _wb and "acceptedButtons: Qt.RightButton" in _wb and '"Shut down or sign out"' in _wb)
+      "auxo-about --windows" in _wb and "Qt.RightButton" in _wb and "onRightClicked" in _wb and '"Shut down or sign out"' in _wb)
 check("menus look like the style around them (macOS / Windows 11 / Auxo), with separators and shortcuts",
       'look === "mac"' in _menu and 'look === "windows"' in _menu and "row.sep" in _menu and "modelData.key" in _menu)
 # Liquid Glass (5.10.2)
@@ -567,9 +567,60 @@ check("…written for Hyprland (blur size, shine as vibrancy), sourced only by t
       "size = 12" in _gh and "vibrancy = 0.7" in _gh and "look-glass-hyprland.conf" in _LK.generate(_LK.DEFAULTS, "blood")
       and "source = ~/.config/auxo/look-glass-hyprland.conf" in open(f"{PKG}/share/auxo/rices/hyprland-mac/hypr/style.conf").read()
       and "source = ~/.config/auxo/look-glass" not in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read())
+_glassq = open(f"{PKG}/share/auxo/shell/components/Glass.qml").read()
 check("…and the shell's glass follows it (menu bar, dock, panels)",
       "glassAlpha" in open(f"{PKG}/share/auxo/shell/Theme.qml").read() and "Theme.glassAlpha" in _mb
-      and "Theme.glassShine" in open(f"{PKG}/share/auxo/shell/layouts/MacDock.qml").read())
+      and "Theme.glassAlpha" in _glassq and "Theme.glassShine" in _glassq
+      and "Glass {" in open(f"{PKG}/share/auxo/shell/layouts/MacDock.qml").read())
+# 5.10.3: every Mac menu and panel is Liquid Glass; Windows gets Windows 11's quick settings and notification center
+_shq = open(f"{PKG}/share/auxo/shell/shell.qml").read()
+check("the Mac style: Control Center, panels, menus, notifications and the power menu are all Liquid Glass",
+      all("Glass {" in open(f"{PKG}/share/auxo/shell/{f}").read()
+          for f in ("layouts/MacControl.qml", "components/Panel.qml", "components/Menu.qml", "components/NotifCard.qml",
+                    "overlays/PowerMenu.qml"))
+      and 'Config.layout === "mac"; MacControl' in _shq)
+check("…see-through enough to blur: Hyprland frosts the faint parts too (not only what's 30% opaque)",
+      "ignorealpha 0.12" in open(f"{PKG}/share/auxo/rices/hyprland-mac/hypr/style.conf").read()
+      and "popups_ignorealpha = 0.12" in _LK._glass_hypr(_LK.DEFAULTS))
+_mg_env = {k: os.environ.get(k) for k in ("HYPRLAND_INSTANCE_SIGNATURE", "HOME")}
+try:
+    _mg_home = tempfile.mkdtemp()
+    os.makedirs(f"{_mg_home}/.config/auxo")
+    with open(f"{_mg_home}/.config/auxo/shell.json", "w") as f:
+        json.dump({"layout": "mac"}, f)
+    with open(f"{_mg_home}/.config/auxo/palette.json", "w") as f:
+        json.dump({"glass": {"see": 0.7, "shine": 0.5, "tinted": False}}, f)
+    os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "test"
+    _mg = subprocess.run([sys.executable, "-c", "import auxo_ui as U, json; print(json.dumps(U.mac_glass()))"],
+                         capture_output=True, text=True, env={**os.environ, "HOME": _mg_home, "PYTHONPATH": f"{PKG}/lib"}).stdout
+    _mg2 = subprocess.run([sys.executable, "-c", "import auxo_ui as U, json; print(json.dumps(U.mac_glass()))"],
+                          capture_output=True, text=True, env={**os.environ, "HOME": _mg_home, "PYTHONPATH": f"{PKG}/lib",
+                                                               "HYPRLAND_INSTANCE_SIGNATURE": ""}).stdout
+finally:
+    for k, v in _mg_env.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+check("apps' Liquid Glass: as see-through as you set it, on Hyprland in the Mac style; solid anywhere else",
+      json.loads(_mg or "null") == {"alpha": 0.3, "tinted": False, "shine": 0.5} and json.loads(_mg2 or "0") is None
+      and "glass_qss(mac_glass()" in open(f"{PKG}/lib/auxo_ui.py").read())
+check("the Windows style: Windows 11's quick settings (Windows + A) and notification center (the clock, Windows + N)",
+      'Config.layout === "windows"; WinQuick' in _shq and 'Config.layout === "windows"; WinNotify' in _shq
+      and "Shell.toggleNotifs()" in _wb and "function notifs()" in _shq
+      and "bind = $mod, N, exec, auxo-shell notifs" in open(f"{PKG}/share/auxo/rices/hyprland-win/hypr/style.conf").read())
+import auxo_os_look as _OSL  # noqa: E402
+check("Settings dresses as Windows 11 or macOS's System Settings, following the style",
+      "38px" in _OSL.qss("windows", auxo_ui.colors()) and "#2a2a2c" in _OSL.qss("mac", auxo_ui.colors())
+      and _OSL.qss("", auxo_ui.colors()) == "" and "OS.flavor()" in open(f"{PKG}/bin/auxo-settings").read())
+_icq = open(f"{PKG}/share/auxo/shell/Icons.qml").read()
+_need = {int(h, 16) for h in re.findall(r'"\\u([0-9a-f]{4})"', _icq[_icq.index("var line"):_icq.index("var map")])}
+try:
+    from fontTools.ttLib import TTFont as _TT  # noqa: E402
+    check("every rounded-look icon the shell names is in the icon font",
+          bool(_need) and _need <= set(_TT(f"{PKG}/share/fonts/auxo/TablerIcons-Auxo.ttf").getBestCmap()))
+except ImportError:
+    print("  (fontTools isn't installed: the icon font check is skipped)")
 import auxo_apps as _AA  # noqa: E402
 check("Discord comes as Vesktop (Discord with Vencord); Discord's own app is still there by name",
       _AA.APP_BUNDLES["discord"][1] == ["vesktop"] and _AA.FLATPAK_APPS["vesktop"] == "dev.vencord.Vesktop"

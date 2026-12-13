@@ -39,11 +39,12 @@ PopupWindow {
         transformOrigin: menu.above ? Item.Bottom : Item.Top
         Panel { anchors.fill: parent; visible: !menu.mac && !menu.win; radius: Theme.pixel ? 0 : 14 }
         SoftShadow { anchors.fill: parent; visible: menu.mac || menu.win; radius: face.radius }
+        Glass { anchors.fill: parent; visible: menu.mac; radius: face.radius }     // the Mac layout: Liquid Glass
         Rectangle {
             id: face
             anchors.fill: parent
-            visible: menu.mac || menu.win
-            radius: menu.mac ? 10 : 8
+            visible: menu.win
+            radius: menu.mac ? 14 : 8
             color: menu.mac ? (menu.lightUI ? Qt.rgba(0.97, 0.97, 0.97, Math.max(0.55, Theme.glassAlpha + 0.2))
                                             : Qt.rgba(0.16, 0.16, 0.17, Math.max(0.55, Theme.glassAlpha + 0.2)))
                             : (menu.lightUI ? Qt.rgba(0.98, 0.98, 0.98, 0.97) : Qt.rgba(0.17, 0.17, 0.17, 0.97))

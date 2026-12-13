@@ -13,11 +13,15 @@ Item {
     property bool shadow: true
     readonly property int barHeight: title !== "" && Theme.pixel ? 30 : 0
     default property alias content: inner.data
+    // the Mac layout: every panel is Liquid Glass
+    readonly property bool liquid: Config.layout === "mac" && !Theme.pixel
 
     SoftShadow { anchors.fill: parent; visible: panel.shadow; radius: panel.radius }
+    Glass { anchors.fill: parent; visible: panel.liquid; radius: panel.radius }
     Rectangle {
         id: face
         anchors.fill: parent
+        visible: !panel.liquid
         radius: panel.radius
         color: Theme.alpha(Theme.bg, panel.fill)
         border.width: Theme.stroke

@@ -18,19 +18,20 @@ import sys
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 
 try:
-    from PyQt6.QtCore import Qt, QProcess, QTimer, QRectF, QSize
+    from PyQt6.QtCore import Qt, QFileSystemWatcher, QProcess, QTimer, QRectF, QSize
     from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
     from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFileDialog,
                                  QFontComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                  QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
-                                 QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QTextBrowser,
-                                 QToolButton, QVBoxLayout, QWidget)
+                                 QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget, QStyledItemDelegate,
+                                 QTextBrowser, QToolButton, QVBoxLayout, QWidget)
 except ImportError:
     print("auxo-settings needs PyQt6: sudo xbps-install python3-pyqt6 python3-pyqt6-widgets", file=sys.stderr)
     sys.exit(1)
 
 from auxo_accents import ACCENTS, DEFAULT, SCENES, scene_file  # noqa: E402
 import auxo_ui as U  # noqa: E402
+import auxo_os_look as OS  # noqa: E402
 import auxo_look  # noqa: E402
 from auxo_desktops import DESKTOPS, HYPR_STYLES, KERNELS, SHELLS  # noqa: E402
 
@@ -415,6 +416,10 @@ class Settings(QMainWindow):
         self.apply_timer.timeout.connect(self._flush_look)
 
         central = QWidget()
+        central.setObjectName("central")
+        # Liquid Glass (the Mac style on Hyprland) needs a see-through window; every other look paints it solid
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         outer = QVBoxLayout(central)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -431,6 +436,7 @@ class Settings(QMainWindow):
             self._building = idx
             page = getattr(self, build)()
             it = QListWidgetItem(U.qicon(icon, 18, U.colors()["muted"]), "  " + name)
+            it.setData(Qt.ItemDataRole.UserRole, icon)
             it.setSizeHint(QSize(200, 46))
             self.nav.addItem(it)
             scroll = QScrollArea()
@@ -443,7 +449,9 @@ class Settings(QMainWindow):
         self.nav.setCurrentRow(0)
         side = QVBoxLayout()
         side.setContentsMargins(0, 0, 0, 0)
+        self.side_lay = side
         brand = QWidget()
+        self.brand = brand
         brand.setObjectName("brand")
         bl = QHBoxLayout(brand)
         bl.setContentsMargins(18, 22, 18, 14)
@@ -475,12 +483,60 @@ class Settings(QMainWindow):
         sl = QVBoxLayout(sw)
         sl.setContentsMargins(14, 0, 14, 10)
         sl.addWidget(self.search)
+        self.sw, self.sw_lay = sw, sl
         side.addWidget(sw)
         side.addWidget(self.nav, 1)
+        self.nav.setMouseTracking(True)
+        # Windows 11 / macOS: the app's name at the top, and you (your picture, your name)
+        self.ostitle = QWidget()
+        self.ostitle.setObjectName("ostitle")
+        tl = QHBoxLayout(self.ostitle)
+        tl.setContentsMargins(18, 14, 18, 6)
+        self.ostitle_icon = QLabel()
+        self.ostitle_icon.setPixmap(U.pixel_logo(16))
+        tl.addWidget(self.ostitle_icon)
+        ttext = QLabel("Settings")
+        ttext.setObjectName("ostitletext")
+        tl.addWidget(ttext, 1)
+        self.oswho = QWidget()
+        self.oswho.setObjectName("oswho")
+        wl = QHBoxLayout(self.oswho)
+        wl.setContentsMargins(18, 10, 18, 14)
+        wl.setSpacing(12)
+        self.oswho_pic = QLabel()
+        wl.addWidget(self.oswho_pic)
+        wt = QVBoxLayout()
+        wt.setSpacing(0)
+        me = os.environ.get("USER") or os.path.basename(HOME)
+        try:
+            import pwd
+            me = (pwd.getpwnam(me).pw_gecos.split(",")[0] or me)
+        except (KeyError, ImportError):
+            pass
+        self.me = me[:1].upper() + me[1:]
+        who = QLabel(self.me)
+        who.setObjectName("oswhoname")
+        wt.addWidget(who)
+        self.oswho_sub = QLabel("Local account")
+        self.oswho_sub.setObjectName("muted")
+        wt.addWidget(self.oswho_sub)
+        wl.addLayout(wt, 1)
+        self.ostitle.hide()
+        self.oswho.hide()
+        self._flavor = None
+        # the look follows the shell's layout (auxo-tweak style …), even while Settings is open
+        self.shell_watch = QFileSystemWatcher([p for p in (OS.SHELL_JSON, os.path.dirname(OS.SHELL_JSON)) if os.path.exists(p)], self)
+        self.shell_timer = QTimer(self, singleShot=True, interval=250)
+        self.shell_timer.timeout.connect(self.restyle)
+        self.shell_watch.fileChanged.connect(lambda _p: (self.shell_timer.start(),
+                                                          os.path.exists(OS.SHELL_JSON) and OS.SHELL_JSON not in self.shell_watch.files()
+                                                          and self.shell_watch.addPath(OS.SHELL_JSON)))
+        self.shell_watch.directoryChanged.connect(lambda _p: self.shell_timer.start())
         give = QLabel('<a href="https://terryfox.org/?form=GENERAL" style="color:#ff8a92;text-decoration:none">'
                       '♥ Auxo supports cancer research</a>')
         give.setOpenExternalLinks(True)
         give.setObjectName("give")
+        self.give = give
         side.addWidget(give)
         sidew = QWidget()
         sidew.setObjectName("side")
@@ -517,6 +573,12 @@ class Settings(QMainWindow):
         a, line, bg, bg2 = c["accent"], c["line"], c["bg"], c["bg2"]
         if hasattr(self, "brand_logo"):
             self.brand_logo.setPixmap(U.pixel_logo(36))
+        fl = OS.flavor()
+        if hasattr(self, "side_lay") and fl != self._flavor:
+            self.arrange(fl)
+        if fl and hasattr(self, "oswho_pic"):
+            self.oswho_pic.setPixmap(OS.avatar(64 if fl == "windows" else 40, a, self.me))
+            self.nav.setItemDelegate(OS.nav_delegate(fl, a, self.nav))
         self.setStyleSheet(U.qss(c) + f"""
             #brand, #give, #searchwrap {{ background: {bg}; }}
             QLabel#brandname {{ font-size: 14pt; font-weight: 600; }}
@@ -530,7 +592,29 @@ class Settings(QMainWindow):
             #activity {{ background: {bg}; border-top: 1px solid {line}; }}
             #status {{ color: {c["muted"]}; background: transparent; }}
             #log {{ background: {bg}; border: none; border-top: 1px solid {line}; }}
-        """)
+        """ + OS.qss(fl, c, U.mac_glass()))
+
+    def arrange(self, fl):
+        """The sidebar as Auxo, Windows 11 (title, you, search) or macOS (search, you) lays it out."""
+        self._flavor = fl
+        lay = self.side_lay
+        while lay.count():
+            lay.takeAt(0)
+        order = {"windows": [self.ostitle, self.oswho, self.sw, self.nav, self.give],
+                 "mac": [self.sw, self.oswho, self.nav, self.give]}.get(fl, [self.brand, self.sw, self.nav, self.give])
+        for w in (self.brand, self.ostitle, self.oswho):
+            w.setVisible(w in order)
+        for w in order:
+            lay.addWidget(w, 1 if w is self.nav else 0)
+        self.search.setPlaceholderText({"windows": "Find a setting", "mac": "Search"}.get(fl, "Search settings…"))
+        self.sw_lay.setContentsMargins(*({"windows": (18, 4, 18, 14), "mac": (12, 14, 12, 8)}.get(fl, (14, 0, 14, 10))))
+        self.oswho_sub.setText("Local account" if fl == "windows" else "Auxo account")
+        self.nav.setFixedWidth({"windows": 300, "mac": 236}.get(fl, 220))
+        if not fl:
+            self.nav.setItemDelegate(QStyledItemDelegate(self.nav))
+        for i in range(self.nav.count()):
+            it = self.nav.item(i)
+            it.setSizeHint(QSize(200, {"windows": 38, "mac": 32}.get(fl, 46)))
 
     # ── helpers ──
     def heading(self, lay, title, sub=None):
