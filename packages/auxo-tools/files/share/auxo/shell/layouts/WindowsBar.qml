@@ -44,13 +44,8 @@ spacing: 10
 spacing: 8
         Repeater {
             model: SystemTray.items
-            Image {
-                required property var modelData
-                width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter
-                source: modelData.icon
-                MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: e => e.button === Qt.RightButton && modelData.hasMenu ? modelData.display(bar, mapToItem(null, 0, 0).x, 0) : modelData.activate() }
-            }
+            TrayIcon { required property var modelData; item: modelData; barWindow: bar; below: false
+                       width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter }
         }
         Rectangle {
             width: status.implicitWidth + 20; height: 38; radius: Theme.radius; anchors.verticalCenter: parent.verticalCenter

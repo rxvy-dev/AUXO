@@ -15,7 +15,8 @@ import time
 CATALOG = [
     ("Popular", [
         ("firefox", "void", "Firefox", "The web browser that puts privacy first", "firefox"),
-        ("com.discordapp.Discord", "flathub", "Discord", "Voice, video and text chat with friends", "discord"),
+        ("dev.vencord.Vesktop", "flathub", "Discord (Vencord)",
+         "Discord with Vencord: themes, plugins, screen sharing that works", "dev.vencord.Vesktop"),
         ("gaming on", "auxo", "Steam", "Valve's game store, with Proton for Windows games (+ GameMode, MangoHud)",
          "steam"),
         ("com.spotify.Client", "flathub", "Spotify", "Music and podcasts", "spotify"),
@@ -142,8 +143,8 @@ CATALOG = [
         ("vlc", "void", "VLC", "Plays almost any video or music file", "vlc"),
         ("mpv", "void", "mpv", "A minimal, fast video player", "mpv"),
         ("strawberry", "void", "Strawberry", "Music player for your collection", "strawberry"),
-        ("dev.vencord.Vesktop", "flathub", "Vesktop", "Discord with screen sharing that works on Wayland",
-         "dev.vencord.Vesktop"),
+        ("com.discordapp.Discord", "flathub", "Discord", "Discord's own app (Auxo installs Discord with Vencord)",
+         "discord"),
         ("app.ytmdesktop.ytmdesktop", "flathub", "YouTube Music Desktop", "YouTube Music in its own window",
          "app.ytmdesktop.ytmdesktop"),
         ("io.freetubeapp.FreeTube", "flathub", "FreeTube", "YouTube without ads or tracking",

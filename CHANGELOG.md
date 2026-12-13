@@ -35,6 +35,17 @@
   and font, Neon's monospaced font, and a bar layout instead of your island. Auxo now gets its own look
   back, and the layout you had on it (the island or your bar) comes back with it.
 
+### Discord comes with Vencord
+- **Discord means Vesktop now: Discord with Vencord** (themes, plugins, and screen sharing that works on
+  Wayland). The installer's Discord box installs it. It's first in the App Store as "Discord (Vencord)", and
+  `auxo-update` adds it once where Discord was installed. Discord's own app is still in the App Store.
+
+### The bar and dock
+- **Right-click a tray icon** (Discord, Steam…) for its own menu, with Quit. It works in every style; the Mac
+  and Retro bars had no menu at all, and the others could miss it.
+- **Pinning an app sticks**: it shows at once, and stays when you close the app.
+- **The app name over a dock icon goes away** when you move off it, even after a right-click menu.
+
 ### App Store search works
 - **Search showed no results at all.** Typing a search and pressing Enter starts two searches, and the
   second one crashed while clearing the first one's results. Fixed.

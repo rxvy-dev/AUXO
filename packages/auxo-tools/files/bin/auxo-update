@@ -232,6 +232,18 @@ for h in /home/*; do
   fi
 done
 
+# 5.10.2: Discord comes as Vesktop (Discord with Vencord). If you have Discord, you get it too, once
+# (Discord stays: remove it in the App Store under Installed if you don't want both).
+if [[ ! -e /var/lib/auxo/vesktop-once ]] && command -v flatpak >/dev/null \
+   && flatpak info com.discordapp.Discord >/dev/null 2>&1 && ! flatpak info dev.vencord.Vesktop >/dev/null 2>&1; then
+  step "Discord with Vencord"
+  if $SUDO auxo-tweak apps vencord; then
+    $SUDO mkdir -p /var/lib/auxo && $SUDO touch /var/lib/auxo/vesktop-once
+  else
+    note "couldn't install Vesktop now (offline?); it's in the App Store as Discord (Vencord)"
+  fi
+fi
+
 # 5.10: Auxo's own app icons follow the theme (your accent, light/dark, pixel). Once per user.
 for h in /home/*; do
   u=$(basename "$h")

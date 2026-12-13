@@ -145,15 +145,10 @@ Item {
             spacing: 10
             Repeater {
                 model: SystemTray.items
-                Image {
+                TrayIcon {
                     required property var modelData
+                    item: modelData; barWindow: m.barWindow; below: Config.barPosition !== "bottom"
                     width: 17; height: 17; anchors.verticalCenter: parent.verticalCenter
-                    source: modelData.icon; smooth: true
-                    MouseArea { anchors.fill: parent; anchors.margins: -4; acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: e => e.button === Qt.RightButton && modelData.hasMenu && m.barWindow
-                                           ? modelData.display(m.barWindow, mapToItem(null, 0, 0).x, Config.barHeight)
-                                           : modelData.activate() }
                 }
             }
         }

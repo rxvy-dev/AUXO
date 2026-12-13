@@ -46,7 +46,7 @@ EXTRAS = {
     "firewall": "Firewall: block incoming connections",
     "flatpak": "Flatpak + Flathub app store",
     "gaming": "Steam + gaming tools (GameMode, MangoHud, gamescope)",
-    "discord": "Discord (from Flathub)",
+    "discord": "Discord with Vencord (Vesktop, from Flathub)",
     "blender": "Blender: 3D modelling, animation and rendering",
     "nvidia": "NVIDIA's own driver even if the GPU isn't detected (otherwise: automatic)",
 }

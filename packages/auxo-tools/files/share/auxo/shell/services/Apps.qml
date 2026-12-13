@@ -54,7 +54,7 @@ Singleton {
                                    .concat(all.filter(a => !usage[a.id] && root.starter.indexOf(a.id) >= 0)).slice(0, 8)
     // Quickshell's desktop ids have no ".desktop"
     readonly property var starter: ["auxo-files", "auxo-browser", "kitty", "auxo-store", "auxo-settings", "steam",
-                                    "com.discordapp.Discord", "auxo-monitor", "org.xfce.thunar", "auxo-welcome"]
+                                    "dev.vencord.Vesktop", "com.discordapp.Discord", "auxo-monitor", "org.xfce.thunar", "auxo-welcome"]
 
     FileView {
         id: store

@@ -497,6 +497,22 @@ check("two restarts at once: one after the other, never two shells side by side 
       and time.time() - _t0 < 15)
 check("a style restarts the desktop once, not once for the base under it too",
       "if _layered:\n        return" in tw)
+_strip = open(f"{PKG}/share/auxo/shell/components/AppStrip.qml").read()
+check("the app name over a dock icon goes away (its own flag, cleared on leave, on click, after 2.5 s)",
+      "visible: strip.mac && cellItem.tip" in _strip and "onExited: cellItem.tip = false" in _strip
+      and "interval: 2500" in _strip)
+_pins = open(f"{PKG}/share/auxo/shell/services/Pins.qml").read()
+check("pinning shows at once and a half-written pins file never empties the dock",
+      "ids = ids.concat([norm(id)])" in _pins and 'if (t.trim() !== "")' in _pins)
+_tray = open(f"{PKG}/share/auxo/shell/components/TrayIcon.qml").read()
+check("every bar's tray: right-click opens the app's own menu (Quit Discord), middle-click its second action",
+      "it.display(ti.barWindow" in _tray and "secondaryActivate" in _tray
+      and all("TrayIcon {" in open(f"{PKG}/share/auxo/shell/{f}").read()
+              for f in ("bar/BarModule.qml", "layouts/WindowsBar.qml", "layouts/MacBar.qml", "layouts/RetroBar.qml")))
+import auxo_apps as _AA  # noqa: E402
+check("Discord comes as Vesktop (Discord with Vencord); Discord's own app is still there by name",
+      _AA.APP_BUNDLES["discord"][1] == ["vesktop"] and _AA.FLATPAK_APPS["vesktop"] == "dev.vencord.Vesktop"
+      and _AA.APP_BUNDLES["discord-official"][1] == ["discord"])
 check("the dock's pins look the apps up again once the shell has found them (no empty dock)",
       "DesktopEntries.applications.values" in open(f"{PKG}/share/auxo/shell/services/Pins.qml").read())
 th = open(f"{PKG}/lib/auxo_theme.py").read()

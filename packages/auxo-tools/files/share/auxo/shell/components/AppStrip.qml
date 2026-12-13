@@ -78,8 +78,13 @@ Row {
                 width: 4; height: 4; radius: 2
                 color: Theme.alpha(Theme.fg, 0.85)
             }
+            // the name over the icon: shown while the mouse moves over it. Its own flag and a timer, not just
+            // containsMouse: after a right-click menu, or a fast exit off the dock, Qt never heard the mouse
+            // leave and the name stayed up
+            property bool tip: false
+            Timer { id: tipTimer; interval: 2500; onTriggered: cellItem.tip = false }
             Rectangle {
-                visible: strip.mac && am.containsMouse
+                visible: strip.mac && cellItem.tip
                 anchors { bottom: parent.top; bottomMargin: 10; horizontalCenter: parent.horizontalCenter }
                 width: tipText.implicitWidth + 18; height: 24; radius: 7
                 color: Theme.alpha(Theme.bg2, 0.92); border.width: 1; border.color: Theme.alpha(Theme.fg, 0.12)
@@ -101,6 +106,10 @@ height: 3; radius: 1
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 cursorShape: Qt.PointingHandCursor
+                onEntered: { cellItem.tip = true; tipTimer.restart() }
+                onPositionChanged: { cellItem.tip = true; tipTimer.restart() }
+                onExited: cellItem.tip = false
+                onPressed: cellItem.tip = false
                 onClicked: e => {
                     const app = cellItem.modelData.app
                     if (e.button === Qt.RightButton) {

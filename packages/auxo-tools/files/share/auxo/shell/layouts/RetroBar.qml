@@ -117,8 +117,8 @@ PanelWindow {
             spacing: 8
             Repeater {
                 model: SystemTray.items
-                Image { required property var modelData; width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter
-                        source: modelData.icon; MouseArea { anchors.fill: parent; onClicked: modelData.activate() } }
+                TrayIcon { required property var modelData; item: modelData; barWindow: bar; below: false
+                           width: 16; height: 16; anchors.verticalCenter: parent.verticalCenter }
             }
             AxoMini { anchors.verticalCenter: parent.verticalCenter }
             Icon { name: Net.icon; size: 15; color: bar.ink; anchors.verticalCenter: parent.verticalCenter

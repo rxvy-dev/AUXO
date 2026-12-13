@@ -105,8 +105,8 @@ PanelWindow {
         spacing: 14
         Repeater {
             model: SystemTray.items
-            Image { required property var modelData; width: 15; height: 15; anchors.verticalCenter: parent.verticalCenter
-                    source: modelData.icon; MouseArea { anchors.fill: parent; onClicked: modelData.activate() } }
+            TrayIcon { required property var modelData; item: modelData; barWindow: bar
+                       width: 15; height: 15; anchors.verticalCenter: parent.verticalCenter }
         }
         StatusIcons { size: 15; anchors.verticalCenter: parent.verticalCenter }
         // the Control Center glyph: two switches

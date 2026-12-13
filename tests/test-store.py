@@ -59,8 +59,10 @@ check("installed Void packages parsed (name, not version)", s.void_installed() =
 check("installed Flathub apps", s.flat_installed() == {"com.discordapp.Discord": "Discord"})
 cat = dict(s.catalog())
 ff = [a for a in cat["Popular"] if a["name"] == "Firefox"][0]
-dc = [a for a in cat["Popular"] if a["name"] == "Discord"][0]
+dc = [a for a in cat["Chat & media"] if a["name"] == "Discord"][0]
 check("catalog marks what's installed", ff["installed"] and dc["installed"])
+check("Popular has Discord with Vencord (Vesktop); Discord's own app is under Chat & media",
+      [a["id"] for a in cat["Popular"] if "Discord" in a["name"]] == ["dev.vencord.Vesktop"])
 res = s.search("mine")
 names = [a["name"] for a in res]
 check("search: Void + Flathub, no -devel", "minetest" in names and "Prism Launcher" in names

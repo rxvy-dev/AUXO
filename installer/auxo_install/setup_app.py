@@ -56,7 +56,7 @@ EXTRA_TITLES = {"gaming": "Gaming", "drivers": "Graphics drivers", "snapshots": 
 EXTRA_LINES = {"gaming": "Steam, GameMode, MangoHud, gamescope", "drivers": "NVIDIA, AMD or Intel, found for you",
                "snapshots": "Roll back any update from the boot menu", "zram": "Compressed swap in RAM",
                "firewall": "Blocks incoming connections", "flatpak": "Thousands more apps",
-               "discord": "Chat with your friends", "blender": "3D modelling and animation"}
+               "discord": "Chat with your friends, with Vencord", "blender": "3D modelling and animation"}
 POPULAR_APPS = ["obs", "gimp", "krita", "kdenlive", "libreoffice", "vlc", "audacity", "godot", "vscode", "thunderbird",
                 "keepassxc", "qbittorrent"]
 ACCENT_ORDER = ["blood", "ember", "amber", "gold", "toxic", "emerald", "cyan", "ice", "blue", "violet", "rose", "sakura", "mono"]
