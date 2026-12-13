@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""auxo-about — About This PC, drawn like the style you use.
+
+  auxo-about            the Mac style's "About This Mac" window, or Windows 11's System > About,
+                        whichever style you're on (the others get the Mac-like one)
+  auxo-about --mac | --windows
+  auxo-about --json     what it shows, as JSON
+
+The Mac style's Apple-style menu opens it (About This PC); in the Windows style it's "System"
+in the menu you get by right-clicking Start.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+ROOT = os.environ.get("AUXO_ROOT", "/")
+HOME = os.path.expanduser("~")
+LAPTOPS = {"8", "9", "10", "11", "14", "30", "31", "32"}       # DMI chassis types: portable, laptop, notebook…
+# the names makers put in the firmware → the names on the box
+BRANDS = {"asustek": "ASUS", "asus": "ASUS", "hewlett-packard": "HP", "hp": "HP", "lenovo": "Lenovo", "dell": "Dell",
+          "micro-star": "MSI", "acer": "Acer", "gigabyte": "Gigabyte", "razer": "Razer", "samsung": "Samsung",
+          "microsoft": "Microsoft", "framework": "Framework", "system76": "System76", "tuxedo": "TUXEDO",
+          "huawei": "Huawei", "xiaomi": "Xiaomi", "apple": "Apple", "lg electronics": "LG", "toshiba": "Toshiba",
+          "fujitsu": "Fujitsu", "medion": "Medion", "chuwi": "CHUWI", "qemu": "QEMU", "innotek": "VirtualBox"}
+
+
+def R(p):
+    return os.path.join(ROOT, p.lstrip("/"))
+
+
+def read(p):
+    try:
+        return open(R(p), errors="replace").read().strip()
+    except OSError:
+        return ""
+
+
+def _clean(s):
+    junk = ("To Be Filled By O.E.M.", "Default string", "System Product Name", "System manufacturer",
+            "Not Specified", "None", "O.E.M.", "Type1ProductConfigId", "Default", "N/A", "0123456789")
+    return "" if not s or any(s.strip() == j for j in junk) else re.sub(r"\s+", " ", s).strip()
+
+
+def fetch():
+    """auxo-fetch's view of this PC (CPU, GPUs, memory, disk, OS)."""
+    exe = shutil.which("auxo-fetch") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "auxo-fetch")
+    try:
+        out = subprocess.run([sys.executable, exe, "--json"], capture_output=True, text=True, timeout=8).stdout
+        return json.loads(out)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+
+
+def cpu_full():
+    """The processor as its maker names it: 'Intel Core i3-N305 (8 cores)'."""
+    try:
+        for line in open(R("/proc/cpuinfo")):
+            if line.startswith("model name"):
+                n = re.sub(r"\((R|TM)\)|CPU|@.*|Processor|with Radeon.*", "", line.split(":", 1)[1])
+                n = re.sub(r"\s+", " ", n).strip()
+                return f"{n} ({os.cpu_count()} cores)"
+    except OSError:
+        pass
+    return ""
+
+
+def info(f=None):
+    f = f if f is not None else fetch()
+    vendor = _clean(read("/sys/class/dmi/id/sys_vendor"))
+    product = _clean(read("/sys/class/dmi/id/product_name"))
+    family = _clean(read("/sys/class/dmi/id/product_family"))
+    version = _clean(read("/sys/class/dmi/id/product_version"))
+    board = _clean(read("/sys/class/dmi/id/board_name"))
+    brand = next((b for k, b in BRANDS.items() if vendor.lower().startswith(k)), vendor.split()[0] if vendor else "")
+    if brand == "Lenovo" and version and not version.replace(".", "").isdigit():
+        product, version = version, ""                 # Lenovo puts the model's name (ThinkPad X1…) here
+    if version and (version.replace(".", "").isdigit() or version.lower() in ("rev 1.xx", "x.x")):
+        version = ""                                   # "1.0": not worth showing
+    name = product or family or board or "This PC"
+    if brand and not name.lower().startswith(brand.lower()):
+        name = f"{brand} {name}"
+    laptop = read("/sys/class/dmi/id/chassis_type") in LAPTOPS or any(
+        read(f"/sys/class/power_supply/{b}/type") == "Battery" for b in ("BAT0", "BAT1", "battery"))
+    mem = f.get("memory") or [0, 0]
+    disk = f.get("disk") or []
+    osr = {}
+    for line in read("/etc/os-release").splitlines():
+        k, _, v = line.partition("=")
+        osr[k] = v.strip('"')
+    installed = ""
+    for p in ("/var/log/auxo-install.log", "/etc/hostname"):
+        try:
+            import time
+            installed = time.strftime("%-d %B %Y", time.localtime(os.path.getmtime(R(p))))
+            break
+        except OSError:
+            continue
+    serial = _clean(read("/sys/class/dmi/id/product_serial"))       # only root can read it on most PCs
+    gpus = [re.sub(r"\s*\((i915|xe|amdgpu|radeon|nvidia|nouveau|virtio[-_]gpu)\)$", "", g) for g in f.get("gpu") or []
+            if g and g != "?"]
+    return {
+        "name": name, "subtitle": " · ".join(x for x in (version if version and version != name else "",
+                                                          "Laptop" if laptop else "Desktop") if x),
+        "laptop": laptop,
+        "host": read("/etc/hostname") or os.uname().nodename,
+        "processor": cpu_full() or f.get("cpu", ""),
+        "graphics": " + ".join(gpus),
+        "memory": f"{round(mem[1])} GB" if mem and mem[1] else "",
+        "storage": f"{round(disk[1])} GB, {round(disk[1] - disk[0])} GB free" if len(disk) >= 2 and disk[1] else "",
+        "serial": serial,
+        "os": osr.get("NAME", "Auxo GNU/Linux"),
+        "version": osr.get("VERSION", f.get("os", "")),
+        "kernel": os.uname().release if ROOT == "/" else f.get("kernel", ""),
+        "arch": os.uname().machine,
+        "installed": installed,
+        "user": os.environ.get("USER", ""),
+    }
+
+
+def style_of(argv):
+    if "--mac" in argv:
+        return "mac"
+    if "--windows" in argv:
+        return "windows"
+    try:
+        layout = json.load(open(os.path.join(HOME, ".config/auxo/shell.json"))).get("layout")
+    except (OSError, ValueError, AttributeError):
+        layout = ""
+    return "windows" if layout in ("windows", "retro") else "mac"
+
+
+# ── the windows ────────────────────────────────────────────────────────────────────────────────
+def main(argv):
+    if "-h" in argv or "--help" in argv:
+        print(__doc__.strip())
+        return 0
+    i = info()
+    if "--json" in argv:
+        print(json.dumps(i, indent=2))
+        return 0
+    import auxo_ui as U
+    from PyQt6.QtCore import QPointF, QRectF, Qt
+    from PyQt6.QtGui import QColor, QFont, QGuiApplication, QLinearGradient, QPainter, QPainterPath, QPen
+    from PyQt6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+                                 QVBoxLayout, QWidget)
+
+    c = U.colors()
+    accent = QColor(c["accent"])
+    style = style_of(argv)
+
+    def peak(p, cx, cy, size, color):
+        """The Auxo mark: the peak with the little summit line."""
+        pen = QPen(color, size * 0.11, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        s = size / 128
+        path = QPainterPath(QPointF(cx - 46 * s, cy + 44 * s))
+        path.lineTo(cx, cy - 40 * s)
+        path.lineTo(cx + 46 * s, cy + 44 * s)
+        p.drawPath(path)
+        p2 = QPainterPath(QPointF(cx - 22 * s, cy + 20 * s))
+        p2.lineTo(cx - 8 * s, cy + 4 * s)
+        p2.lineTo(cx + 2 * s, cy + 14 * s)
+        p2.lineTo(cx + 18 * s, cy - 4 * s)
+        p.drawPath(p2)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color)
+        p.drawEllipse(QPointF(cx, cy - 56 * s), 7 * s, 7 * s)
+
+    class Device(QWidget):
+        """This PC, drawn: a laptop or a monitor, the Auxo peak on its screen."""
+        def __init__(self, laptop, w=190, h=130):
+            super().__init__()
+            self.laptop = laptop
+            self.setFixedSize(w, h)
+
+        def paintEvent(self, _e):
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            w, h = self.width(), self.height()
+            if self.laptop:
+                scr = QRectF(w * 0.14, h * 0.04, w * 0.72, h * 0.72)
+                base = QRectF(w * 0.02, h * 0.78, w * 0.96, h * 0.09)
+            else:
+                scr = QRectF(w * 0.08, h * 0.02, w * 0.84, h * 0.66)
+                base = QRectF(w * 0.40, h * 0.70, w * 0.20, h * 0.18)
+            p.setPen(QPen(QColor(90, 90, 96), 2))
+            p.setBrush(QColor(22, 22, 26))
+            p.drawRoundedRect(scr.adjusted(-6, -6, 6, 6), 9, 9)
+            g = QLinearGradient(scr.topLeft(), scr.bottomRight())
+            g.setColorAt(0, accent.darker(140))
+            g.setColorAt(1, QColor(10, 10, 14))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(g)
+            p.drawRoundedRect(scr, 4, 4)
+            peak(p, scr.center().x(), scr.center().y() + 4, scr.height() * 0.62, QColor(255, 255, 255, 235))
+            p.setPen(Qt.PenStyle.NoPen)
+            if self.laptop:
+                p.setBrush(QColor(70, 70, 76))
+                path = QPainterPath()
+                path.addRoundedRect(base, 5, 5)
+                p.drawPath(path)
+                p.setBrush(QColor(40, 40, 44))
+                p.drawRoundedRect(QRectF(w * 0.42, base.top(), w * 0.16, base.height() * 0.4), 2, 2)
+            else:
+                p.setBrush(QColor(70, 70, 76))
+                p.drawRect(base)
+                p.drawRoundedRect(QRectF(w * 0.30, h * 0.88, w * 0.40, h * 0.07), 4, 4)
+            p.end()
+
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("About This PC")
+    app.setDesktopFileName("auxo-about")
+    U.setup(app, 10)
+
+    if style == "mac":
+        # ── About This Mac (macOS 15): a small glass window, the device, its name, the specs, More Info…
+        w = QWidget()
+        w.setWindowTitle("About This PC")
+        w.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        w.setFixedSize(300, 520 + (16 if i["serial"] else 0))
+        w.setStyleSheet(f"""
+            QWidget#mac {{ background: rgba(38,38,42,0.86); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; }}
+            QLabel {{ color: #f2f2f4; font-family: Inter; background: transparent; }}
+            QLabel#name {{ font-size: 21px; font-weight: 700; }}
+            QLabel#sub, QLabel#k, QLabel#foot {{ color: rgba(235,235,245,0.55); }}
+            QLabel#k {{ font-size: 11px; }} QLabel#v {{ font-size: 11px; }}
+            QLabel#foot {{ font-size: 10px; }}
+            QPushButton {{ background: rgba(255,255,255,0.16); color: #f2f2f4; border: none; border-radius: 6px;
+                           padding: 4px 14px; font-family: Inter; font-size: 12px; }}
+            QPushButton:hover {{ background: rgba(255,255,255,0.24); }}
+            QPushButton#close {{ background: #ff5f57; border-radius: 6px; padding: 0; }}
+            QPushButton#dot {{ background: rgba(255,255,255,0.18); border-radius: 6px; padding: 0; }}
+        """)
+        frame = QFrame(w)
+        frame.setObjectName("mac")
+        frame.setGeometry(0, 0, w.width(), w.height())
+        lay = QVBoxLayout(frame)
+        lay.setContentsMargins(14, 12, 14, 18)
+        lights = QHBoxLayout()
+        lights.setSpacing(8)
+        for n in ("close", "dot", "dot"):
+            b = QPushButton()
+            b.setObjectName(n)
+            b.setFixedSize(12, 12)
+            if n == "close":
+                b.clicked.connect(w.close)
+                b.setToolTip("Close")
+            lights.addWidget(b)
+        lights.addStretch(1)
+        lay.addLayout(lights)
+        lay.addSpacing(18)
+        dev = Device(i["laptop"])
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(dev)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addSpacing(14)
+        nm = QLabel(i["name"])
+        nm.setObjectName("name")
+        nm.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        nm.setWordWrap(True)
+        lay.addWidget(nm)
+        sub = QLabel(i["subtitle"])
+        sub.setObjectName("sub")
+        sub.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        lay.addWidget(sub)
+        lay.addSpacing(16)
+        g = QGridLayout()
+        g.setHorizontalSpacing(10)
+        g.setVerticalSpacing(4)
+        rows = [("Processor", i["processor"]), ("Graphics", i["graphics"]), ("Memory", i["memory"]),
+                ("Storage", i["storage"])]
+        if i["serial"]:
+            rows.append(("Serial number", i["serial"]))
+        rows.append(("Auxo", i["version"]))
+        for r, (k, v) in enumerate(x for x in rows if x[1]):
+            kl = QLabel(k)
+            kl.setObjectName("k")
+            kl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+            vl = QLabel(v)
+            vl.setObjectName("v")
+            vl.setWordWrap(True)
+            vl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            g.addWidget(kl, r, 0)
+            g.addWidget(vl, r, 1)
+        g.setColumnStretch(1, 1)
+        lay.addLayout(g)
+        lay.addSpacing(16)
+        more = QPushButton("More Info…")
+        more.clicked.connect(lambda: (subprocess.Popen(["auxo-settings", "system"], start_new_session=True), w.close()))
+        row2 = QHBoxLayout()
+        row2.addStretch(1)
+        row2.addWidget(more)
+        row2.addStretch(1)
+        lay.addLayout(row2)
+        lay.addStretch(1)
+        foot = QLabel("Auxo GNU/Linux is free software\n(GPL-3.0) by rxvy and its contributors.")
+        foot.setObjectName("foot")
+        foot.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        lay.addWidget(foot)
+    else:
+        # ── Windows 11: Settings > System > About: the PC at the top, then Device and Auxo specifications
+        w = QWidget()
+        w.setWindowTitle("About")
+        w.resize(720, 640)
+        line = "rgba(255,255,255,0.07)"
+        w.setStyleSheet(f"""
+            QWidget#win {{ background: #202020; }}
+            QLabel {{ color: #ffffff; font-family: Inter; background: transparent; }}
+            QLabel#title {{ font-size: 28px; font-weight: 600; }}
+            QLabel#crumb {{ color: rgba(255,255,255,0.6); font-size: 28px; font-weight: 600; }}
+            QLabel#pcname {{ font-size: 20px; font-weight: 600; }}
+            QLabel#pcsub, QLabel#k {{ color: rgba(255,255,255,0.72); font-size: 13px; }}
+            QLabel#v {{ font-size: 13px; }}
+            QLabel#card {{ font-size: 14px; font-weight: 600; }}
+            QFrame#box {{ background: #2b2b2b; border: 1px solid {line}; border-radius: 6px; }}
+            QPushButton {{ background: #2d2d2d; color: #fff; border: 1px solid rgba(255,255,255,0.09); border-radius: 4px;
+                           padding: 5px 16px; font-family: Inter; font-size: 13px; }}
+            QPushButton:hover {{ background: #323232; }}
+            QPushButton#accent {{ background: {c['accent']}; color: {c['accentFg']}; border: none; }}
+        """)
+        page = QFrame(w)
+        page.setObjectName("win")
+        outer = QVBoxLayout(w)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(page)
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(36, 30, 36, 30)
+        lay.setSpacing(10)
+        head = QHBoxLayout()
+        cr = QLabel("System  ›")
+        cr.setObjectName("crumb")
+        t = QLabel("About")
+        t.setObjectName("title")
+        head.addWidget(cr)
+        head.addWidget(t)
+        head.addStretch(1)
+        lay.addLayout(head)
+        lay.addSpacing(8)
+        top = QFrame()
+        top.setObjectName("box")
+        tl = QHBoxLayout(top)
+        tl.setContentsMargins(18, 14, 18, 14)
+        tl.addWidget(Device(i["laptop"], 110, 76))
+        col = QVBoxLayout()
+        pn = QLabel(i["host"])
+        pn.setObjectName("pcname")
+        ps = QLabel(i["name"])
+        ps.setObjectName("pcsub")
+        col.addStretch(1)
+        col.addWidget(pn)
+        col.addWidget(ps)
+        col.addStretch(1)
+        tl.addLayout(col, 1)
+        ren = QPushButton("Rename this PC")
+        ren.clicked.connect(lambda: subprocess.Popen(["auxo-settings", "system"], start_new_session=True))
+        tl.addWidget(ren)
+        lay.addWidget(top)
+
+        def card(title, rows):
+            box = QFrame()
+            box.setObjectName("box")
+            bl = QVBoxLayout(box)
+            bl.setContentsMargins(18, 14, 18, 16)
+            hr = QHBoxLayout()
+            ht = QLabel(title)
+            ht.setObjectName("card")
+            hr.addWidget(ht)
+            hr.addStretch(1)
+            cp = QPushButton("Copy")
+            text = "\n".join(f"{k}\t{v}" for k, v in rows if v)
+            cp.clicked.connect(lambda: QGuiApplication.clipboard().setText(f"{title}\n{text}"))
+            hr.addWidget(cp)
+            bl.addLayout(hr)
+            bl.addSpacing(6)
+            g = QGridLayout()
+            g.setHorizontalSpacing(40)
+            g.setVerticalSpacing(8)
+            for r, (k, v) in enumerate(x for x in rows if x[1]):
+                kl = QLabel(k)
+                kl.setObjectName("k")
+                kl.setMinimumWidth(130)
+                vl = QLabel(v)
+                vl.setObjectName("v")
+                vl.setWordWrap(True)
+                vl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                g.addWidget(kl, r, 0, Qt.AlignmentFlag.AlignTop)
+                g.addWidget(vl, r, 1)
+            g.setColumnStretch(1, 1)
+            bl.addLayout(g)
+            return box
+
+        lay.addWidget(card("Device specifications", [
+            ("Device name", i["host"]), ("Model", i["name"]), ("Processor", i["processor"]), ("Installed RAM", i["memory"]),
+            ("Graphics", i["graphics"]), ("Storage", i["storage"]), ("System type", f"64-bit operating system, {i['arch']}"
+                                                                     if i["arch"] in ("x86_64", "aarch64") else i["arch"]),
+            ("Serial number", i["serial"])]))
+        lay.addWidget(card("Auxo specifications", [
+            ("Edition", i["os"]), ("Version", i["version"]), ("Installed on", i["installed"]), ("Kernel", i["kernel"]),
+            ("Licence", "Free software (GPL-3.0)")]))
+        lay.addStretch(1)
+        okr = QHBoxLayout()
+        okr.addStretch(1)
+        ok = QPushButton("OK")
+        ok.setObjectName("accent")
+        ok.setMinimumWidth(110)
+        ok.clicked.connect(w.close)
+        okr.addWidget(ok)
+        lay.addLayout(okr)
+    w.show()
+    if os.environ.get("AUXO_ABOUT_SHOT"):            # tests and screenshots
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(300, lambda: (w.grab().save(os.environ["AUXO_ABOUT_SHOT"]), app.quit()))
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

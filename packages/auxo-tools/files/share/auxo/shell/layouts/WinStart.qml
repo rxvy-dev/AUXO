@@ -91,7 +91,10 @@ PanelWindow {
         height: Math.min(parent.height - 24, 720)
         x: (parent.width - width) / 2
         y: parent.height - height - 12 + (Shell.start ? 0 : 40)
-        radius: Theme.pixel ? 0 : 10
+        radius: Theme.pixel ? 0 : 8
+        // Windows 11's own greys (acrylic), not Auxo's tinted panel; light mode: its light greys
+        readonly property bool lightUI: Theme.bg.hslLightness > 0.5
+        color: Theme.pixel ? Theme.bg : lightUI ? Qt.rgba(0.95, 0.95, 0.95, 0.94) : Qt.rgba(0.125, 0.125, 0.125, 0.93)
         opacity: Shell.start ? 1 : 0
         Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
         Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.fade } }
@@ -102,7 +105,7 @@ PanelWindow {
             id: searchBox
             anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 26; leftMargin: 32; rightMargin: 32 }
             height: 40; radius: Theme.pixel ? 0 : 20
-            color: Theme.alpha(Theme.fg, 0.06)
+            color: Theme.pixel ? Theme.bg2 : card.lightUI ? Qt.rgba(1, 1, 1, 0.8) : Qt.rgba(0.11, 0.11, 0.11, 0.9)
             border.width: 1
             border.color: Theme.alpha(Theme.fg, 0.1)
             Rectangle {     // the accent line along the bottom when it has focus, like Windows
@@ -121,7 +124,7 @@ PanelWindow {
                 Keys.onEscapePressed: Shell.start = false
                 Keys.onReturnPressed: if (win.pinned[0]) win.go(() => Apps.launch(win.pinned[0]))
                 PText { visible: !search.text; anchors.verticalCenter: parent.verticalCenter
-                        text: "Search for apps, settings and documents"; color: Theme.muted; font.pixelSize: Theme.text }
+                        text: "Search for apps, settings, and documents"; color: Theme.muted; font.pixelSize: Theme.text - 1 }
             }
         }
 
@@ -148,7 +151,8 @@ PanelWindow {
                 }
             }
 
-            Header { id: recHead; anchors.top: pinnedView.bottom; anchors.topMargin: 18; text: "Recommended" }
+            Header { id: recHead; anchors.top: pinnedView.bottom; anchors.topMargin: 18; text: "Recommended"
+                     button: "More"; arrow: "›"; onPressed: win.allApps = true }
             Grid {
                 id: recGrid
                 anchors { top: recHead.bottom; topMargin: 8; left: parent.left; right: parent.right }
@@ -231,7 +235,7 @@ PanelWindow {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1 }
             height: 64
             radius: card.radius
-            color: Theme.alpha(Theme.bg2, 0.7)
+            color: Theme.pixel ? Theme.alpha(Theme.bg2, 0.7) : card.lightUI ? Qt.rgba(0.93, 0.93, 0.93, 0.95) : Qt.rgba(0.1, 0.1, 0.1, 0.6)
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: parent.radius; color: parent.color }
             Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.alpha(Theme.fg, 0.08) }
             Rectangle {

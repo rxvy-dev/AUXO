@@ -40,6 +40,20 @@
   Wayland). The installer's Discord box installs it. It's first in the App Store as "Discord (Vencord)", and
   `auxo-update` adds it once where Discord was installed. Discord's own app is still in the App Store.
 
+### The Mac and Windows styles, closer to the real thing
+- **About This PC**: in the Mac style, the logo menu opens a little glass window like About This Mac:
+  your PC drawn (a laptop or a desktop), its name, processor, graphics, memory, storage and Auxo's
+  version, with More Info…. In the Windows style, right-click Start and pick System for a Windows 11
+  About page: Device specifications and Auxo specifications, each with Copy.
+- **Menus look like the real ones**: macOS menus in the Mac style (glass, no icons, separators,
+  shortcuts on the right, the row you point at filled with your accent), and the Apple menu has
+  Sleep, Restart, Force Quit, Lock Screen and Log Out. Windows 11 menus in the Windows style, and
+  right-clicking Start gives Windows' quick-link menu.
+- **The Start menu uses Windows 11's own greys**, and Recommended has More ›.
+- **Liquid Glass settings** (Settings → Windows & bar): Clear or Tinted (cloudy, frosted glass that's
+  easier to read on), and sliders for how see-through, how frosted and how shiny the Mac style's
+  menu bar, dock, menus, Launchpad and Spotlight are.
+
 ### Terminal text size
 - **Ctrl + and Ctrl − make the text bigger or smaller in the terminal** (kitty), like in a browser; Ctrl 0
   puts it back. Settings → Look → Fonts → **Terminal text** sets it for good (kitty, foot, Alacritty).

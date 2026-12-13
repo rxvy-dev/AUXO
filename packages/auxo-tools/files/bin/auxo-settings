@@ -1143,8 +1143,14 @@ class Settings(QMainWindow):
                 cb.setFontFilters(QFontComboBox.FontFilter.AllFonts)
             cb.setCurrentFont(QFont(self.look[k]))
             cb.blockSignals(False)
-        for lbl, k in self.slider_labels:
-            lbl.setText(f"{self.look[k]} px")
+        for lbl, k, unit in self.slider_labels:
+            lbl.setText(f"{self.look[k]} {unit}")
+        for k, s_ in self.glass_sliders.items():
+            s_.blockSignals(True)
+            s_.setValue(int(self.look[k]))
+            s_.blockSignals(False)
+        for v, b in self.glass_btns.items():
+            b.setChecked(self.look.get("glass", "clear") == v)
         self.restyle()
 
     def live_conf(self):
@@ -1227,7 +1233,7 @@ class Settings(QMainWindow):
             s.setValue(int(self.look[key]))
             val = QLabel(f"{self.look[key]} {unit}")
             val.setMinimumWidth(56)
-            self.slider_labels.append((val, key))
+            self.slider_labels.append((val, key, unit))
             s.valueChanged.connect(lambda v: (val.setText(f"{v} {unit}"), self.set_look(key, v)))
             row.addWidget(s, 1)
             row.addWidget(val)
@@ -1245,6 +1251,48 @@ class Settings(QMainWindow):
             c.setChecked(self.look[key] == "on")
             c.toggled.connect(lambda v, k=key: self.set_look(k, "on" if v else "off", now=True))
             lay.addWidget(c)
+        # 5.10.2: the Mac style's Liquid Glass
+        self.section(lay, "Liquid Glass", "The Mac style's menu bar, dock, menus, Launchpad and Spotlight. "
+                     "Clear: see-through glass. Tinted: cloudy, frosted glass that's easier to read on.",
+                     keys="mac glass liquid clear tinted frost cloudy refraction transparency shine")
+        row = QHBoxLayout()
+        ggrp = QButtonGroup(self)
+        self.glass_btns = {}
+        for v, label in (("clear", "Clear"), ("tinted", "Tinted (cloudy)")):
+            b = QPushButton(label)
+            self.glass_btns[v] = b
+            b.setCheckable(True)
+            b.setChecked(self.look.get("glass", "clear") == v)
+            b.setMinimumWidth(130)
+            b.clicked.connect(lambda _=False, v=v: self.set_look("glass", v, now=True))
+            ggrp.addButton(b)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.glass_sliders = {}
+        for key, lo, hi, unit, tip in (("glass_see", 0, 90, "%", "How much of what's behind shows through"),
+                                       ("glass_blur", 1, 20, "", "How much what's behind is blurred: more is cloudier"),
+                                       ("glass_shine", 0, 100, "%", "How much the glass catches the light: brighter, "
+                                                                     "more colourful edges and blur (Hyprland can't bend "
+                                                                     "light like real refraction; this is the closest)")):
+            r = QHBoxLayout()
+            name = QLabel(auxo_look.LABELS[key])
+            name.setMinimumWidth(110)
+            name.setToolTip(tip)
+            s = QSlider(Qt.Orientation.Horizontal)
+            s.setRange(lo, hi)
+            s.setValue(int(self.look.get(key) or auxo_look.DEFAULTS[key]))
+            s.setToolTip(tip)
+            val = QLabel(f"{s.value()} {unit}".strip())
+            val.setMinimumWidth(56)
+            self.slider_labels.append((val, key, unit))
+            s.valueChanged.connect(lambda v, key=key, val=val, unit=unit: (val.setText(f"{v} {unit}".strip()),
+                                                                          self.set_look(key, v)))
+            self.glass_sliders[key] = s
+            r.addWidget(name)
+            r.addWidget(s, 1)
+            r.addWidget(val)
+            lay.addLayout(r)
         self.section(lay, "Bar position", auxo_look.REACH["bar"])
         row = QHBoxLayout()
         grp = QButtonGroup(self)
@@ -1273,7 +1321,8 @@ class Settings(QMainWindow):
         def after(code):
             if code == 0:
                 self.reload_look()
-        self.run(["look", "reset", "gaps", "rounding", "border", "blur", "transparency", "animations", "bar"],
+        self.run(["look", "reset", "gaps", "rounding", "border", "blur", "transparency", "animations", "bar",
+                  "glass", "glass_see", "glass_blur", "glass_shine"],
                  label="Look back to the Auxo defaults", done=after)
 
     def page_desktop(self):

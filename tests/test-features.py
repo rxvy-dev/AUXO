@@ -519,6 +519,48 @@ check("…or your own terminal text size (Settings → Look), for kitty, foot an
       and "size=16" in _LK._foot({**_LK.DEFAULTS, "term_size": "16"})
       and "size = 16" in _LK._alacritty({**_LK.DEFAULTS, "term_size": "16"})
       and _LK.validate("term_size", "16") == "16")
+# About This PC (5.10.2)
+_ar = tempfile.mkdtemp()
+for _d in ("sys/class/dmi/id", "proc", "etc"):
+    os.makedirs(f"{_ar}/{_d}", exist_ok=True)
+for _f, _v in (("sys/class/dmi/id/sys_vendor", "ASUSTeK COMPUTER INC."), ("sys/class/dmi/id/product_name", "Vivobook 15 E1504GA"),
+               ("sys/class/dmi/id/product_version", "1.0"), ("sys/class/dmi/id/chassis_type", "10"),
+               ("proc/cpuinfo", "model name\t: Intel(R) Core(TM) i3-N305\n"), ("etc/hostname", "auxo"),
+               ("etc/os-release", 'NAME="Auxo GNU/Linux"\nVERSION="5.10 Ember"\n')):
+    open(f"{_ar}/{_f}", "w").write(_v)
+_ab = json.loads(subprocess.run([sys.executable, f"{PKG}/bin/auxo-about", "--json"], capture_output=True, text=True,
+                                env={**os.environ, "AUXO_ROOT": _ar, "AUXO_LIB": f"{PKG}/lib"}).stdout)
+check("About This PC: the maker's name as on the box (ASUS, not ASUSTeK), a laptop, the processor, Auxo's version",
+      _ab["name"] == "ASUS Vivobook 15 E1504GA" and _ab["laptop"] and _ab["subtitle"] == "Laptop"
+      and _ab["processor"].startswith("Intel Core i3-N305") and _ab["version"] == "5.10 Ember")
+for _st in ("mac", "windows"):
+    _png = f"{_ar}/about-{_st}.png"
+    subprocess.run([sys.executable, f"{PKG}/bin/auxo-about", f"--{_st}"], capture_output=True, timeout=60,
+                   env={**os.environ, "AUXO_ROOT": _ar, "AUXO_LIB": f"{PKG}/lib", "QT_QPA_PLATFORM": "offscreen",
+                        "AUXO_ABOUT_SHOT": _png})
+    check(f"About This PC draws the {_st} way", os.path.getsize(_png) > 5000 if os.path.exists(_png) else False)
+_mb = open(f"{PKG}/share/auxo/shell/layouts/MacBar.qml").read()
+_wb = open(f"{PKG}/share/auxo/shell/layouts/WindowsBar.qml").read()
+_menu = open(f"{PKG}/share/auxo/shell/components/Menu.qml").read()
+check("the Mac menu: About This PC opens it; separators and shortcuts like the Apple menu",
+      "auxo-about --mac" in _mb and '{ t: "About This PC", icon: "info-box", run: () => bar.about() }' in _mb
+      and '{ sep: true }' in _mb and 'key: "⌘L"' in _mb)
+check("the Windows style: right-click Start for the quick-link menu, System = About",
+      "auxo-about --windows" in _wb and "acceptedButtons: Qt.RightButton" in _wb and '"Shut down or sign out"' in _wb)
+check("menus look like the style around them (macOS / Windows 11 / Auxo), with separators and shortcuts",
+      'look === "mac"' in _menu and 'look === "windows"' in _menu and "row.sep" in _menu and "modelData.key" in _menu)
+# Liquid Glass (5.10.2)
+_gl = _LK.glass({**_LK.DEFAULTS, "glass": "tinted", "glass_see": "60", "glass_blur": "8"})
+check("Liquid Glass: tinted (cloudy) is less see-through and blurs more than clear",
+      _gl["tinted"] and _gl["see"] < 0.6 and _gl["blur"] == 14 and _LK.glass(_LK.DEFAULTS)["see"] == 0.58)
+_gh = _LK._glass_hypr({**_LK.DEFAULTS, "glass_blur": "12", "glass_shine": "100"})
+check("…written for Hyprland (blur size, shine as vibrancy), sourced only by the Mac style",
+      "size = 12" in _gh and "vibrancy = 0.7" in _gh and "look-glass-hyprland.conf" in _LK.generate(_LK.DEFAULTS, "blood")
+      and "source = ~/.config/auxo/look-glass-hyprland.conf" in open(f"{PKG}/share/auxo/rices/hyprland-mac/hypr/style.conf").read()
+      and "source = ~/.config/auxo/look-glass" not in open(f"{PKG}/share/auxo/rices/hyprland/hypr/hyprland.conf").read())
+check("…and the shell's glass follows it (menu bar, dock, panels)",
+      "glassAlpha" in open(f"{PKG}/share/auxo/shell/Theme.qml").read() and "Theme.glassAlpha" in _mb
+      and "Theme.glassShine" in open(f"{PKG}/share/auxo/shell/layouts/MacDock.qml").read())
 import auxo_apps as _AA  # noqa: E402
 check("Discord comes as Vesktop (Discord with Vencord); Discord's own app is still there by name",
       _AA.APP_BUNDLES["discord"][1] == ["vesktop"] and _AA.FLATPAK_APPS["vesktop"] == "dev.vencord.Vesktop"

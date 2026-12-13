@@ -17,6 +17,22 @@ PanelWindow {
 implicitHeight: 50
     color: "transparent"
     WlrLayershell.namespace: "auxo-taskbar"
+    function sh(cmd) { Quickshell.execDetached(["sh", "-c", cmd]) }
+    // Windows 11's right-click Start menu, with what Auxo has for each
+    readonly property var winxItems: [
+        { t: "Installed apps", icon: "grid-3x3", run: () => bar.sh("auxo-store") },
+        { t: "System", icon: "info-box", run: () => bar.sh("hyprctl dispatch exec '[float; center; size 760 680] auxo-about --windows' >/dev/null 2>&1 || auxo-about --windows") },
+        { t: "Network Connections", icon: "wifi", run: () => Shell.toggleControl("wifi") },
+        { t: "Sound", icon: "volume", run: () => Shell.soundApp() },
+        { sep: true },
+        { t: "Terminal", icon: "terminal", run: () => bar.sh("kitty || foot") },
+        { t: "Task Manager", icon: "chart", run: () => bar.sh("auxo-monitor") },
+        { t: "Settings", icon: "settings-cog", run: () => bar.sh("auxo-settings") },
+        { t: "File Explorer", icon: "folder", run: () => bar.sh("auxo-files") },
+        { t: "Search", icon: "search", run: () => Shell.toggleLauncher() },
+        { sep: true },
+        { t: "Shut down or sign out", icon: "power", run: () => Shell.togglePower() } ]
+    Menu { id: winx; above: true }
     Rectangle {
         anchors.fill: parent
         color: Theme.alpha(Theme.bg, 0.95)
@@ -26,8 +42,11 @@ height: 1; color: Theme.line }
     Row {
         anchors.centerIn: parent
         spacing: 6
-        IconButton { logo: true; iconSize: 24; width: 44; height: 44; active: Shell.start
-                     anchors.verticalCenter: parent.verticalCenter; onClicked: Shell.toggleStart() }
+        IconButton { id: startBtn; logo: true; iconSize: 24; width: 44; height: 44; active: Shell.start
+                     anchors.verticalCenter: parent.verticalCenter; onClicked: Shell.toggleStart()
+                     // right-click Start: the quick-link menu (Windows + X), with System = About this PC
+                     MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton
+                                 onClicked: { Shell.closeAll(); winx.items = bar.winxItems; winx.openAt(startBtn) } } }
         Rectangle {
             width: 220; height: 36; radius: Theme.radius; anchors.verticalCenter: parent.verticalCenter
             color: sm.containsMouse ? Theme.bg3 : Theme.bg2; border.width: 1; border.color: Theme.line

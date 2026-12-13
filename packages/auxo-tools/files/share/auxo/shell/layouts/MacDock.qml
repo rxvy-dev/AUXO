@@ -27,9 +27,18 @@ PanelWindow {
         width: row.width + 16
         height: dock.icon + 18
         radius: 20
-        color: Theme.alpha(Theme.bg, 0.38)    // Hyprland blurs it: the wallpaper shows through
+        color: Theme.alpha(Theme.bg, Theme.macGlass ? Theme.glassAlpha * 0.66 : 0.38)   // Hyprland blurs it: the wallpaper shows through
         border.width: 1
-        border.color: Theme.alpha(Theme.fg, 0.16)
+        border.color: Theme.alpha(Theme.fg, 0.08 + 0.2 * Theme.glassShine)   // the glass's edge catches the light
+        // Liquid Glass: light along the top edge, stronger with more shine
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
+            height: parent.height / 2; radius: parent.radius
+            gradient: Gradient {
+                GradientStop { position: 0; color: Theme.alpha("#ffffff", 0.18 * Theme.glassShine) }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
         Behavior on width { NumberAnimation { duration: Theme.fast; easing.type: Theme.easing } }
 
         Row {

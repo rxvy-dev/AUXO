@@ -116,8 +116,14 @@ def build(accent, look=None, wallpaper=None):
               "shellStyle": look.get("shell", "rounded"),
               "animations": look.get("animations", "calm") != "off",
               "motion": look.get("animations") if look.get("animations") in ("calm", "snappy") else "calm",
-              "blur": look.get("blur", "on") == "on"})
+              "blur": look.get("blur", "on") == "on",
+              "glass": _glass(look)})
     return p
+
+
+def _glass(look):
+    import auxo_look
+    return auxo_look.glass(look or {})
 
 
 def write(home, accent, look=None, wallpaper=None, write_file=None):

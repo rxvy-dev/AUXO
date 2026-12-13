@@ -28,7 +28,8 @@ Item {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
             height: Math.min(parent.height / 2, 60); radius: panel.radius
             gradient: Gradient {
-                GradientStop { position: 0; color: Theme.alpha(Theme.fg, 0.05) }
+                GradientStop { position: 0; color: Theme.macGlass ? Theme.alpha("#ffffff", 0.04 + 0.16 * Theme.glassShine)
+                                                                  : Theme.alpha(Theme.fg, 0.05) }
                 GradientStop { position: 1; color: "transparent" }
             }
         }

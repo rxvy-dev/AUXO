@@ -16,7 +16,7 @@ PanelWindow {
     screen: modelData
     anchors { top: true; left: true; right: true }
     implicitHeight: 28
-    color: Theme.alpha(Theme.bg, 0.42)        // Hyprland blurs it (layerrule auxo-menubar)
+    color: Theme.alpha(Theme.bg, Theme.macGlass ? Theme.glassAlpha * 0.72 : 0.42)   // Hyprland blurs it (layerrule auxo-menubar)
     WlrLayershell.namespace: "auxo-menubar"
 
     readonly property string sans: "Inter"
@@ -24,6 +24,8 @@ PanelWindow {
     readonly property string appName: active ? (Apps.byId(active.appId) || { name: active.appId || "Finder" }).name : "Auxo Files"
 
     function hypr(args) { Quickshell.execDetached(["hyprctl", "dispatch"].concat(args)) }
+    // About This PC: a floating window, like the Mac's
+    function about() { Quickshell.execDetached(["sh", "-c", "hyprctl dispatch exec '[float; center] auxo-about --mac' >/dev/null 2>&1 || auxo-about --mac"]) }
     function open(cmd) { Quickshell.execDetached(["sh", "-c", cmd]) }
 
     // the menus every app gets (the compositor does the work, so they mean something everywhere)
@@ -31,21 +33,25 @@ PanelWindow {
         { t: "File", items: [
             { t: "New Window", icon: "plus", run: () => { const a = bar.active && Apps.byId(bar.active.appId); if (a) Apps.launch(a) } },
             { t: "Open Auxo Files", icon: "folder", run: () => bar.open("auxo-files") },
-            { t: "Close Window", icon: "close", run: () => bar.hypr(["killactive"]) } ] },
+            { sep: true },
+            { t: "Close Window", icon: "close", key: "⌘Q", run: () => bar.hypr(["killactive"]) } ] },
         { t: "Edit", items: [
-            { t: "Clipboard History", icon: "copy", run: () => bar.open("auxo-clipboard || cliphist list | wofi --dmenu | cliphist decode | wl-copy") },
-            { t: "Emoji & Symbols", icon: "heart", run: () => bar.open("rofimoji") } ] },
+            { t: "Clipboard History", icon: "copy", key: "⇧⌘V", run: () => bar.open("auxo-clipboard || cliphist list | wofi --dmenu | cliphist decode | wl-copy") },
+            { sep: true },
+            { t: "Emoji & Symbols", icon: "heart", key: "⌘.", run: () => bar.open("rofimoji") } ] },
         { t: "View", items: [
-            { t: "Enter Full Screen", icon: "expand", run: () => bar.hypr(["fullscreen", "0"]) },
-            { t: "Float / Tile", icon: "layout", run: () => bar.hypr(["togglefloating"]) },
+            { t: "Enter Full Screen", icon: "expand", key: "⌘F", run: () => bar.hypr(["fullscreen", "0"]) },
+            { t: "Float / Tile", icon: "layout", key: "⌘V", run: () => bar.hypr(["togglefloating"]) },
+            { sep: true },
             { t: "Mission Control", icon: "grid-3x3", run: () => bar.open("auxo-overview") } ] },
         { t: "Window", items: [
             { t: "Minimize", icon: "minus", run: () => bar.hypr(["movetoworkspacesilent", "special:minimized"]) },
             { t: "Show Minimized", icon: "eye", run: () => bar.hypr(["togglespecialworkspace", "minimized"]) },
             { t: "Center", icon: "frame", run: () => bar.hypr(["centerwindow"]) },
+            { sep: true },
             { t: "Next Desktop", icon: "arrow-right", run: () => bar.hypr(["workspace", "e+1"]) } ] },
         { t: "Help", items: [
-            { t: "Keyboard Shortcuts", icon: "keyboard", run: () => bar.open("auxo-keys") },
+            { t: "Keyboard Shortcuts", icon: "keyboard", key: "⌘/", run: () => bar.open("auxo-keys") },
             { t: "Ask Axo (terminal)", icon: "message", run: () => bar.open("kitty -e sh -c 'axo; exec $SHELL' || foot sh -c 'axo; exec $SHELL'") },
             { t: "Auxo Settings", icon: "sliders", run: () => bar.open("auxo-settings") } ] },
     ]
@@ -63,12 +69,21 @@ PanelWindow {
             MouseArea {
                 id: lm; anchors.fill: parent; hoverEnabled: true
                 onClicked: {
+                    // the Apple menu, as on a Mac
                     dropdown.items = [
-                        { t: "About This PC", icon: "info-box", run: () => bar.open("kitty -e sh -c 'auxo-fetch; read -r _' || foot sh -c 'auxo-fetch; read -r _'") },
-                        { t: "System Settings…", icon: "sliders", run: () => bar.open("auxo-settings") },
+                        { t: "About This PC", icon: "info-box", run: () => bar.about() },
+                        { sep: true },
+                        { t: "System Settings…", icon: "sliders", key: "⌘I", run: () => bar.open("auxo-settings") },
                         { t: "App Store…", icon: "download", run: () => bar.open("auxo-store") },
-                        { t: "Lock Screen", icon: "lock", run: () => bar.open("hyprlock") },
-                        { t: "Shut Down…", icon: "power", run: () => Shell.togglePower() } ]
+                        { sep: true },
+                        { t: "Force Quit…", icon: "close", run: () => bar.open("hyprctl kill") },
+                        { sep: true },
+                        { t: "Sleep", icon: "moon", run: () => bar.open("loginctl suspend") },
+                        { t: "Restart…", icon: "refresh", run: () => Shell.togglePower() },
+                        { t: "Shut Down…", icon: "power", run: () => Shell.togglePower() },
+                        { sep: true },
+                        { t: "Lock Screen", icon: "lock", key: "⌘L", run: () => bar.open("hyprlock") },
+                        { t: "Log Out " + User.name + "…", icon: "logout", key: "⇧⌘E", run: () => Shell.togglePower() } ]
                     dropdown.openAt(parent)
                 }
             }
@@ -81,9 +96,14 @@ PanelWindow {
                    font { family: bar.sans; pixelSize: 13; weight: Font.Bold } }
             MouseArea { id: am; anchors.fill: parent; hoverEnabled: true
                         onClicked: { dropdown.items = [
-                            { t: "About " + bar.appName, icon: "info-box", run: () => {} },
+                            { t: "About " + bar.appName, icon: "info-box", off: true, run: () => {} },
+                            { sep: true },
+                            { t: "Settings…", icon: "sliders", key: "⌘,", run: () => bar.open("auxo-settings") },
+                            { sep: true },
                             { t: "Hide " + bar.appName, icon: "eye", run: () => bar.hypr(["movetoworkspacesilent", "special:minimized"]) },
-                            { t: "Quit " + bar.appName, icon: "close", run: () => bar.hypr(["killactive"]) } ]
+                            { t: "Show All", icon: "eye", run: () => bar.hypr(["togglespecialworkspace", "minimized"]) },
+                            { sep: true },
+                            { t: "Quit " + bar.appName, icon: "close", key: "⌘Q", run: () => bar.hypr(["killactive"]) } ]
                             dropdown.openAt(parent) } }
         }
         Repeater {

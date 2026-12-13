@@ -45,7 +45,12 @@ Singleton {
     // frosted panels: see-through when the compositor blurs behind them
     // (only Hyprland blurs behind the shell; elsewhere the panels stay nearly solid so text reads well)
     readonly property bool compositorBlurs: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
-    readonly property real panelAlpha: pixel ? 0.97 : (blur && compositorBlurs ? 0.8 : 0.95)
+    // the Mac style's Liquid Glass (Settings → Windows & bar → Liquid Glass): how see-through, how much it shines
+    readonly property var glass: p.glass || ({ see: 0.58, blur: 9, shine: 0.42, tinted: false })
+    readonly property bool macGlass: Config.layout === "mac" && !pixel && blur && compositorBlurs
+    readonly property real glassAlpha: Math.max(0.08, Math.min(0.96, 1 - glass.see))
+    readonly property real glassShine: glass.shine
+    readonly property real panelAlpha: pixel ? 0.97 : macGlass ? glassAlpha : (blur && compositorBlurs ? 0.8 : 0.95)
     readonly property color panelLine: pixel ? line : alpha(fg, 0.09)
     readonly property color hover: pixel ? bg3 : alpha(fg, 0.07)
     readonly property color selected: pixel ? fg : alpha(accent, 0.22)
