@@ -509,6 +509,16 @@ check("every bar's tray: right-click opens the app's own menu (Quit Discord), mi
       "it.display(ti.barWindow" in _tray and "secondaryActivate" in _tray
       and all("TrayIcon {" in open(f"{PKG}/share/auxo/shell/{f}").read()
               for f in ("bar/BarModule.qml", "layouts/WindowsBar.qml", "layouts/MacBar.qml", "layouts/RetroBar.qml")))
+import auxo_look as _LK  # noqa: E402
+_kl = _LK._kitty({**_LK.DEFAULTS, "font_size": "10"})
+check("kitty: text a bit bigger than the desktop's by default; Ctrl + / Ctrl − / Ctrl 0 change it",
+      "font_size 11.5" in _kl and "map ctrl+equal change_font_size all +1.0" in _kl
+      and "map ctrl+minus change_font_size all -1.0" in _kl and "map ctrl+0 change_font_size all 0" in _kl)
+check("…or your own terminal text size (Settings → Look), for kitty, foot and Alacritty",
+      "font_size 16" in _LK._kitty({**_LK.DEFAULTS, "term_size": "16"})
+      and "size=16" in _LK._foot({**_LK.DEFAULTS, "term_size": "16"})
+      and "size = 16" in _LK._alacritty({**_LK.DEFAULTS, "term_size": "16"})
+      and _LK.validate("term_size", "16") == "16")
 import auxo_apps as _AA  # noqa: E402
 check("Discord comes as Vesktop (Discord with Vencord); Discord's own app is still there by name",
       _AA.APP_BUNDLES["discord"][1] == ["vesktop"] and _AA.FLATPAK_APPS["vesktop"] == "dev.vencord.Vesktop"

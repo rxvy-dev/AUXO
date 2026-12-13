@@ -252,6 +252,15 @@ for h in /home/*; do
     $SUDO auxo-tweak look set app_icons=theme --user "$u" >/dev/null 2>&1 || true
   fi
 done
+# 5.10.2: the terminal's text size (Settings → Look → Fonts) and Ctrl + / Ctrl − / Ctrl 0 in kitty. Once per user:
+# writing the setting rewrites the terminal's look file with the new keys.
+for h in /home/*; do
+  u=$(basename "$h")
+  lf="$h/.config/auxo/look.conf"
+  if id "$u" >/dev/null 2>&1 && [[ -f $lf ]] && ! grep -q '^term_size=' "$lf"; then
+    $SUDO auxo-tweak look set term_size=0 --user "$u" >/dev/null 2>&1 || true
+  fi
+done
 
 # 5.10: the volume keys tell the shell to show the volume popup (it didn't show at 100%, at 0, muted,
 # or just after switching speakers). Your own Hyprland/Sway config: only Auxo's own lines change.

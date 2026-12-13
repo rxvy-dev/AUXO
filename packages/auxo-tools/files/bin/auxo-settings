@@ -981,6 +981,17 @@ class Settings(QMainWindow):
         size.setSuffix(" pt")
         size.valueChanged.connect(lambda v: self.set_look("font_size", v))
         g.addWidget(size, 2, 1)
+        # 5.10.2: the terminal's own text size (Ctrl + / Ctrl − in a terminal change it for that window)
+        g.addWidget(QLabel("Terminal text"), 3, 0)
+        tsize = self.term_spin = QSpinBox()
+        tsize.setRange(5, 40)
+        tsize.setSpecialValueText("Automatic")      # 5: the lowest value stands for "follow the font size"
+        tsize.setValue(int(self.look.get("term_size") or 0) or 5)
+        tsize.setSuffix(" pt")
+        tsize.setToolTip("The text size in the terminal. Automatic: a bit bigger than the size above.\n"
+                         "In a terminal, Ctrl + and Ctrl − make it bigger or smaller for that window, Ctrl 0 puts it back.")
+        tsize.valueChanged.connect(lambda v: self.set_look("term_size", 0 if v <= 5 else v))
+        g.addWidget(tsize, 3, 1)
         g.setColumnStretch(2, 1)
         lay.addLayout(g)
         # 5.10: your own fonts: a file or .zip from any font site, or any Google Font by name
@@ -1123,6 +1134,9 @@ class Settings(QMainWindow):
         self.size_spin.blockSignals(True)
         self.size_spin.setValue(int(self.look["font_size"]))
         self.size_spin.blockSignals(False)
+        self.term_spin.blockSignals(True)
+        self.term_spin.setValue(int(self.look.get("term_size") or 0) or 5)
+        self.term_spin.blockSignals(False)
         for cb, k in ((self.ui_font, "ui_font"), (self.mono_font, "mono_font")):
             cb.blockSignals(True)
             if cb.findText(self.look[k]) < 0:

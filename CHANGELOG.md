@@ -40,6 +40,10 @@
   Wayland). The installer's Discord box installs it. It's first in the App Store as "Discord (Vencord)", and
   `auxo-update` adds it once where Discord was installed. Discord's own app is still in the App Store.
 
+### Terminal text size
+- **Ctrl + and Ctrl − make the text bigger or smaller in the terminal** (kitty), like in a browser; Ctrl 0
+  puts it back. Settings → Look → Fonts → **Terminal text** sets it for good (kitty, foot, Alacritty).
+
 ### The bar and dock
 - **Right-click a tray icon** (Discord, Steam…) for its own menu, with Quit. It works in every style; the Mac
   and Retro bars had no menu at all, and the others could miss it.
