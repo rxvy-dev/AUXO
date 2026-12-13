@@ -485,6 +485,20 @@ check("the shell always sees Flathub apps (Sober, Discord) and the Auxo icon the
 check("auxo-shell restart from anywhere goes through Hyprland; Hyprland's own run restarts it",
       _first.strip() == "hyprctl dispatch exec env AUXO_SHELL_VIA_HYPR=1 auxo-shell restart"
       and "qs -p /usr/share/auxo/shell kill" in _second and "hyprctl" not in _second)
+open(f"{_sb}/calls", "w").close()
+_rt = tempfile.mkdtemp()
+_procs = [subprocess.Popen(["sh", f"{PKG}/bin/auxo-shell", "restart"],
+                           env={**_env, "AUXO_SHELL_VIA_HYPR": "1", "XDG_RUNTIME_DIR": _rt}) for _ in range(2)]
+_t0 = time.time()
+for _p in _procs:
+    _p.wait(timeout=20)
+check("two restarts at once: one after the other, never two shells side by side (and none hangs)",
+      open(f"{_sb}/calls").read().count("qs -p /usr/share/auxo/shell kill") == 2 and time.time() - _t0 >= 2.2
+      and time.time() - _t0 < 15)
+check("a style restarts the desktop once, not once for the base under it too",
+      "if _layered:\n        return" in tw)
+check("the dock's pins look the apps up again once the shell has found them (no empty dock)",
+      "DesktopEntries.applications.values" in open(f"{PKG}/share/auxo/shell/services/Pins.qml").read())
 th = open(f"{PKG}/lib/auxo_theme.py").read()
 check("look changes don't start Waybar either", 'run(["pgrep", "-x", "waybar"], check=False) != 0' in th)
 

@@ -59,6 +59,10 @@
   without your session's settings. Hyprland itself starts it now, with everything it needs.
 - **Flathub apps (Sober, Discord) missing from the app menu** after that: the shell now always looks in
   Flathub's app folder and uses the Auxo icon theme, however it was started.
+- **Two taskbars on top of each other, and no pinned apps, after switching styles.** A style restarted the
+  shell twice (once for the Auxo base under it), and the pins could be read before the shell had found
+  your apps. Now one restart at a time, once per style switch, and the pins fill in as soon as the apps are
+  found.
 
 ### Updates actually update Auxo's tools
 - Every build of Auxo's tools had the same package version (5.10_1), so `auxo-update` thought there was

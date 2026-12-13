@@ -8,7 +8,12 @@ import qs
 Singleton {
     id: root
     property var ids: []
-    readonly property var apps: ids.map(i => DesktopEntries.byId(i)).filter(a => !!a)
+    // looked up again whenever the app list changes: the shell can read the pins before it has finished
+    // finding the apps, and then every pin came up empty (an empty dock or taskbar) until a restart
+    readonly property var apps: {
+        const _all = DesktopEntries.applications.values
+        return ids.map(i => DesktopEntries.byId(i)).filter(a => !!a)
+    }
     function norm(id) { return (id || "").replace(/\.desktop$/, "") }
     FileView {
         path: Config.pinsFile
