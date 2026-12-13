@@ -139,7 +139,8 @@ def steam_games(home):
             seen.add(appid)
             out.append(Game(id=appid, name=name, source="steam", launch=["steam", f"steam://rungameid/{appid}"],
                             cover=steam_cover(root, appid), size=int(st.get("SizeOnDisk", 0) or 0),
-                            art=steam_art_urls(appid)))
+                            art=steam_art_urls(appid),
+                            icon=f"steam_icon_{appid}"))   # no cover yet: the icon theme's (Papirus has hundreds)
     return out
 
 
