@@ -1,5 +1,23 @@
 # Changelog
 
+## 5.10.4
+
+### auxo-fetch, redrawn
+- **The real Auxo logo**, traced from the logo itself: the peak, the trail and the floating dot, with the
+  logo's own gradient in your accent (the trail glows brightest where it crosses the peak, like on the
+  real one). Each character holds two colours, so it's twice as sharp as plain blocks.
+- **The "auxo" wordmark** above your details, in the logo's near-white.
+- **It draws itself in**: the logo rises from its bottom-left corner with a white-hot edge, the wordmark
+  and your details type in, the memory and disk bars fill up, and a sheen runs across the peak. About
+  a second, and only in a terminal it fits in (`--no-anim` or `AUXO_FETCH_ANIM=0` turns it off; piped,
+  `NO_COLOR` and `--small` never animate).
+- The biggest logo that fits your terminal (four sizes), keys that run down your accent, bars in the
+  accent's gradient (amber, then red, when nearly full), and your terminal's 16 colours underneath.
+- Accents whose two colours are close (Blood, Ice, Sakura, Gold) run their gradient a little further,
+  so the trail still stands out from the peak.
+- **The greeting in new terminals** (auxo-motd) has the same real logo, small.
+- `branding/gen-fetch-art.py` remakes the terminal art from the logo files.
+
 ## 5.10.3
 
 ### The Windows and Mac styles, closer to the real thing

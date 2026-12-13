@@ -252,17 +252,67 @@ info = {"user": "rxvy@peak", "os": "Auxo Linux 5.0 (beta)", "kernel": "6.12.1_1"
 wide = Fe.render(info, color=True, columns=140)
 check("fetch: style, GPU driver, display, VPN, temperature", all(x in wide for x in (
     "Windows style", "RTX 5080 (nvidia)", "2560×1440@165Hz", "mullvad-se-got", "48°C", "1204 xbps")))
-plain = [re.sub(r"\033\[[0-9;]*m", "", ln) for ln in wide.splitlines()]
-check("fetch: the Auxo mark (from the logo's SVG) beside the text",
-      any(Fe.MARK[9].strip() in ln and len(ln) > 40 for ln in plain) and len({len(m) for m in Fe.MARK}) == 1)
+plain = [re.sub(r"\033\[[0-9;?]*[A-Za-z]", "", ln) for ln in wide.splitlines()]
+A_ = Fe.ART
+check("fetch: the real Auxo logo (traced from auxo-logo.png) beside the text, biggest that fits",
+      any(A_.MARK_XL[10].strip() in ln and len(ln.strip()) > 50 for ln in plain))
+check("fetch art: every size and the wordmark are whole (one paint per character, quadrant blocks only)",
+      all(len({len(r) for r in getattr(A_, n)}) == 1 and [len(r) for r in getattr(A_, n)] == [len(r) for r in getattr(A_, n + "_PAINT")]
+          and set("".join(getattr(A_, n))) <= set(" ▘▝▖▗▀▄▌▐▚▞▛▜▙▟█")
+          for n in ("MARK_XL", "MARK_L", "MARK_M", "MARK_S", "WORD_L", "WORD_M")))
+_QB = {"▘": "1000", "▝": "0100", "▖": "0010", "▗": "0001", "▀": "1100", "▄": "0011", "▌": "1010", "▐": "0101",
+       "▚": "1001", "▞": "0110", "▛": "1110", "▜": "1101", "▙": "1011", "▟": "0111", "█": "1111", " ": "0000"}
+
+
+def _ink_rows(name):
+    """Which sub-pixel rows of a mark have ink in its middle (where the dot and the apex are)."""
+    g, pnt = getattr(A_, name), getattr(A_, name + "_PAINT")
+    mid = len(g[0]) // 2
+    rows = []
+    for r, (line, paint) in enumerate(zip(g, pnt)):
+        q = ["1111" if paint[c][1] >= 0 else _QB[line[c]] for c in range(mid - 3, mid + 3)]
+        rows += [any(b[0] == "1" or b[1] == "1" for b in q), any(b[2] == "1" or b[3] == "1" for b in q)]
+    return rows
+
+
+def _dot_floats(name):
+    rows = _ink_rows(name)
+    first = rows.index(True)
+    after = rows[first:]
+    gap = after.index(False) if False in after else -1
+    return gap > 0 and True in after[gap:] and after[gap:].index(True) >= 1
+
+
+check("fetch art: the dot floats above the peak at every size, as on the real logo",
+      all(_dot_floats(n) for n in ("MARK_XL", "MARK_L", "MARK_M", "MARK_S")))
+check("fetch: the 'auxo' wordmark over the text, in colour", any(A_.WORD_L[1] in ln for ln in plain))
+_TL = Fe.__dict__.get("logo_ends")
+check("fetch: in every accent the trail stands out from the peak (close colours run further)",
+      all(sum((x - y) ** 2 for x, y in zip(Fe.hex_to_rgb(c1), Fe.hex_to_rgb(_TL(c1, c2)[1]))) ** .5 >= 100
+          for c1, c2 in Fe.ACCENTS.values()) and _TL("#a78bfa", "#22d3ee") == ("#a78bfa", "#22d3ee"))
 check("fetch: bars for memory and disk", any("━" in ln and "6.2 / 31.2 GiB" in ln for ln in plain))
+frames = [Fe.render(info, color=True, columns=140, t=x) for x in (0.0, .2, .5, .8)]
+check("fetch intro: frames keep the same lines, start empty, end on the finished picture",
+      all(f.count("\n") == wide.count("\n") for f in frames) and Fe.render(info, color=True, columns=140, t=1.0) == wide
+      and "kernel" not in frames[0] and "kernel" in frames[3])
+check("fetch intro: only in a terminal it fits, and never with --no-anim / AUXO_FETCH_ANIM=0 / --small",
+      Fe.can_animate(wide, 140, 60) and not Fe.can_animate(wide, 140, 20) and not Fe.can_animate(wide, 60, 60)
+      and all(x in open(f"{PKG}/bin/auxo-fetch").read() for x in ("a.no_anim", 'AUXO_FETCH_ANIM", "1") != "0"', "not a.small")))
+check("fetch: typing a line in keeps its colours", Fe.cut("\033[1mab\033[0mcd", 3) == "\033[1mab\033[0mc\033[0m"
+      and Fe.cut("\033[1mab\033[0m", 9) == "\033[1mab\033[0m")
 narrow = Fe.render(info, color=False, columns=50)
-check("fetch: narrow terminal puts the peak on top", narrow.splitlines()[1].strip() == Fe.MARK[0].strip()
-      and "\033" not in narrow)
+nl = narrow.splitlines()
+check("fetch: narrow terminal puts the logo on top", nl[1].strip() and set(nl[1].strip()) <= set(" ▘▝▖▗▀▄▌▐▚▞▛▜▙▟█")
+      and len(nl[1].rstrip()) <= 26 and "\033" not in narrow)
 check("fetch: no colour codes when piped / NO_COLOR", "\033[" not in Fe.render(info, color=False))
 small = Fe.render(info, small=True, color=False)
-check("fetch --small: a few lines, with the mark", len([ln for ln in small.splitlines() if ln.strip()]) <= 7
-      and Fe.MARK_SMALL[2].strip() in small and "rxvy@peak" in small)
+import auxo_termlogo  # noqa: E402
+check("fetch --small: a few lines, with the small logo", len([ln for ln in small.splitlines() if ln.strip()]) <= 8
+      and "rxvy@peak" in small and any(auxo_termlogo.mark("S", "#a78bfa", "#22d3ee", False)[4] in ln for ln in small.splitlines()))
+check("the terminal greeting (auxo-motd) has the same real logo",
+      "auxo_termlogo import mark" in open(f"{PKG}/bin/auxo-motd").read()
+      and [len(x) for x in auxo_termlogo.mark("S", "#a78bfa", "#22d3ee", False)] == [len(x) for x in A_.MARK_S]
+      and "\033[38;2;" in "".join(auxo_termlogo.mark("S", "#a78bfa", "#22d3ee")))
 r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-fetch", "--json"], capture_output=True, text=True,
                    env={**os.environ, "AUXO_LIB": f"{PKG}/lib"})
 check("fetch --json: every field", r.returncode == 0 and {"gpu", "displays", "vpn", "packages", "desktop"} <= set(json.loads(r.stdout)))

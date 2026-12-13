@@ -6,9 +6,11 @@
   auxo-fetch --no-logo       just the information
   auxo-fetch --json          everything as JSON (for scripts and bars)
   auxo-fetch --accent cyan   try another accent
+  auxo-fetch --no-anim       no intro (also AUXO_FETCH_ANIM=0)
 
-Slow lookups (packages, GPU, displays) run side by side, so it stays quick. Plain text when
-the output isn't a terminal, or with NO_COLOR set.
+The logo is the real one, drawn in your accent; in a terminal it draws itself in, in about a
+second. Slow lookups (packages, GPU, displays) run side by side, so it stays quick. Plain text
+when the output isn't a terminal, or with NO_COLOR set.
 """
 import argparse
 import json
@@ -18,13 +20,16 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_fetch_art as ART  # noqa: E402
+from auxo_termlogo import clamp, draw_art, lerp, logo_ends  # noqa: E402
 from auxo_accents import ACCENTS, DEFAULT, hex_to_rgb  # noqa: E402
 
-# the Auxo peak, as on the boot screen (console-safe block characters)
-# the Auxo mark (branding/logo/auxo-mark.svg) in quadrant blocks: the peak, the trail and the dot
+# the pixel Auxo peak the apps and the boot animation share (auxo_ui.LOGO); the fetch itself draws
+# the real logo, from auxo_fetch_art (branding/gen-fetch-art.py)
 LOGO = [
     "       ▗▟▙▖       ",
     "        ▀▀        ",
@@ -37,14 +42,6 @@ LOGO = [
     " ▟█▘▟▀        ▝█▙ ",
     "▟█▘            ▝█▙",
     "▀▘              ▝▀",
-]
-SMALL = [
-    "    ▐▌    ",
-    "    ▟▙    ",
-    "   ▟▘▝▙   ",
-    "  ▟▘▖ ▟▙  ",
-    "▗▟▚▀ ▀ ▝▙▖",
-    "▀        ▀",
 ]
 STYLE_NAMES = {"hyprland": "Auxo", "hyprland-mac": "Mac", "hyprland-win": "Windows"}
 ROOT = os.environ.get("AUXO_ROOT", "/")
@@ -274,6 +271,15 @@ def collect():
 
 
 # ── drawing ───────────────────────────────────────────────────────────
+ESC = re.compile(r"\033\[[0-9;?]*[A-Za-z]")
+TRACK = "#34343f"                # the empty part of a bar
+# the logo at each size, with the wordmark that goes with it, biggest first
+SIZES = [(ART.MARK_XL, ART.MARK_XL_PAINT, ART.WORD_L, ART.WORD_L_PAINT),
+         (ART.MARK_L, ART.MARK_L_PAINT, ART.WORD_L, ART.WORD_L_PAINT),
+         (ART.MARK_M, ART.MARK_M_PAINT, ART.WORD_M, ART.WORD_M_PAINT)]
+MARK, MARK_SMALL = ART.MARK_L, ART.MARK_S
+
+
 class Paint:
     def __init__(self, on):
         self.on = on
@@ -284,17 +290,45 @@ class Paint:
         r, g, b = hex_to_rgb(h)
         return f"\033[{'1;' if bold else ''}38;2;{r};{g};{b}m"
 
+    def bg(self, h):
+        if not self.on:
+            return ""
+        r, g, b = hex_to_rgb(h)
+        return f"\033[48;2;{r};{g};{b}m"
+
     def code(self, c):
         return c if self.on else ""
 
 
-def lerp(a, b, t):
-    ra, rb = hex_to_rgb(a), hex_to_rgb(b)
-    return "#" + "".join(f"{int(x + (y - x) * t):02x}" for x, y in zip(ra, rb))
+def ease(x):
+    x = clamp(x)
+    return 1 - (1 - x) ** 3
+
+
+def smooth(x):
+    x = clamp(x)
+    return x * x * (3 - 2 * x)
 
 
 def visible_len(s):
-    return len(re.sub(r"\033\[[0-9;]*m", "", s))
+    return len(ESC.sub("", s))
+
+
+def cut(s, n):
+    """The first n visible characters of s, colours kept (for typing a line in)."""
+    if n >= visible_len(s):
+        return s
+    out, seen, i = [], 0, 0
+    while i < len(s) and seen < n:
+        m = ESC.match(s, i)
+        if m:
+            out.append(m.group())
+            i = m.end()
+            continue
+        out.append(s[i])
+        seen += 1
+        i += 1
+    return "".join(out) + ("\033[0m" if "\033[" in s else "")
 
 
 def gib(used, total, unit):
@@ -303,131 +337,195 @@ def gib(used, total, unit):
     return f"{fmt.format(used)} / {fmt.format(total)} {unit}", pct
 
 
-# the Auxo mark drawn from branding/logo/auxo-mark.svg in quadrant blocks (2×2 pixels a character):
-# the peak, its trail and the dot; the small one is just the peak and the dot (the trail is noise at
-# that size)
-MARK = [
-    "           ▗▄▄▖           ",
-    "           ▝▀▀▘           ",
-    "            ▄▄            ",
-    "           ▟██▙           ",
-    "         ▗██▛▜██▖         ",
-    "        ▗██▛  ▜██▖        ",
-    "       ▗██▛    ▜██▖       ",
-    "      ▟██▀      ▜██▙      ",
-    "     ▟██▘ ▄▄▖  ▟█▛██▙     ",
-    "   ▗▟██▘▄█▛▀█▙█▛▘ ▝██▙▖   ",
-    "  ▗██▛▘█▛▘   ▀▘    ▝▜██▖  ",
-    " ▗██▛                ▜██▖ ",
-    " ██▛                  ▜██ ",
-]
-MARK_SMALL = [
-    "     ▝▘     ",
-    "     ▟▙     ",
-    "    ▟▛▜▙    ",
-    "  ▗█▘  ▝█▖  ",
-    " ▗█▘    ▝█▖ ",
-    "▗▛▘      ▝▜▖",
-]
-
-
-def render(info, small=False, logo=True, color=True, columns=100):
+def render(info, small=False, logo=True, color=True, columns=100, t=None):
+    """The fetch as text. t (0-1) draws a frame of the intro; None is the finished picture."""
     p = Paint(color)
+    T = 1.0 if t is None else clamp(t)
     c1, c2 = ACCENTS[info["accent"]]
-    RS, D, B = p.code("\033[0m"), p.code("\033[2m"), p.code("\033[1m")
-    soft = lerp(c1, "#ffffff", 0.35)                 # the keys: the accent, a touch lighter
+    RS, D = p.code("\033[0m"), p.code("\033[2m")
     dot = f" {D}·{RS} "
 
+    g1, g2 = logo_ends(c1, c2)
+
+    def mark_colour(g, _r, _c):                      # the logo's gradient, in your accent
+        return lerp(g1, g2, g)
+
+    def word_colour(g, _r, _c):                      # the wordmark's near-white, a breath of accent low down
+        return lerp(lerp("#e8e6f0", c1, .28), "#f7f6fb", g)
+
     def warn_col(pct):                               # calm until it's nearly full
-        return "#f87171" if pct >= 90 else "#fbbf24" if pct >= 75 else c1
+        return "#f87171" if pct >= 90 else "#fbbf24" if pct >= 75 else None
 
-    def bar(pct, width=12):
-        full = round(width * min(max(pct, 0), 100) / 100)
-        return f"{p.rgb(warn_col(pct))}{'━' * full}{RS}{D}{'─' * (width - full)}{RS}"
+    def bar(pct, width=16):
+        grow = ease((T - .35) / .5)                  # the bars fill up during the intro
+        full = round(width * clamp(pct / 100) * grow)
+        warn = warn_col(pct)
+        fill = "".join(p.rgb(warn or lerp(c1, c2, i / max(width - 1, 1))) + "━" for i in range(full))
+        return f"{fill}{p.rgb(TRACK)}{'━' * (width - full)}{RS}" if color else fill + "─" * (width - full)
 
-    def row(key, value, kw=8):
-        return f"{p.rgb(soft)}{key:>{kw}}{RS}  {value}"
-
-    def palette():                                   # the terminal's 8 colours, as squares
-        return " ".join(p.code(f"\033[{30 + i}m") + "■" for i in range(8)) + RS if color else ""
+    def palette():                                   # the terminal's 16 colours: normal over bright
+        if not color:
+            return ""
+        return "".join(f"\033[{30 + i};{100 + i}m▀▀▀" for i in range(8)) + RS
 
     mem, mpct = gib(info["memory"][0], info["memory"][1], "GiB")
     du, dt, fs = info["disk"]
     disk, dpct = gib(du, dt, "GB")
     user, _, host = info["user"].partition("@")
-    who = f"{B}{p.rgb(c1, True)}{user}{RS}{D}@{RS}{B}{p.rgb(c1, True)}{host}{RS}"
+    name = f"{user}@{host}"
+    who = "".join((p.rgb(lerp(c1, c2, i / max(len(name) - 1, 1)), True) if ch != "@" else D) + ch + RS
+                  for i, ch in enumerate(name))
+    cpu = info["cpu"] + (f"{dot}{info['cpu_temp']}°C" if info.get("cpu_temp") else "")
+
     if small:
         bits = [info["desktop"], "up " + info["uptime"]] + ([f"{info['packages']} pkgs"] if info["packages"] not in ("?", "") else [])
-        cpu = info["cpu"] + (f"{dot}{info['cpu_temp']}°C" if info.get("cpu_temp") else "")
-        lines = [f"{who}{dot}{info['os']}",
-                 dot.join(bits),
-                 row("cpu", cpu, 4),
-                 row("ram", f"{bar(mpct)} {mem}", 4),
-                 row("disk", f"{bar(dpct)} {disk}", 4),
-                 " " * 6 + palette()]
-        art = MARK_SMALL if logo else []
-    else:
-        rule_w = max(visible_len(who), 24)
-        rule = "".join(p.rgb(lerp(c1, c2, i / max(rule_w - 1, 1))) + "─" for i in range(rule_w)) + RS
-        lines = [who, rule,
-                 row("os", info["os"]),
-                 row("kernel", info["kernel"] + (f"{dot}{info['init']}" if info["init"] != "?" else "")),
-                 row("uptime", info["uptime"]),
-                 row("packages", info["packages"]),
-                 row("shell", info["shell"] + (f" {D}in{RS} {info['terminal']}" if info["terminal"] else "")),
-                 row("desktop", info["desktop"]),
-                 "",
-                 row("cpu", info["cpu"] + (f"{dot}{info['cpu_temp']}°C" if info.get("cpu_temp") else ""))]
-        lines += [row("gpu" if i == 0 else "", g) for i, g in enumerate(info["gpu"])]
-        if info["displays"]:
-            def area(d):
-                m = re.match(r"(\d+)×(\d+)", d)
-                return int(m.group(1)) * int(m.group(2)) if m else 0
-            shown = sorted(info["displays"], key=area, reverse=True)[:3]
-            lines.append(row("display", dot.join(d.replace(" @ ", "@").replace(" Hz", "Hz") for d in shown)))
-        lines += [row("memory", f"{bar(mpct)}  {mem} {D}{mpct}%{RS}"),
-                  row("disk", f"{bar(dpct)}  {disk} {D}{dpct}% {fs}{RS}")]
-        if info["swap"][1]:
-            sw, _ = gib(info["swap"][0], info["swap"][1], "GiB")
-            lines.append(row("swap", sw))
-        if info.get("battery"):
-            lines.append(row("battery", info["battery"]))
-        if info.get("vpn"):                          # only when one is connected
-            lines.append(row("vpn", f"{p.rgb('#4ade80')}■{RS} {info['vpn']}"))
-        if color:
-            lines += ["", " " * 10 + palette()]
-        art = MARK if logo else []
-    w = max((len(line) for line in art), default=0)
-    text_w = max((visible_len(line) for line in lines), default=0)
+        keys = [("cpu", cpu), ("ram", f"{bar(mpct, 12)} {mem}"), ("disk", f"{bar(dpct, 12)} {disk}")]
+        lines = [f"{who}{dot}{info['os']}", dot.join(bits)]
+        lines += [f"{p.rgb(lerp(lerp(c1, c2, i / 2), '#ffffff', .3))}{k:>4}{RS}  {v}" for i, (k, v) in enumerate(keys)]
+        lines.append(" " * 6 + palette())
+        mark = draw_art(p, ART.MARK_S, ART.MARK_S_PAINT, mark_colour) if logo else []
+        w = len(ART.MARK_S[0]) if mark else 0
+        out = [""]
+        top = max(0, (len(mark) - len(lines)) // 2)
+        lines = [""] * top + lines
+        for i in range(max(len(mark), len(lines))):
+            left = f"  {mark[i]}  " if i < len(mark) else (" " * (w + 4) if mark else "")
+            out.append(left + (lines[i] if i < len(lines) else ""))
+        return "\n".join(out + [""])
 
-    def painted(r, line):                            # a soft diagonal sweep through the accent
-        if not color:
-            return line
-        out = ""
-        for c, ch in enumerate(line):
-            t = (c / max(w - 1, 1)) * 0.5 + (1 - r / max(len(art) - 1, 1)) * 0.5
-            out += (p.rgb(lerp(c1, c2, t), True) + ch) if ch != " " else " "
-        return out + RS
+    rows = [("os", info["os"]),
+            ("kernel", info["kernel"] + (f"{dot}{info['init']}" if info["init"] != "?" else "")),
+            ("uptime", info["uptime"]),
+            ("packages", info["packages"]),
+            ("shell", info["shell"] + (f" {D}in{RS} {info['terminal']}" if info["terminal"] else "")),
+            ("desktop", info["desktop"]),
+            None,
+            ("cpu", cpu)]
+    rows += [("gpu" if i == 0 else "", g) for i, g in enumerate(info["gpu"])]
+    if info["displays"]:
+        def area(d):
+            m = re.match(r"(\d+)×(\d+)", d)
+            return int(m.group(1)) * int(m.group(2)) if m else 0
+        shown = sorted(info["displays"], key=area, reverse=True)[:3]
+        rows.append(("display", dot.join(d.replace(" @ ", "@").replace(" Hz", "Hz") for d in shown)))
+    rows += [("memory", f"{bar(mpct)}  {mem} {D}{mpct}%{RS}"),
+             ("disk", f"{bar(dpct)}  {disk} {D}{dpct}% {fs}{RS}")]
+    if info["swap"][1]:
+        rows.append(("swap", gib(info["swap"][0], info["swap"][1], "GiB")[0]))
+    if info.get("battery"):
+        rows.append(("battery", info["battery"]))
+    if info.get("vpn"):                              # only when one is connected
+        rows.append(("vpn", f"{p.rgb('#4ade80')}■{RS} {info['vpn']}"))
+    n = len(rows)
+    body = []
+    for i, r in enumerate(rows):                     # the keys run down the accent, like the logo does
+        if r is None:
+            body.append("")
+            continue
+        k, v = r
+        body.append(f"{p.rgb(lerp(lerp(c1, c2, i / max(n - 1, 1)), '#ffffff', .3))}{k:>8}{RS}  {v}")
+    text_w = max([visible_len(b) for b in body] + [len(name), 24])
+    rule_w = min(text_w, 58)
+
+    # the biggest logo (and wordmark) that fits beside the text
+    pick = None
+    if logo:
+        for mk, mkp, wd, wdp in SIZES:
+            if 2 + len(mk[0]) + 4 + max(text_w, len(wd[0])) <= columns:
+                pick = (mk, mkp, wd, wdp)
+                break
+    beside = pick is not None
+    if logo and not beside:                          # narrow: the mark goes on top
+        pick = SIZES[-1] if columns >= len(SIZES[-1][0][0]) + 2 else None
+    word = pick[2:] if pick and beside else (ART.WORD_M, ART.WORD_M_PAINT)
+    show_word = color                               # plain text: no block letters
+
+    def type_in(i, total, s):                        # line i of total appears, typed in quickly
+        if t is None:
+            return s
+        start = .1 + .45 * i / max(total, 1)
+        return cut(s, round(visible_len(s) * clamp((T - start) / .14)))
+
+    head = []
+    if show_word and columns >= len(word[0][0]) + 2:
+        Fw = ease((T - .12) / .45) * 1.3 - .15
+        WW = len(word[0][0])
+
+        def word_fx(_r, c):
+            d = c / WW
+            return None if d > Fw else clamp(1 - (Fw - d) / .14) * .9 if t is not None else 0.0
+        head = draw_art(p, word[0], word[1], word_colour, word_fx) + [""]
+    grow = ease((T - .05) / .5)
+    rule = "".join(p.rgb(lerp(c1, c2, i / max(rule_w - 1, 1))) + "─" for i in range(round(rule_w * grow))) + RS
+    lines = head + [type_in(0, n + 2, who), rule] + [type_in(i + 1, n + 2, b) for i, b in enumerate(body)]
+    if color:
+        lines += ["", " " * 10 + (palette() if T >= .7 else "")]
+
+    art = []
+    if pick:
+        mk, mkp = pick[0], pick[1]
+        H, W = len(mk), len(mk[0])
+        F = smooth(T / .6) * 1.4 - .2                # the reveal: bottom-left to top-right, like the gradient
+        S = (T - .6) / .32 * 1.6 - .3                # then a sheen across it
+
+        def mark_fx(r, c):
+            if t is None:
+                return 0.0
+            d = (c / W + 1 - r / H) / 2
+            if d > F:
+                return None
+            return max(clamp(1 - (F - d) / .2) ** 1.5 * .9, clamp(1 - abs(d - S) / .1) ** 2 * .75)
+        art = draw_art(p, mk, mkp, mark_colour, mark_fx)
+    w = len(art[0] and pick[0][0]) if art else 0
 
     out = [""]
-    if art and columns < w + text_w + 6:            # narrow terminal: the mark goes on top
-        out += ["  " + painted(i, line) for i, line in enumerate(art)] + [""]
-        art, w = [], 0
-    top = max(0, (len(art) - len(lines)) // 2) if small else 0
-    for i in range(max(len(art), len(lines) + top)):
-        a = art[i] if i < len(art) else ""
-        left = f"  {painted(i, a.ljust(w))}  " if art else ""
+    if art and not beside:
+        out += ["  " + a for a in art] + [""]
+        art = []
+    top = max(0, (len(lines) - len(art)) // 2) if art else 0
+    for i in range(max(len(art) + top, len(lines))):
         j = i - top
-        out.append(left + (lines[j] if 0 <= j < len(lines) else ""))
+        left = (f"  {art[j]}    " if 0 <= j < len(art) else " " * (w + 6)) if art else ""
+        out.append(left + (lines[i] if i < len(lines) else ""))
     out.append("")
     return "\n".join(out)
+
+
+def can_animate(text, columns, rows):
+    lines = text.split("\n")
+    return len(lines) < rows - 1 and max(visible_len(x) for x in lines) < columns
+
+
+def animate(draw, duration=1.2, fps=50):
+    """Draw the intro frame by frame over the same lines, then leave the finished picture."""
+    out = sys.stdout
+    n = draw(None).count("\n")
+    out.write("\033[?25l")
+    start, first = time.monotonic(), True
+    try:
+        while True:
+            T = (time.monotonic() - start) / duration
+            frame = draw(None if T >= 1 else T)
+            up = "" if first else f"\r\033[{n}A"
+            out.write("\033[?2026h" + up + "\n".join(x + "\033[K" for x in frame.split("\n")) + "\033[?2026l")
+            out.flush()
+            first = False
+            if T >= 1:
+                break
+            time.sleep(max(0.0, 1 / fps - (time.monotonic() - start - T * duration)))
+    except KeyboardInterrupt:
+        out.write(("" if first else f"\r\033[{n}A") + "\n".join(x + "\033[K" for x in draw(None).split("\n")))
+    finally:
+        out.write("\033[0m\033[?25h\n")
+        out.flush()
 
 
 def main():
     p = argparse.ArgumentParser(prog="auxo-fetch", description="A fast system summary in your Auxo accent colour.")
     p.add_argument("--json", action="store_true", help="everything as JSON")
     p.add_argument("--small", action="store_true", help="a short summary")
-    p.add_argument("--no-logo", action="store_true", help="no Auxo peak")
+    p.add_argument("--no-logo", action="store_true", help="no Auxo logo")
+    p.add_argument("--no-anim", action="store_true", help="no intro (also AUXO_FETCH_ANIM=0)")
     p.add_argument("--accent", choices=list(ACCENTS), help="draw in another accent")
     a = p.parse_args()
     info = collect()
@@ -436,9 +534,17 @@ def main():
     if a.json:
         print(json.dumps(info, indent=2, ensure_ascii=False))
         return 0
-    color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
-    print(render(info, small=a.small, logo=not a.no_logo, color=color,
-                 columns=shutil.get_terminal_size((100, 24)).columns))
+    color = sys.stdout.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+    size = shutil.get_terminal_size((100, 24))
+
+    def draw(t):
+        return render(info, small=a.small, logo=not a.no_logo, color=color, columns=size.columns, t=t)
+    final = draw(None)
+    if (color and not a.small and not a.no_anim and os.environ.get("AUXO_FETCH_ANIM", "1") != "0"
+            and os.environ.get("TERM") != "linux" and can_animate(final, size.columns, size.lines)):
+        animate(draw)
+    else:
+        print(final)
     return 0
 
 
