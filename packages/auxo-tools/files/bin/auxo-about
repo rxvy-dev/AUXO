@@ -90,6 +90,8 @@ def info(f=None):
         product, version = version, ""                 # Lenovo puts the model's name (ThinkPad X1…) here
     if version and (version.replace(".", "").isdigit() or version.lower() in ("rev 1.xx", "x.x")):
         version = ""                                   # "1.0": not worth showing
+    if re.fullmatch(r"MS-\w+|To be filled.*|System Product Name|Default string", product or "", re.I) and board:
+        product = board                                # MSI desktops name only a code (MS-7D75): the board says more
     name = re.sub(r"\s*\((MS-\w+|To be filled.*)\)", "", product or family or board or "This PC")
     if brand and not name.lower().startswith(brand.lower()):
         name = f"{brand} {name}"

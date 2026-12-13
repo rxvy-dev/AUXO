@@ -533,6 +533,15 @@ _ab = json.loads(subprocess.run([sys.executable, f"{PKG}/bin/auxo-about", "--jso
 check("About This PC: the maker's name as on the box (ASUS, not ASUSTeK), a laptop, the processor, Auxo's version",
       _ab["name"] == "ASUS Vivobook 15 E1504GA" and _ab["laptop"] and _ab["subtitle"] == "Laptop"
       and _ab["processor"].startswith("Intel Core i3-N305") and _ab["version"] == "5.10 Ember")
+_ms = tempfile.mkdtemp()
+os.makedirs(f"{_ms}/sys/class/dmi/id")
+for _f, _v in (("sys_vendor", "Micro-Star International Co., Ltd."), ("product_name", "MS-7D75"),
+               ("board_name", "MAG B650 TOMAHAWK WIFI (MS-7D75)")):
+    open(f"{_ms}/sys/class/dmi/id/{_f}", "w").write(_v)
+_abm = json.loads(subprocess.run([sys.executable, f"{PKG}/bin/auxo-about", "--json"], capture_output=True, text=True,
+                                 env={**os.environ, "AUXO_ROOT": _ms, "AUXO_LIB": f"{PKG}/lib"}).stdout)
+check("About This PC on an MSI desktop: the board's name, not the bare code (MS-7D75)",
+      _abm["name"] == "MSI MAG B650 TOMAHAWK WIFI")
 for _st in ("mac", "windows"):
     _png = f"{_ar}/about-{_st}.png"
     subprocess.run([sys.executable, f"{PKG}/bin/auxo-about", f"--{_st}"], capture_output=True, timeout=60,
