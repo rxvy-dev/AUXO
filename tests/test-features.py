@@ -605,10 +605,9 @@ finally:
 check("apps' Liquid Glass: as see-through as you set it, on Hyprland in the Mac style; solid anywhere else",
       json.loads(_mg or "null") == {"alpha": 0.3, "tinted": False, "shine": 0.5} and json.loads(_mg2 or "0") is None
       and "glass_qss(mac_glass()" in open(f"{PKG}/lib/auxo_ui.py").read())
-check("the Windows style: Windows 11's quick settings (Windows + A) and notification center (the clock, Windows + N)",
+check("the Windows style: Windows 11's quick settings (Super + C) and notification center (the clock)",
       'Config.layout === "windows"; WinQuick' in _shq and 'Config.layout === "windows"; WinNotify' in _shq
-      and "Shell.toggleNotifs()" in _wb and "function notifs()" in _shq
-      and "bind = $mod, N, exec, auxo-shell notifs" in open(f"{PKG}/share/auxo/rices/hyprland-win/hypr/style.conf").read())
+      and "Shell.toggleNotifs()" in _wb and "function notifs()" in _shq)
 import auxo_os_look as _OSL  # noqa: E402
 check("Settings dresses as Windows 11 or macOS's System Settings, following the style",
       "38px" in _OSL.qss("windows", auxo_ui.colors()) and "#2a2a2c" in _OSL.qss("mac", auxo_ui.colors())

@@ -6,10 +6,10 @@
 - **The Windows style is Windows 11's taskbar**: Windows 11's sizes and greys, the Search pill, Task View,
   your apps with the small pill under the open ones, hidden icons behind the ^, and network, sound and battery
   in one button. The clock and date (in your language's format) sit next to the bell.
-- **Windows 11's quick settings** (network, sound and battery on the taskbar, or Windows + A): toggle tiles
+- **Windows 11's quick settings** (network, sound and battery on the taskbar, or Super + C as in every style): toggle tiles
   with their names underneath (Wi-Fi, Bluetooth, Airplane mode, Energy saver, Night light, Do not disturb;
   the › lists networks), thin sliders for brightness and volume, and the battery and Settings along the bottom.
-- **Windows 11's notification center** (the clock, or Windows + N): your notifications on top, today's date
+- **Windows 11's notification center** (the clock, or `auxo-shell notifs`): your notifications on top, today's date
   and the month underneath. Notifications and pop-ups look like Windows 11's too.
 - **Start** in Windows 11's colours, corners and buttons.
 - **The Mac style's Control Center is macOS's**: Wi-Fi, Bluetooth and the microphone together, Focus,
