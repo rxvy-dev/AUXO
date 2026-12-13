@@ -56,16 +56,26 @@ def fetch():
 
 
 def cpu_full():
-    """The processor as its maker names it: 'Intel Core i3-N305 (8 cores)'."""
+    """The processor as its maker names it, with its cores: 'AMD Ryzen 7 7800X3D (8 cores)'."""
+    name, cores, threads = "", 0, 0
     try:
         for line in open(R("/proc/cpuinfo")):
-            if line.startswith("model name"):
-                n = re.sub(r"\((R|TM)\)|CPU|@.*|Processor|with Radeon.*", "", line.split(":", 1)[1])
-                n = re.sub(r"\s+", " ", n).strip()
-                return f"{n} ({os.cpu_count()} cores)"
-    except OSError:
+            k, _, v = line.partition(":")
+            k = k.strip()
+            if k == "model name" and not name:
+                name = v
+            elif k == "cpu cores" and not cores:
+                cores = int(v.strip() or 0)
+            elif k == "processor":
+                threads += 1
+    except (OSError, ValueError):
         pass
-    return ""
+    if not name:
+        return ""
+    name = re.sub(r"\((R|TM)\)|CPU|@.*|\d+-Core|Processor|with Radeon.*", "", name)
+    name = re.sub(r"\s+", " ", name).strip()
+    n = cores or threads or (os.cpu_count() if ROOT == "/" else 0)
+    return f"{name} ({n} cores)" if n else name
 
 
 def info(f=None):
@@ -80,7 +90,7 @@ def info(f=None):
         product, version = version, ""                 # Lenovo puts the model's name (ThinkPad X1…) here
     if version and (version.replace(".", "").isdigit() or version.lower() in ("rev 1.xx", "x.x")):
         version = ""                                   # "1.0": not worth showing
-    name = product or family or board or "This PC"
+    name = re.sub(r"\s*\((MS-\w+|To be filled.*)\)", "", product or family or board or "This PC")
     if brand and not name.lower().startswith(brand.lower()):
         name = f"{brand} {name}"
     laptop = read("/sys/class/dmi/id/chassis_type") in LAPTOPS or any(
