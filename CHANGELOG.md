@@ -3,6 +3,12 @@
 ## 5.10.5
 
 ### Fixes
+- **The App Store shows how far an install has got.** A Flathub app's first install (Sober, Spotify…) also
+  downloads the runtime it needs, hundreds of MB, and the store showed nothing for minutes: flatpak holds its
+  output back when it isn't in a terminal. Now each line arrives as flatpak prints it, the status line reads
+  "Installing Sober… 23% · step 1 of 2 · 4.1 MB/s · 01:12 left" (saying when it's the one-time runtime), and the
+  log keeps one progress line per step instead of hundreds. The log also no longer runs the command into
+  flatpak's first words, which made a copied command fail.
 - **Menus open on the monitor you're on.** Start (Windows and Retro), Launchpad, the launcher, quick settings,
   notifications, the power menu, wallpapers and screenshots used to open on your first monitor wherever you
   clicked. They now open on the monitor of the taskbar you clicked, or for keys, the monitor you're focused on.

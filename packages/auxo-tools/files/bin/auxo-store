@@ -15,10 +15,11 @@ import sys
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 import auxo_shell as S  # noqa: E402
 import auxo_ui as U  # noqa: E402
+import auxo_store  # noqa: E402
 from auxo_store import Store  # noqa: E402
 
 from PyQt6.QtCore import QProcess, QRectF, QSize, Qt, QThread, QTimer, pyqtSignal  # noqa: E402
-from PyQt6.QtGui import QColor, QIcon, QPainter  # noqa: E402
+from PyQt6.QtGui import QColor, QIcon, QPainter, QTextCursor  # noqa: E402
 from PyQt6 import sip  # noqa: E402
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel,  # noqa: E402
                              QSizePolicy,
@@ -253,6 +254,7 @@ class StoreWindow(QWidget):
 
         self.cards = []
         self.proc = None
+        self.partial, self.label, self.progress_shown, self.runtime = "", "", False, False
         self.queue = []
         self.workers = []
         self.check_flathub()
@@ -436,8 +438,13 @@ class StoreWindow(QWidget):
             self.status.setText(f"Waiting: {label} (after the current one)")
             return
         self.status.setText(f"⏳ {label}…")
+        self.label = label
+        self.partial = ""                       # a line flatpak hasn't finished yet
+        self.progress_shown = False             # the log's last line is a progress line we update in place
+        self.runtime = False                    # flatpak is fetching a runtime, not the app itself
         self.log.show()
-        self.log.appendPlainText("$ " + " ".join(shlex.quote(a) for a in argv))
+        self.log_line("$ " + " ".join(shlex.quote(a) for a in argv))
+        argv = Store.live(argv)
         self.proc = QProcess(self)
         self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         self.proc.readyReadStandardOutput.connect(self.read_output)
@@ -446,15 +453,47 @@ class StoreWindow(QWidget):
                                         and self.done(127, label, after))
         self.proc.start(argv[0], argv[1:])
 
-    def read_output(self):
-        text = bytes(self.proc.readAllStandardOutput()).decode(errors="replace")
-        self.log.insertPlainText(text)
+    def log_line(self, line, replace=False):
+        """A whole line at the end of the log (the command used to get glued to flatpak's first words,
+        because the output went wherever the text cursor was); replace=True rewrites the last line."""
+        c = self.log.textCursor()
+        c.movePosition(QTextCursor.MoveOperation.End)
+        if replace:
+            c.movePosition(QTextCursor.MoveOperation.StartOfBlock, QTextCursor.MoveMode.KeepAnchor)
+            c.insertText(line)
+        else:
+            c.insertText(("\n" if self.log.document().characterCount() > 1 else "") + line)
+        self.log.setTextCursor(c)
         self.log.ensureCursorVisible()
+
+    def read_output(self):
+        text = self.partial + bytes(self.proc.readAllStandardOutput()).decode(errors="replace")
+        lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        self.partial = lines.pop()              # no newline yet: wait for the rest
+        for line in lines:
+            line = line.rstrip()
+            if not line:
+                continue
+            p = auxo_store.progress(line)
+            if p:                               # one line that counts up, not hundreds
+                self.log_line(line, replace=self.progress_shown)
+                self.progress_shown = True
+                # Sober, Spotify… first need the base Flathub apps run on: hundreds of MB, but only once
+                note = " · first the runtime it needs (a big download, only once)" if self.runtime else ""
+                self.status.setText(f"⏳ {self.label}… {auxo_store.progress_text(p)}{note}")
+                continue
+            self.log_line(line)
+            self.progress_shown = False
+            if line.startswith(("Installing ", "Updating ")) and "/" in line and "…" not in line:
+                self.runtime = " runtime/" in f" {line.split(None, 1)[-1]}"
 
     def done(self, code, label, after):
         if getattr(self.proc, "_auxo_done", False):
             return
         self.proc._auxo_done = True
+        if self.partial.strip():                # the last line, if it had no newline
+            self.log_line(self.partial.rstrip())
+        self.partial = ""
         ok = code == 0
         self.status.setText(f"✓ {label}: done" if ok else
                             (f"✗ {label}: cancelled" if code in (126, 127) else f"✗ {label} failed (see the log)"))

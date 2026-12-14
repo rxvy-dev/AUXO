@@ -1268,5 +1268,20 @@ check("Shell opens menus on the bar's monitor, else Hyprland's focused one",
 check("the taskbars pass their own monitor",
       all("(bar.screen)" in open(f"{_sh}/layouts/{p}").read() for p in ("RetroBar.qml", "WindowsBar.qml", "MacBar.qml")))
 
+print("▲ App Store: installs show their progress")
+import auxo_store as _ST  # noqa: E402
+_pl = _ST.progress("Installing 1/2… ████▌               23%  4.1\u00a0MB/s  01:12")
+check("flatpak's progress lines are read: percent, step, speed, time left",
+      _pl and _pl["pct"] == 23 and _ST.progress_text(_pl) == "23% · step 1 of 2 · 4.1\u00a0MB/s · 01:12 left"
+      and _ST.progress("Installing 2/2…                       0%")["pct"] == 0
+      and _ST.progress("Installing runtime/org.gnome.Platform/x86_64/48") is None
+      and _ST.progress("Required runtime for org.vinegarhq.Sober/x86_64/stable found in remote flathub") is None)
+check("flatpak runs through stdbuf, so its lines arrive as it prints them (not minutes later)",
+      _ST.Store.live(["flatpak", "install", "x"])[:3] == ["stdbuf", "-oL", "-eL"] if shutil.which("stdbuf") else True)
+_stq = open(f"{PKG}/bin/auxo-store").read()
+check("the log writes whole lines at its end (the command no longer runs into flatpak's output)",
+      "def log_line(self, line, replace=False)" in _stq and "insertPlainText" not in _stq
+      and "replace=self.progress_shown" in _stq)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

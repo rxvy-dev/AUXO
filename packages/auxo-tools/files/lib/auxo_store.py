@@ -199,6 +199,36 @@ def _run(argv, timeout=60):
         return 1, ""
 
 
+
+# flatpak, when it isn't in a terminal, prints a line per progress update:
+#   "Installing 2/3… ████▌               23%  4.1 MB/s  01:12"
+_PROGRESS = re.compile(r"^(?P<what>\S.*?(?:…|\.\.\.))\s+[█▏▎▍▌▋▊▉ ]*?(?P<pct>\d{1,3})%"
+                       r"(?:\s+(?P<speed>[\d.,]+\s*\S*B/s))?(?:\s+(?P<left>\d[\d:]*))?\s*$")
+
+
+def progress(line):
+    """{"what", "pct", "speed", "left"} from one of flatpak's progress lines, None for any other line."""
+    m = _PROGRESS.match(line.strip())
+    if not m:
+        return None
+    d = m.groupdict()
+    d["pct"] = min(100, int(d["pct"]))
+    return d
+
+
+def progress_text(p):
+    """For the status bar, after "Installing Sober…": '23% · step 1 of 2 · 4.1 MB/s · 01:12 left'."""
+    parts = [f"{p['pct']}%"]
+    step = re.search(r"(\d+)/(\d+)", p["what"])
+    if step and step.group(2) != "1":
+        parts.append(f"step {step.group(1)} of {step.group(2)}")
+    if p.get("speed"):
+        parts.append(p["speed"])
+    if p.get("left"):
+        parts.append(f"{p['left']} left")
+    return " · ".join(parts)
+
+
 class Store:
     def __init__(self, runner=None, have=None):
         self.run = runner or _run
@@ -343,6 +373,14 @@ class Store:
             state = "on" if action == "install" else "off"
             return [pkexec, tweak, *app["id"].split()[:-1], state]
         raise ValueError(app["source"])
+
+    @staticmethod
+    def live(argv):
+        """flatpak holds its output back when it isn't writing to a terminal (a 4 KB buffer, minutes on a big
+        download), so the window looked stuck. stdbuf makes it hand over every line as it prints it."""
+        if argv and os.path.basename(argv[0]) == "flatpak" and shutil.which("stdbuf"):
+            return ["stdbuf", "-oL", "-eL", *argv]
+        return argv
 
     def update_command(self, pkexec="pkexec"):
         return [pkexec, "auxo-update", "--yes"] if self.have("auxo-update") else [pkexec, "xbps-install", "-Suy"]
