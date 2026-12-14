@@ -14,7 +14,7 @@ import qs.services
 PanelWindow {
     id: win
     visible: Shell.start || card.opacity > 0
-    screen: Quickshell.screens.length ? Quickshell.screens[0] : null
+    screen: Shell.at || Config.mainScreens()[0] || null
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
     exclusionMode: ExclusionMode.Normal          // stays above the taskbar
@@ -259,7 +259,7 @@ PanelWindow {
                 spacing: 2
                 IconButton { icon: "folder"; tip: "Files"; onClicked: win.go(() => win.app("auxo-files")) }
                 IconButton { icon: "settings-cog"; tip: "Settings"; onClicked: win.go(() => Quickshell.execDetached(["auxo-settings"])) }
-                IconButton { icon: "power"; tip: "Power"; onClicked: { Shell.start = false; Shell.togglePower() } }
+                IconButton { icon: "power"; tip: "Power"; onClicked: { Shell.start = false; Shell.togglePower(win.screen) } }
             }
         }
     }

@@ -11,7 +11,7 @@ import qs.services
 // your notifications on top, and today's date with the month's calendar underneath.
 PanelWindow {
     id: win
-    screen: Config.mainScreens()[0] || null
+    screen: Shell.at || Config.mainScreens()[0] || null
     visible: Shell.notifs || col.opacity > 0
     anchors { right: true; bottom: true; top: true }
     margins { right: 12 - room; bottom: 12 - room }

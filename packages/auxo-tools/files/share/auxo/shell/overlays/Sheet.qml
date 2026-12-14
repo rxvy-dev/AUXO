@@ -11,6 +11,7 @@ PanelWindow {
     default property alias content: holder.data
     signal close()
     visible: open || dim.opacity > 0
+    screen: Shell.at || Config.mainScreens()[0] || null      // the power menu, wallpapers, screenshots
     anchors { top: true; bottom: true; left: true; right: true }
 color: "transparent"
     exclusionMode: ExclusionMode.Ignore

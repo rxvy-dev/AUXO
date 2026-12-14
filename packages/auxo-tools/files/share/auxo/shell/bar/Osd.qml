@@ -8,7 +8,7 @@ import qs.services
 // Volume and brightness, shown for a moment when they change (layouts without the island).
 PanelWindow {
     id: win
-    screen: Config.mainScreens()[0] || null
+    screen: where || Config.mainScreens()[0] || null
     anchors.bottom: true
     margins.bottom: (Config.layout === "bar" && Config.dockOn && !Config.dockAutohide ? Config.dockSize + 40 : 0) + 70
     implicitWidth: 320; implicitHeight: 64
@@ -19,8 +19,9 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     property string kind: "volume"
     property bool on: false
+    property var where: null
     Timer { id: hide; interval: 1500; onTriggered: win.on = false }
-    function show(k) { kind = k; on = true; hide.restart() }
+    function show(k) { if (!on) where = Shell.here(); kind = k; on = true; hide.restart() }
     Connections { target: Audio; function onChanged() { if (!Shell.control) win.show("volume") } }
     Connections { target: Brightness; function onChanged() { if (!Shell.control) win.show("brightness") } }
     Connections { target: Shell; function onOsd(k) { win.show(k) } }

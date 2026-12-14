@@ -11,7 +11,7 @@ PanelWindow {
     property bool top: false
     // under the bar (or above it), on your main monitor
     readonly property int barRoom: Config.layout === "bar" ? Config.barHeight + (Config.barFloating ? 14 : 4) : 0
-    screen: Config.mainScreens()[0] || null
+    screen: Shell.at || Config.mainScreens()[0] || null
     visible: Shell.control || panel.opacity > 0
     anchors { right: true; top: win.top; bottom: !win.top }
     // the window is a little bigger than the card, so its soft shadow isn't cut off

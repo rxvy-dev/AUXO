@@ -17,6 +17,7 @@ PanelWindow {
     id: win
     readonly property string look: Config.layout === "mac" ? "spotlight" : Config.layout === "windows" ? "windows" : "auxo"
     visible: Shell.launcher || panel.opacity > 0
+    screen: Shell.at || Config.mainScreens()[0] || null
     anchors { top: true; bottom: true; left: true; right: true }
 color: "transparent"
     exclusionMode: ExclusionMode.Ignore

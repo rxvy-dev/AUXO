@@ -23,16 +23,16 @@ PanelWindow {
     readonly property var winxItems: [
         { t: "Installed apps", icon: "grid-3x3", run: () => bar.sh("auxo-store") },
         { t: "System", icon: "info-box", run: () => bar.sh("hyprctl dispatch exec '[float; center; size 760 680] auxo-about --windows' >/dev/null 2>&1 || auxo-about --windows") },
-        { t: "Network Connections", icon: "wifi", run: () => Shell.toggleControl("wifi") },
+        { t: "Network Connections", icon: "wifi", run: () => Shell.toggleControl("wifi", bar.screen) },
         { t: "Sound", icon: "volume", run: () => Shell.soundApp() },
         { sep: true },
         { t: "Terminal", icon: "terminal", run: () => bar.sh("kitty || foot") },
         { t: "Task Manager", icon: "chart", run: () => bar.sh("auxo-monitor") },
         { t: "Settings", icon: "settings-cog", run: () => bar.sh("auxo-settings") },
         { t: "File Explorer", icon: "folder", run: () => bar.sh("auxo-files") },
-        { t: "Search", icon: "search", run: () => Shell.toggleLauncher() },
+        { t: "Search", icon: "search", run: () => Shell.toggleLauncher("", bar.screen) },
         { sep: true },
-        { t: "Shut down or sign out", icon: "power", run: () => Shell.togglePower() } ]
+        { t: "Shut down or sign out", icon: "power", run: () => Shell.togglePower(bar.screen) } ]
     Menu { id: winx; above: true }
 
     // the taskbar itself: Mica, a hairline along the top
@@ -64,7 +64,7 @@ PanelWindow {
         // Start: the Auxo logo where Windows has its own (right-click: the quick-link menu, Windows + X)
         TaskButton {
             id: startBtn; lit: Shell.start
-            onClicked: Shell.toggleStart()
+            onClicked: Shell.toggleStart(bar.screen)
             onRightClicked: { Shell.closeAll(); winx.items = bar.winxItems; winx.openAt(startBtn) }
             AuxoLogo { anchors.centerIn: parent; width: 24; height: 24; scale: startBtn.hovered ? 1.06 : 1
                        Behavior on scale { NumberAnimation { duration: 120 } } }
@@ -80,7 +80,7 @@ PanelWindow {
                   Icon { name: "search"; size: 16; color: WinUI.text; anchors.verticalCenter: parent.verticalCenter }
                   Text { text: "Search"; color: WinUI.text2; font { family: WinUI.font; pixelSize: WinUI.body }
                          anchors.verticalCenter: parent.verticalCenter } }
-            MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.toggleLauncher() }
+            MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.toggleLauncher("", bar.screen) }
         }
         Item { width: 4; height: 1 }
         // Task View: your windows and workspaces
@@ -107,7 +107,7 @@ PanelWindow {
         TaskButton {
             id: qs
             width: qsRow.implicitWidth + 22; lit: Shell.control
-            onClicked: Shell.toggleControl()
+            onClicked: Shell.toggleControl("main", bar.screen)
             Row {
                 id: qsRow; anchors.centerIn: parent; spacing: 10
                 Icon { name: Net.kind === "ethernet" ? "computer" : "wifi"; size: 16; color: WinUI.text
@@ -120,7 +120,7 @@ PanelWindow {
         TaskButton {
             id: clockBtn
             width: clockRow.implicitWidth + 20; lit: Shell.notifs
-            onClicked: Shell.toggleNotifs()
+            onClicked: Shell.toggleNotifs(bar.screen)
             SystemClock { id: clk; precision: SystemClock.Minutes }
             Row {
                 id: clockRow; anchors.centerIn: parent; spacing: 10

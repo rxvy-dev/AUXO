@@ -12,7 +12,7 @@ import qs.services
 // networks), brightness and volume, and the battery and Settings along the bottom.
 PanelWindow {
     id: win
-    screen: Config.mainScreens()[0] || null
+    screen: Shell.at || Config.mainScreens()[0] || null
     visible: Shell.control || card.opacity > 0
     anchors { right: true; bottom: true }
     margins { right: 12 - room; bottom: 12 - room }

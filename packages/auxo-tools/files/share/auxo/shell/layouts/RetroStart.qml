@@ -11,7 +11,7 @@ import qs.services
 PanelWindow {
     id: win
     visible: Shell.start
-    screen: Quickshell.screens.length ? Quickshell.screens[0] : null
+    screen: Shell.at || Config.mainScreens()[0] || null
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
     exclusionMode: ExclusionMode.Normal
@@ -33,11 +33,11 @@ PanelWindow {
         { t: "App Store", icon: "auxo-store", run: () => win.app("auxo-store") },
         { t: "Settings", icon: "preferences-system", run: () => Quickshell.execDetached(["auxo-settings"]) },
         { sep: true },
-        { t: "Find…", icon: "system-search", run: () => Shell.toggleLauncher("") },
-        { t: "Ask Axo…", icon: "help-browser", run: () => Shell.toggleLauncher("?") },
-        { t: "Run…", icon: "utilities-terminal", run: () => Shell.toggleLauncher(">") },
+        { t: "Find…", icon: "system-search", run: () => Shell.toggleLauncher("", win.screen) },
+        { t: "Ask Axo…", icon: "help-browser", run: () => Shell.toggleLauncher("?", win.screen) },
+        { t: "Run…", icon: "utilities-terminal", run: () => Shell.toggleLauncher(">", win.screen) },
         { sep: true },
-        { t: "Shut Down…", icon: "system-shutdown", run: () => Shell.togglePower() }]
+        { t: "Shut Down…", icon: "system-shutdown", run: () => Shell.togglePower(win.screen) }]
 
     MouseArea { anchors.fill: parent; onClicked: Shell.start = false }
     Item { focus: true; Keys.onEscapePressed: Shell.start = false }

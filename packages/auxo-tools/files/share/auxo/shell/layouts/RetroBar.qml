@@ -47,7 +47,7 @@ PanelWindow {
                 Text { text: "Start"; font.family: bar.font; font.bold: true; font.pixelSize: 15; color: bar.ink
                        anchors.verticalCenter: parent.verticalCenter }
             }
-            MouseArea { anchors.fill: parent; onPressed: { Sound.play("click"); Shell.toggleStart() } }
+            MouseArea { anchors.fill: parent; onPressed: { Sound.play("click"); Shell.toggleStart(bar.screen) } }
         }
         Etch {}
         // quick launch
@@ -122,11 +122,11 @@ PanelWindow {
             }
             AxoMini { anchors.verticalCenter: parent.verticalCenter }
             Icon { name: Net.icon; size: 15; color: bar.ink; anchors.verticalCenter: parent.verticalCenter
-                   MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: Shell.toggleControl() } }
+                   MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: Shell.toggleControl("main", bar.screen) } }
             Icon {
                 name: Audio.icon; size: 15; color: bar.ink; anchors.verticalCenter: parent.verticalCenter
                 MouseArea { anchors.fill: parent; anchors.margins: -4; acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: e => e.button === Qt.RightButton ? Shell.soundApp() : Shell.openSound()
+                            onClicked: e => e.button === Qt.RightButton ? Shell.soundApp() : Shell.openSound(bar.screen)
                             onWheel: e => Audio.setVolume(Audio.volume + (e.angleDelta.y > 0 ? 0.05 : -0.05)) }
             }
             Text { visible: Sys.hasBattery; text: Sys.batteryPct + "%"; font.family: bar.font; font.pixelSize: 13
@@ -135,7 +135,7 @@ PanelWindow {
                 SystemClock { id: clk; precision: SystemClock.Minutes }
                 text: Qt.formatDateTime(clk.date, Config.c.clock === "24h" ? "HH:mm" : "h:mm AP")
                 font.family: bar.font; font.pixelSize: 14; color: bar.ink; anchors.verticalCenter: parent.verticalCenter
-                MouseArea { anchors.fill: parent; onClicked: Shell.toggleControl() }
+                MouseArea { anchors.fill: parent; onClicked: Shell.toggleControl("main", bar.screen) }
             }
         }
     }

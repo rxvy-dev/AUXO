@@ -63,7 +63,7 @@ Scope {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: e => e.button === Qt.RightButton ? Axo.poke() : Shell.toggleLauncher("?")
+                    onClicked: e => e.button === Qt.RightButton ? Axo.poke() : Shell.toggleLauncher("?", root.screen)
                 }
             }
             PetSprite {   // his pet sits beside him, on the inside of the corner
@@ -153,7 +153,7 @@ Scope {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: e => e.button === Qt.RightButton ? Axo.poke() : Shell.toggleLauncher("?")
+                    onClicked: e => e.button === Qt.RightButton ? Axo.poke() : Shell.toggleLauncher("?", root.screen)
                 }
             }
             AxoBubble {

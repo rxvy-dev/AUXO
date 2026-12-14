@@ -79,11 +79,11 @@ PanelWindow {
                         { t: "Force Quit…", icon: "close", run: () => bar.open("hyprctl kill") },
                         { sep: true },
                         { t: "Sleep", icon: "moon", run: () => bar.open("loginctl suspend") },
-                        { t: "Restart…", icon: "refresh", run: () => Shell.togglePower() },
-                        { t: "Shut Down…", icon: "power", run: () => Shell.togglePower() },
+                        { t: "Restart…", icon: "refresh", run: () => Shell.togglePower(bar.screen) },
+                        { t: "Shut Down…", icon: "power", run: () => Shell.togglePower(bar.screen) },
                         { sep: true },
                         { t: "Lock Screen", icon: "lock", key: "⌘L", run: () => bar.open("hyprlock") },
-                        { t: "Log Out " + User.name + "…", icon: "logout", key: "⇧⌘E", run: () => Shell.togglePower() } ]
+                        { t: "Log Out " + User.name + "…", icon: "logout", key: "⇧⌘E", run: () => Shell.togglePower(bar.screen) } ]
                     dropdown.openAt(parent)
                 }
             }
@@ -139,7 +139,7 @@ PanelWindow {
                 Rectangle { width: 16; height: 6; radius: Theme.pixel ? 0 : 2; color: "transparent"; border.color: Theme.fg; border.width: 1.4
                             Rectangle { width: 4; height: 4; radius: Theme.pixel ? 0 : 1; color: Theme.fg; x: 11; anchors.verticalCenter: parent.verticalCenter } }
             }
-            MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleControl() }
+            MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleControl("main", bar.screen) }
         }
         Text {
             SystemClock { id: clk; precision: SystemClock.Minutes }
@@ -147,7 +147,7 @@ PanelWindow {
             text: Qt.formatDateTime(clk.date, Config.twelveHour ? "ddd d MMM  h:mm AP" : "ddd d MMM  HH:mm")
             color: Theme.fg
             font { family: bar.sans; pixelSize: 13; weight: Font.Medium }
-            MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: Shell.toggleControl() }
+            MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: Shell.toggleControl("main", bar.screen) }
         }
     }
 }

@@ -1255,5 +1255,18 @@ check("a stray file in the fonts folder (fontconfig's .uuid) doesn't crash Setti
 check("Settings opens even if the font folder can't be read",
       "a font folder we can't read never keeps Settings from opening" in open(f"{PKG}/bin/auxo-settings").read())
 
+print("▲ menus open on the monitor you're on")
+_sh = f"{PKG}/share/auxo/shell"
+_popups = ["layouts/WinStart.qml", "layouts/RetroStart.qml", "layouts/Launchpad.qml", "layouts/WinQuick.qml",
+           "layouts/ControlPopup.qml", "layouts/MacControl.qml", "layouts/WinNotify.qml",
+           "launcher/Launcher.qml", "overlays/Sheet.qml"]
+check("no menu is pinned to the first monitor any more",
+      all("screens[0]" not in open(f"{_sh}/{p}").read() and "Shell.at" in open(f"{_sh}/{p}").read() for p in _popups))
+_shq = open(f"{_sh}/Shell.qml").read()
+check("Shell opens menus on the bar's monitor, else Hyprland's focused one",
+      "Hyprland.focusedMonitor" in _shq and "function place(scr)" in _shq and "if (!was) place(scr); start = !was" in _shq)
+check("the taskbars pass their own monitor",
+      all("(bar.screen)" in open(f"{_sh}/layouts/{p}").read() for p in ("RetroBar.qml", "WindowsBar.qml", "MacBar.qml")))
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

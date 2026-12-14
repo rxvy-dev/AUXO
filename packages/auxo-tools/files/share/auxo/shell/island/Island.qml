@@ -89,14 +89,14 @@ PanelWindow {
             opacity: win.mode === "idle" ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Theme.fast; easing.type: Theme.fade } }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleControl() }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleControl("main", win.screen) }
             // the launch button: the real Auxo mark (Super does the same)
             AuxoLogo {
                 id: launchLogo
                 width: 18; height: 18
                 anchors { left: parent.left; leftMargin: Theme.pixel ? 14 : 18; verticalCenter: parent.verticalCenter }
                 MouseArea { id: lm; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleLauncher() }
+                            cursorShape: Qt.PointingHandCursor; onClicked: Shell.toggleLauncher("", win.screen) }
             }
             Clock { anchors { left: launchLogo.right; leftMargin: 10; verticalCenter: parent.verticalCenter } }
             Row {

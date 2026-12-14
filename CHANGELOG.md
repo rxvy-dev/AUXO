@@ -3,6 +3,10 @@
 ## 5.10.5
 
 ### Fixes
+- **Menus open on the monitor you're on.** Start (Windows and Retro), Launchpad, the launcher, quick settings,
+  notifications, the power menu, wallpapers and screenshots used to open on your first monitor wherever you
+  clicked. They now open on the monitor of the taskbar you clicked, or for keys, the monitor you're focused on.
+  The volume and brightness pop-up follows you too.
 - **Settings sometimes wouldn't open** (a "Not a directory: …/fonts/auxo/.uuid" error). fontconfig leaves a
   `.uuid` file in the folder that holds the fonts you added, and Settings read it as a font folder. It's
   skipped now, and a font folder that can't be read never stops Settings from opening.

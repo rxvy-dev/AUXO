@@ -12,7 +12,7 @@ import qs.services
 // screenshot); Display and Sound sliders; and what's playing.
 PanelWindow {
     id: win
-    screen: Config.mainScreens()[0] || null
+    screen: Shell.at || Config.mainScreens()[0] || null
     visible: Shell.control || card.opacity > 0
     anchors { right: true; top: true }
     margins { right: 8 - room; top: 4 - room }

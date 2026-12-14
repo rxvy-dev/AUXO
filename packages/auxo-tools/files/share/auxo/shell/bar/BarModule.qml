@@ -55,7 +55,7 @@ Item {
         id: launcherC
         Chip {
             active: Shell.launcher
-            onClicked: Shell.toggleLauncher()
+            onClicked: Shell.toggleLauncher("", (m.barWindow ? m.barWindow.screen : null))
             implicitWidth: m.h + 8
             AuxoLogo { width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter }
         }
@@ -63,7 +63,7 @@ Item {
     Component {
         id: searchC
         Chip {
-            onClicked: Shell.toggleLauncher()
+            onClicked: Shell.toggleLauncher("", (m.barWindow ? m.barWindow.screen : null))
             color: hovered ? Theme.alpha(Theme.fg, 0.12) : Theme.alpha(Theme.fg, 0.06)
             implicitWidth: 200
             Icon { name: "search"; size: 15; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
@@ -106,7 +106,7 @@ Item {
     Component {
         id: clockC
         Chip {
-            onClicked: Shell.toggleControl()
+            onClicked: Shell.toggleControl("main", (m.barWindow ? m.barWindow.screen : null))
             SystemClock { id: clk; precision: Config.showSeconds ? SystemClock.Seconds : SystemClock.Minutes }
             PText { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: Theme.text; font.weight: Font.DemiBold
                     text: Qt.formatDateTime(clk.date, (Config.twelveHour ? "h:mm" : "HH:mm") + (Config.showSeconds ? ":ss" : "") + (Config.twelveHour ? " ap" : "")) }
@@ -157,7 +157,7 @@ Item {
         id: statusC
         Chip {
             active: Shell.control
-            onClicked: Shell.toggleControl()
+            onClicked: Shell.toggleControl("main", (m.barWindow ? m.barWindow.screen : null))
             onWheel: dy => Audio.setVolume(Audio.volume + (dy > 0 ? 0.05 : -0.05))
             StatusIcons { anchors.verticalCenter: parent.verticalCenter; size: 16 }
         }
@@ -165,7 +165,7 @@ Item {
     Component {
         id: notifC
         Chip {
-            onClicked: Shell.toggleControl()
+            onClicked: Shell.toggleControl("main", (m.barWindow ? m.barWindow.screen : null))
             onRightClicked: Notifs.dnd = !Notifs.dnd
             Icon { name: Notifs.dnd ? "bell-off" : "bell"; size: 16; anchors.verticalCenter: parent.verticalCenter
                    color: Notifs.dnd ? Theme.accent : Theme.fg }
@@ -206,7 +206,7 @@ Item {
     Component {
         id: powerC
         Chip {
-            onClicked: Shell.togglePower()
+            onClicked: Shell.togglePower((m.barWindow ? m.barWindow.screen : null))
             implicitWidth: m.h + 8
             Icon { name: "power"; size: 16; anchors.verticalCenter: parent.verticalCenter }
         }

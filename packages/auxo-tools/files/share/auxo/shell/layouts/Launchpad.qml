@@ -12,7 +12,7 @@ import qs.services
 PanelWindow {
     id: win
     visible: Shell.launchpad || stage.opacity > 0
-    screen: Quickshell.screens.length ? Quickshell.screens[0] : null
+    screen: Shell.at || Config.mainScreens()[0] || null
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore          // over the dock and the menu bar too

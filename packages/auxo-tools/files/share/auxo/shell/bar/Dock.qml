@@ -59,7 +59,7 @@ PanelWindow {
                     AuxoLogo { anchors.centerIn: parent; width: parent.width * 0.5; height: width; color: "#ffffff"; color2: "#ffffff" }
                 }
                 MouseArea { id: lm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: Shell.toggleLauncher() }
+                            onClicked: Shell.toggleLauncher("", dock.screen) }
             }
             Rectangle { width: 1; height: dock.icon - 14; anchors.verticalCenter: parent.verticalCenter
                         color: Theme.alpha(Theme.fg, 0.18) }
