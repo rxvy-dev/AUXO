@@ -1181,5 +1181,42 @@ check("Drivers app: auxo-tweak hardware status/fix, its menu entry, and a button
       "def cmd_hardware" in _tw and 'add_parser("hardware"' in _tw and "Exec=auxo-drivers" in open(f"{PKG}/applications/auxo-drivers.desktop").read()
       and '"auxo-drivers"' in open(f"{PKG}/bin/auxo-settings").read())
 
+print("▲ Lock and login screens for every style")
+import auxo_lock as LK  # noqa: E402
+_lp = {"accent": "#e11d2e", "muted": "#888888"}
+_lh = tempfile.mkdtemp()
+os.makedirs(f"{_lh}/.config/auxo")
+_locks = {}
+for _st in ("windows", "mac", "retro", "auxo"):
+    open(f"{_lh}/.config/auxo/shell.json", "w").write(json.dumps({"layout": _st}))
+    _locks[_st] = LK.config({"mode": "dark"}, _lp, _lh)
+check("lock screen follows the style: Windows 11 sign-in, macOS login, Windows 98, Auxo's own",
+      "Windows 11" in _locks["windows"] and "rounding = 4" in _locks["windows"] and "size = 168, 168" in _locks["windows"]
+      and "Enter Password" in _locks["mac"] and "font_size = 150" in _locks["mac"]
+      and "Welcome to Auxo" in _locks["retro"] and "rgba(008080ff)" in _locks["retro"]
+      and "5.8, rounded" in _locks["auxo"])
+check("every lock screen is a hyprlock config with a password field (it can always be unlocked)",
+      all(v.count("input-field {") == 1 and v.count("{") == v.count("}") for v in _locks.values()))
+_qml = open(f"{PKG}/share/sddm/themes/auxo/Main.qml").read()
+check("login screen (SDDM): Windows, Mac and Retro looks beside Auxo's, picked by theme.conf.user's style",
+      all(x in _qml for x in ('id: winView', 'id: macView', 'id: retroView', 'config.style', "Welcome to Auxo", "Enter Password"))
+      and "style={login_style()}" in open(f"{PKG}/lib/auxo_theme.py").read()
+      and "auxo_theme.apply_sddm(auxo_theme.current())" in open(f"{PKG}/bin/auxo-tweak").read())
+try:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtCore import QObject as _QO, QUrl as _QU
+    from PyQt6.QtGui import QGuiApplication as _QGA
+    from PyQt6.QtQml import QQmlComponent as _QC, QQmlEngine as _QE
+    _app = _QGA.instance() or _QGA([])
+    _eng = _QE()
+    for _n, _v in (("userModel", _QO()), ("sessionModel", _QO()), ("sddm", _QO()), ("keyboard", _QO()),
+                   ("config", {"style": "windows"})):
+        _eng.rootContext().setContextProperty(_n, _v)
+    _comp = _QC(_eng, _QU.fromLocalFile(f"{PKG}/share/sddm/themes/auxo/Main.qml"))
+    check("the login screen's QML compiles (a broken theme would leave you without a login)",
+          not _comp.isError() and not [e.toString() for e in _comp.errors()])
+except ImportError:
+    print("  (no PyQt6 QtQml: the login screen's QML isn't compiled here)")
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

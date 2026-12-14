@@ -650,6 +650,11 @@ def cmd_rice(args):
             "sudo auxo-tweak desktop hyprland")
     for u in target_users(args):
         apply_rice(args.name, u)
+    if args.name.startswith("hyprland"):          # the login screen dresses for the style too
+        try:
+            auxo_theme.apply_sddm(auxo_theme.current())
+        except (OSError, AuxoError):
+            pass
 
 
 # ── look (per user: no root needed) ───────────────────────────────────

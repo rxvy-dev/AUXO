@@ -363,6 +363,18 @@ def sddm_config():
             "[X11]\nServerArguments=-nolisten tcp -background none\n")
 
 
+def login_style():
+    """The login screen's style: the style picked by whoever is changing it (or the first user)."""
+    import auxo_core
+    import auxo_lock
+    users = [u for u in [auxo_core.invoking_user()] if u] + auxo_core.normal_users()
+    for u in users:
+        st = auxo_lock.layout_of(R(home_of(u)))
+        if st:
+            return st if st in ("windows", "mac", "retro") else "auxo"
+    return "auxo"
+
+
 def apply_sddm(accent):
     """SDDM's config and the Auxo theme's colours + wallpaper (theme.conf.user). Never point SDDM at a
     theme that isn't installed: SDDM would show an error screen instead of a login."""
@@ -376,7 +388,7 @@ def apply_sddm(accent):
             wall = f"{WALLDIR}/auxo-{accent}.png"
         clock = "12h" if read_conf().get("CLOCK", "") == "12h" else "24h"
         write_file(f"{SDDM_THEME}/theme.conf.user",
-                   f"[General]\nbackground={wall}\naccent={ACCENTS[accent][0]}\nclock={clock}\n")
+                   f"[General]\nbackground={wall}\naccent={ACCENTS[accent][0]}\nclock={clock}\nstyle={login_style()}\n")
 
 
 def motd(accent):

@@ -2,6 +2,15 @@
 
 ## 5.10.5
 
+### Lock and login screens for every style
+- **The Windows style** locks and logs in like Windows 11: the frosted wallpaper, the time on top, your big
+  round picture, your name and a square-cornered password box (with the power menu bottom right, and the
+  other people on this PC bottom left at the login screen).
+- **The Mac style** like macOS: your wallpaper with a huge clock, then a small picture, your name and a glass
+  "Enter Password" pill at the bottom (Sleep, Restart and Shut Down as round buttons at the login screen).
+- **The Retro style** like Windows 98: a grey "Welcome to Auxo" box on teal, with a key, OK, Cancel and Shut Down.
+- The Auxo style keeps its own. Switching styles changes the login screen too.
+
 ### Drivers
 - **A Drivers app**, like Windows Update's drivers page: it looks at your graphics card(s), Wi-Fi, network,
   Bluetooth, sound, processor, fingerprint reader and printers, and says what's working and what still

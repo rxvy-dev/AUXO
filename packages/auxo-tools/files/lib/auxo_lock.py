@@ -3,6 +3,11 @@
   rounded (5.8): your wallpaper softly blurred, a big thin clock, your picture and name, a pill for
                  the password, what's playing and the battery at the bottom.
   pixel:         5.6's look: pixel type, sharp edges, your accent.
+  windows:       Windows 11's sign-in: frosted wallpaper, the time on top, a big round picture, your
+                 name and a square-cornered password box.
+  mac:           macOS's login: your wallpaper, a huge clock on top, a small picture, your name and a
+                 glass "Enter Password" pill at the bottom.
+  retro:         Windows 98: a grey "Welcome to Auxo" dialog on teal.
 
 ~/.config/auxo/lock-hyprland.conf (Auxo's hyprlock.conf sources it), rewritten with every look change.
 """
@@ -195,6 +200,335 @@ label {{
 """
 
 
+def _face(face, size, pos, ring=None):
+    if not face:
+        return ""
+    border = f"border_size = 3\n    border_color = {ring}" if ring else "border_size = 0"
+    return f"""image {{
+    path = ~/.face
+    size = {size}
+    rounding = -1
+    {border}
+    position = {pos}
+    halign = center
+    valign = {"bottom" if pos.endswith("b") else "center"}
+}}
+""".replace(f"position = {pos}", f"position = {pos.rstrip('b')}")
+
+
+NAME = 'getent passwd "$USER" | cut -d: -f5 | cut -d, -f1 | grep . || echo "$USER"'
+
+
+def windows(pal, version="", face=True):
+    acc = pal["accent"]
+    return f"""# Auxo lock screen (Windows style: Windows 11's sign-in) — written by auxo-tweak. Don't edit: it's rewritten.
+general {{
+    hide_cursor = true
+    grace = 0
+}}
+background {{
+    path = ~/.config/auxo/wallpaper.png
+    blur_passes = 4
+    blur_size = 12
+    brightness = 0.55
+    vibrancy = 0.12
+}}
+label {{
+    text = cmd[update:1000] date +"%-H:%M"
+    font_size = 96
+    font_family = Inter SemiBold
+    color = rgba(ffffffee)
+    position = 0, 330
+    halign = center
+    valign = center
+}}
+label {{
+    text = cmd[update:60000] date +"%A, %B %-d"
+    font_size = 22
+    font_family = Inter
+    color = rgba(ffffffdd)
+    position = 0, 245
+    halign = center
+    valign = center
+}}
+""" + (_face(face, 168, "0, 40") if face else f"""shape {{
+    size = 168, 168
+    color = rgba(ffffff26)
+    rounding = -1
+    position = 0, 40
+    halign = center
+    valign = center
+}}
+label {{
+    text = cmd[update:0] echo "$USER" | cut -c1 | tr a-z A-Z
+    font_size = 64
+    font_family = Inter SemiBold
+    color = rgba(ffffffee)
+    position = 0, 40
+    halign = center
+    valign = center
+}}
+""") + f"""label {{
+    text = cmd[update:0] {NAME}
+    font_size = 26
+    font_family = Inter SemiBold
+    color = rgba(ffffffff)
+    position = 0, -78
+    halign = center
+    valign = center
+}}
+input-field {{
+    size = 296, 40
+    outline_thickness = 1
+    rounding = 4
+    outer_color = rgba(ffffff40)
+    inner_color = rgba(1c1c1ccc)
+    font_color = rgba(ffffffff)
+    font_family = Inter
+    check_color = {_rgba(acc)}
+    fail_color = rgba(ff6b6bff)
+    fail_text = The password is incorrect. Try again.
+    placeholder_text = <span foreground="##ffffffaa">Password</span>
+    dots_size = 0.22
+    dots_spacing = 0.3
+    dots_center = false
+    fade_on_empty = false
+    position = 0, -138
+    halign = center
+    valign = center
+}}
+label {{
+    text = Sign-in options: password
+    font_size = 12
+    font_family = Inter
+    color = rgba(ffffffaa)
+    position = 0, -186
+    halign = center
+    valign = center
+}}
+label {{
+    text = cmd[update:30000] for b in /sys/class/power_supply/BAT*; do [ -e "$b/capacity" ] && echo "$(cat $b/capacity)%"; break; done
+    font_size = 13
+    font_family = Inter
+    color = rgba(ffffffcc)
+    position = -36, 30
+    halign = right
+    valign = bottom
+}}
+"""
+
+
+def mac(pal, version="", face=True):
+    return f"""# Auxo lock screen (Mac style: macOS's login) — written by auxo-tweak. Don't edit: it's rewritten.
+general {{
+    hide_cursor = true
+    grace = 0
+}}
+background {{
+    path = ~/.config/auxo/wallpaper.png
+    blur_passes = 0
+    brightness = 0.9
+}}
+label {{
+    text = cmd[update:60000] date +"%A %-d %B"
+    font_size = 24
+    font_family = Inter SemiBold
+    color = rgba(ffffffd9)
+    position = 0, 395
+    halign = center
+    valign = center
+}}
+label {{
+    text = cmd[update:1000] date +"%-I:%M"
+    font_size = 150
+    font_family = Inter Bold
+    color = rgba(ffffffd0)
+    position = 0, 270
+    halign = center
+    valign = center
+}}
+""" + (_face(face, 64, "0, 178b") if face else f"""shape {{
+    size = 64, 64
+    color = rgba(ffffff40)
+    rounding = -1
+    position = 0, 178
+    halign = center
+    valign = bottom
+}}
+label {{
+    text = cmd[update:0] echo "$USER" | cut -c1 | tr a-z A-Z
+    font_size = 26
+    font_family = Inter SemiBold
+    color = rgba(ffffffff)
+    position = 0, 192
+    halign = center
+    valign = bottom
+}}
+""") + f"""label {{
+    text = cmd[update:0] {NAME}
+    font_size = 15
+    font_family = Inter SemiBold
+    color = rgba(ffffffff)
+    position = 0, 140
+    halign = center
+    valign = bottom
+}}
+input-field {{
+    size = 200, 32
+    outline_thickness = 0
+    rounding = -1
+    inner_color = rgba(ffffff38)
+    font_color = rgba(ffffffff)
+    font_family = Inter
+    check_color = rgba(ffffff66)
+    fail_color = rgba(ff6b6bff)
+    fail_text = Wrong password
+    placeholder_text = <span foreground="##ffffffb0">Enter Password</span>
+    dots_size = 0.24
+    dots_spacing = 0.35
+    fade_on_empty = false
+    position = 0, 86
+    halign = center
+    valign = bottom
+}}
+label {{
+    text = Enter your password to unlock
+    font_size = 11
+    font_family = Inter
+    color = rgba(ffffff99)
+    position = 0, 56
+    halign = center
+    valign = bottom
+}}
+"""
+
+
+def retro(pal, version=""):
+    font = "Pixelify Sans"
+    return f"""# Auxo lock screen (Retro style: Windows 98) — written by auxo-tweak. Don't edit: it's rewritten.
+general {{
+    hide_cursor = false
+    grace = 0
+}}
+background {{
+    color = rgba(008080ff)
+}}
+# the dialog: grey, raised (light top-left edge, dark bottom-right shadow), with a blue title bar
+shape {{
+    size = 444, 214
+    color = rgba(404040ff)
+    rounding = 0
+    position = 2, -2
+    halign = center
+    valign = center
+}}
+shape {{
+    size = 440, 210
+    color = rgba(c0c0c0ff)
+    rounding = 0
+    border_size = 2
+    border_color = rgba(ffffffff)
+    position = 0, 0
+    halign = center
+    valign = center
+}}
+shape {{
+    size = 432, 24
+    color = rgba(000080ff)
+    rounding = 0
+    position = 0, 89
+    halign = center
+    valign = center
+}}
+label {{
+    text = Welcome to Auxo
+    font_size = 12
+    font_family = {font} SemiBold
+    color = rgba(ffffffff)
+    position = 0, 89
+    halign = center
+    valign = center
+}}
+label {{
+    text = cmd[update:0] echo "Type the password for $USER to unlock Auxo."
+    font_size = 12
+    font_family = {font}
+    color = rgba(000000ff)
+    position = 0, 46
+    halign = center
+    valign = center
+}}
+label {{
+    text = Password:
+    font_size = 12
+    font_family = {font}
+    color = rgba(000000ff)
+    position = -150, 4
+    halign = center
+    valign = center
+}}
+input-field {{
+    size = 240, 26
+    outline_thickness = 2
+    rounding = 0
+    outer_color = rgba(808080ff)
+    inner_color = rgba(ffffffff)
+    font_color = rgba(000000ff)
+    font_family = {font}
+    check_color = rgba(000080ff)
+    fail_color = rgba(800000ff)
+    fail_text = Incorrect password
+    placeholder_text = <span foreground="##808080">password</span>
+    dots_size = 0.2
+    dots_spacing = 0.3
+    dots_rounding = 0
+    dots_center = false
+    fade_on_empty = false
+    position = 40, 4
+    halign = center
+    valign = center
+}}
+shape {{
+    size = 84, 26
+    color = rgba(c0c0c0ff)
+    rounding = 0
+    border_size = 2
+    border_color = rgba(000000ff)
+    position = 0, -56
+    halign = center
+    valign = center
+}}
+label {{
+    text = OK
+    font_size = 12
+    font_family = {font}
+    color = rgba(000000ff)
+    position = 0, -56
+    halign = center
+    valign = center
+}}
+label {{
+    text = cmd[update:1000] date +"%-I:%M %p"
+    font_size = 12
+    font_family = {font}
+    color = rgba(ffffffff)
+    position = -20, 14
+    halign = right
+    valign = bottom
+}}
+"""
+
+
+def layout_of(home):
+    """The desktop style (the Auxo Shell's layout): windows, mac, retro, or anything else."""
+    import json
+    try:
+        with open(os.path.join(home, ".config/auxo/shell.json")) as f:
+            return json.load(f).get("layout", "auxo")
+    except (OSError, ValueError, AttributeError, TypeError):
+        return "auxo"
+
+
 def version():
     try:
         d = dict(line.strip().split("=", 1) for line in open("/etc/os-release") if "=" in line)
@@ -207,6 +541,14 @@ def version():
 
 def config(look, pal, home=None):
     pal = dict(pal, mode=look.get("mode", "dark"))
+    face = bool(home and os.path.exists(os.path.join(home, ".face")))
+    style = layout_of(home) if home else "auxo"
+    if style == "windows":
+        return windows(pal, version(), face)
+    if style == "mac":
+        return mac(pal, version(), face)
+    if style == "retro":
+        return retro(pal, version())
     if look.get("shell") == "pixel":
         return pixel(pal, version())
-    return rounded(pal, version(), face=bool(home and os.path.exists(os.path.join(home, ".face"))))
+    return rounded(pal, version(), face=face)
