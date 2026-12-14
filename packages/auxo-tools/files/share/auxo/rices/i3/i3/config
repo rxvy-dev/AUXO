@@ -80,6 +80,10 @@ bindsym $mod+Shift+Left move left
 bindsym $mod+Shift+Right move right
 bindsym $mod+Shift+Up move up
 bindsym $mod+Shift+Down move down
+bindsym $mod+Ctrl+Left resize shrink width 40 px or 4 ppt
+bindsym $mod+Ctrl+Right resize grow width 40 px or 4 ppt
+bindsym $mod+Ctrl+Up resize shrink height 40 px or 4 ppt
+bindsym $mod+Ctrl+Down resize grow height 40 px or 4 ppt
 bindsym $mod+b split h
 bindsym $mod+n split v
 bindsym $mod+w layout tabbed

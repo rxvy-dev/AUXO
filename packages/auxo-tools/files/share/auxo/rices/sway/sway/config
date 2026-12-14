@@ -94,6 +94,10 @@ bindsym $mod+Shift+Left move left
 bindsym $mod+Shift+Right move right
 bindsym $mod+Shift+Up move up
 bindsym $mod+Shift+Down move down
+bindsym $mod+Ctrl+Left resize shrink width 40px
+bindsym $mod+Ctrl+Right resize grow width 40px
+bindsym $mod+Ctrl+Up resize shrink height 40px
+bindsym $mod+Ctrl+Down resize grow height 40px
 bindsym $mod+b splith
 bindsym $mod+n splitv
 bindsym $mod+w layout tabbed

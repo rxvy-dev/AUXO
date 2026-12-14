@@ -119,6 +119,14 @@ def describe(action, variables):
     m = re.match(r"^(movefocus|movewindow|focus|move)\s*,?\s*(\w+)$", a)
     if m and m.group(2) in DIRS:
         return ("Focus " if m.group(1) in ("movefocus", "focus") else "Move window ") + DIRS[m.group(2)]
+    m = re.match(r"^resizeactive\s*,\s*(-?\d+)\s+(-?\d+)", low)           # Hyprland: Super+Ctrl+arrows
+    if m:
+        dx, dy = int(m.group(1)), int(m.group(2))
+        return "Make window " + (("wider" if dx > 0 else "narrower") if dx else ("taller" if dy > 0 else "shorter"))
+    m = re.match(r"^resize\s+(grow|shrink)\s+(width|height)", low)          # Sway and i3
+    if m:
+        return "Make window " + {"growwidth": "wider", "shrinkwidth": "narrower", "growheight": "taller",
+                                 "shrinkheight": "shorter"}[m.group(1) + m.group(2)]
     if low.startswith("resizewindow") or low.startswith("mode") and "resize" in low:
         return "Resize window"
     if low.startswith("movewindow"):

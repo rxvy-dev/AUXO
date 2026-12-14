@@ -2,6 +2,14 @@
 
 ## 5.10.5
 
+### Resizing windows on a laptop
+- **Super+Ctrl+arrow keys** make the focused window wider, narrower, taller or shorter, on every rice
+  (Hyprland in every style, Sway and i3). The shortcuts list (Super+/) shows them.
+- **Super+Alt and an ordinary drag** resizes a window on Hyprland. Super+right-drag needs the right button held
+  down, which a touchpad can't really do.
+- Window edges are easier to grab (20 pixels around the border, not just the 2-pixel line), and tapping the
+  touchpad to click is on.
+
 ### Ten new wallpapers
 - **Liquid** (warm colours melting behind glass, made for Liquid Glass), **Ribbon** (a blue fold of light, for
   the Windows style), **Hills** (pastel hills at dawn, for the Mac style), **Lakeside** (mountains at sunset in
