@@ -1218,5 +1218,17 @@ try:
 except ImportError:
     print("  (no PyQt6 QtQml: the login screen's QML isn't compiled here)")
 
+print("▲ Files as Explorer / Finder")
+_fsrc = open(f"{PKG}/bin/auxo-files").read()
+_fm = load_script("auxo_files_fl", f"{PKG}/bin/auxo-files")
+_pw, _pm, _pa = _fm.places("windows"), _fm.places("mac"), _fm.places("")
+check("Files' sidebar: Recycle Bin and This PC (Windows), Favourites and Locations (Mac), Trash and File system (Auxo)",
+      ("trash", "Recycle Bin", "trash://") in _pw and _pw[-1][1] == "This PC"
+      and _pm[0] == ("", "Favourites", None) and any(p == ("", "Locations", None) for p in _pm) and _pm[-1][1] == "Trash"
+      and ("trash", "Trash", "trash://") in _pa and _pa[-1][1] == "File system")
+check("Files dresses as Explorer (command bar, boxed address bar) or Finder (title, path bar at the bottom), live",
+      all(x in _fsrc for x in ("def arrange", "self.cmdbar", '"New folder"', "crumbbox", "Finder's path bar",
+                               "OS.flavor()", "QFileSystemWatcher", "File Explorer, Windows 11")))
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

@@ -2,6 +2,14 @@
 
 ## 5.10.5
 
+### Files dresses as Explorer or Finder
+- **In the Windows style, Files is File Explorer**: back, forward, up and refresh beside a boxed address bar
+  and the search, Explorer's command bar (New folder, Cut, Copy, Paste, Rename, Delete, View), and Recycle
+  Bin and This PC in the sidebar.
+- **In the Mac style, Files is Finder**: the folder's name in the toolbar with the view and search on the
+  right, Favourites and Locations in the sidebar, and the path bar at the bottom.
+- It switches as soon as you change styles, even while it's open; the Auxo style keeps its own look.
+
 ### Lock and login screens for every style
 - **The Windows style** locks and logs in like Windows 11: the frosted wallpaper, the time on top, your big
   round picture, your name and a square-cornered password box (with the power menu bottom right, and the

@@ -17,12 +17,13 @@ import urllib.parse
 
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 import auxo_ui as U  # noqa: E402
+import auxo_os_look as OS  # noqa: E402
 
-from PyQt6.QtCore import QDir, QMimeData, QSize, QSortFilterProxyModel, Qt, QTimer, QUrl, pyqtSignal  # noqa: E402
+from PyQt6.QtCore import QDir, QFileSystemWatcher, QMimeData, QSize, QSortFilterProxyModel, Qt, QTimer, QUrl, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QAction, QDesktopServices, QFileSystemModel, QIcon, QKeySequence, QShortcut  # noqa: E402
 from PyQt6.QtCore import QFileInfo, QMimeDatabase  # noqa: E402
 from PyQt6.QtWidgets import (QAbstractItemView, QFileIconProvider, QStyledItemDelegate, QApplication, QHBoxLayout, QHeaderView, QInputDialog,  # noqa: E402
-                             QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                             QFrame, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                              QMessageBox, QPushButton, QSplitter, QStackedWidget, QTreeView, QVBoxLayout, QWidget)
 
 HOME = os.path.expanduser("~")
@@ -44,17 +45,20 @@ def xdg_dir(name, fallback):
     return p if os.path.isdir(p) else None
 
 
-def places():
-    """[(icon, label, path)] for the sidebar: home folders, then drives."""
-    out = [("home", "Home", HOME)]
+def places(fl=""):
+    """[(icon, label, path)] for the sidebar: home folders, then drives. Dressed as Explorer (windows: Recycle
+    Bin, This PC) or Finder (mac: Favourites and Locations, path None = a section heading)."""
+    out = [("", "Favourites", None)] if fl == "mac" else []
+    out += [("home", "Home", HOME)]
     for key, name, icon in (("DESKTOP", "Desktop", "computer"), ("DOCUMENTS", "Documents", "list"),
                             ("DOWNLOAD", "Downloads", "download"), ("MUSIC", "Music", "music"),
                             ("PICTURES", "Pictures", "image"), ("VIDEOS", "Videos", "eye")):
         p = xdg_dir(key, name)
         if p and p != HOME:
             out.append((icon, os.path.basename(p), p))
-    out.append(("trash", "Trash", "trash://"))
-    drives = []
+    if fl != "mac":
+        out.append(("trash", "Recycle Bin" if fl == "windows" else "Trash", "trash://"))
+    drives = [("", "Locations", None)] if fl == "mac" else []
     for base in (f"/run/media/{os.environ.get('USER', '')}", "/media", "/mnt"):
         try:
             for d in sorted(os.listdir(base)):
@@ -63,7 +67,8 @@ def places():
                     drives.append(("database", d, p))
         except OSError:
             pass
-    return out + drives + [("computer", "File system", "/")]
+    root = [("computer", {"windows": "This PC", "mac": "Computer"}.get(fl, "File system"), "/")]
+    return out + drives + root + ([("trash", "Trash", "trash://")] if fl == "mac" else [])
 
 
 def human(n):
@@ -246,9 +251,18 @@ class Files(QMainWindow):
         self.proxy.setDynamicSortFilter(True)
         self.work_done.connect(self.on_work_done)
         self.model.directoryLoaded.connect(lambda _p: self.update_status())
+        self._fl = None
         self.build()
         self.restyle()
         U.watch(self, self.restyle)
+        # dressed as Explorer or Finder with the Windows / Mac style, switching while it's open
+        self.shell_watch = QFileSystemWatcher([p for p in (OS.SHELL_JSON, os.path.dirname(OS.SHELL_JSON)) if os.path.exists(p)], self)
+        self.shell_timer = QTimer(self, singleShot=True, interval=250)
+        self.shell_timer.timeout.connect(self.restyle)
+        self.shell_watch.fileChanged.connect(lambda _p: (self.shell_timer.start(),
+                                                          os.path.exists(OS.SHELL_JSON) and OS.SHELL_JSON not in self.shell_watch.files()
+                                                          and self.shell_watch.addPath(OS.SHELL_JSON)))
+        self.shell_watch.directoryChanged.connect(lambda _p: self.shell_timer.start())
         self.go(start or HOME)
 
     # ── layout ──────────────────────────────────────────────────────────────────────────────
@@ -264,18 +278,20 @@ class Files(QMainWindow):
         side.setObjectName("side")
         sv = QVBoxLayout(side)
         sv.setContentsMargins(12, 16, 0, 12)
-        brand = QHBoxLayout()
+        self.side_lay = sv
+        self.brand = QWidget()
+        brand = QHBoxLayout(self.brand)
+        brand.setContentsMargins(0, 0, 0, 10)
         self.logo = QLabel()
         brand.addWidget(self.logo)
         t = QLabel("FILES")
         t.setObjectName("brandname")
         brand.addWidget(t, 1)
-        sv.addLayout(brand)
-        sv.addSpacing(10)
+        sv.addWidget(self.brand)
         self.side = QListWidget()
         self.side.setObjectName("nav")
         self.side.setIconSize(QSize(16, 16))
-        self.side.itemClicked.connect(lambda it: self.go(it.data(Qt.ItemDataRole.UserRole)))
+        self.side.itemClicked.connect(lambda it: it.data(Qt.ItemDataRole.UserRole) and self.go(it.data(Qt.ItemDataRole.UserRole)))
         sv.addWidget(self.side, 1)
         self.free = QLabel()
         self.free.setObjectName("hint")
@@ -286,8 +302,10 @@ class Files(QMainWindow):
         mv = QVBoxLayout(main)
         mv.setContentsMargins(14, 12, 14, 8)
         mv.setSpacing(8)
+        self.mv = mv
         bar = QHBoxLayout()
         bar.setSpacing(6)
+        self.bar = bar
         self.btn_back = self.tool("chevron-right", "Back (Alt+←)", self.back, flip=True)
         self.btn_fwd = self.tool("chevron-right", "Forward (Alt+→)", self.forward)
         self.btn_up = self.tool("arrow-right", "Up a folder (Alt+↑)", self.up, up=True)
@@ -311,7 +329,38 @@ class Files(QMainWindow):
         bar.addWidget(self.search)
         self.btn_view = self.tool("grid", "Grid or list (Ctrl+1 / Ctrl+2)", self.toggle_view)
         bar.addWidget(self.btn_view)
+        self.btn_refresh = self.tool("refresh", "Refresh (F5)", lambda: self.go(self.cwd, remember=False))
+        self.title = QLabel()                          # the Finder style: the folder's name, in the toolbar
+        self.title.setObjectName("mactitle")
+        self.btn_refresh.hide()
+        self.title.hide()
         mv.addLayout(bar)
+        # the Windows style: Explorer's command bar
+        self.cmdbar = QWidget()
+        self.cmdbar.setObjectName("cmdbar")
+        self.cmdbar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        cb = QHBoxLayout(self.cmdbar)
+        cb.setContentsMargins(0, 2, 0, 6)
+        cb.setSpacing(2)
+        for label, icon, fn in (("New folder", "plus", self.new_folder), ("Cut", None, lambda: self.copy(True)),
+                                ("Copy", None, lambda: self.copy(False)), ("Paste", None, self.paste),
+                                ("Rename", None, self.rename), ("Delete", "trash", self.trash_selected),
+                                (None, None, None), ("View", "grid", self.toggle_view)):
+            if label is None:
+                sep = QFrame()
+                sep.setFrameShape(QFrame.Shape.VLine)
+                sep.setObjectName("cmdsep")
+                cb.addWidget(sep)
+                continue
+            b = QPushButton(label)
+            b.setObjectName("cmd")
+            if icon:
+                b.setIcon(U.qicon(icon, 16))
+            b.clicked.connect(fn)
+            cb.addWidget(b)
+        cb.addStretch(1)
+        self.cmdbar.hide()
+        mv.addWidget(self.cmdbar)
 
         self.views = QStackedWidget()
         self.grid = QListView()
@@ -372,6 +421,7 @@ class Files(QMainWindow):
         self.empty.hide()
 
         foot = QHBoxLayout()
+        self.foot = foot
         self.status = QLabel()
         self.status.setObjectName("hint")
         foot.addWidget(self.status, 1)
@@ -422,8 +472,52 @@ class Files(QMainWindow):
         if getattr(self, "empty", None) is not None and self.empty.isVisible():
             self.show_empty(True, self.empty_text.text())
 
+    def arrange(self, fl):
+        """Explorer (windows), Finder (mac) or Auxo's own layout of the same parts."""
+        self._fl = fl
+        parts = (self.btn_back, self.btn_fwd, self.btn_up, self.btn_refresh, self.title, self.crumbs,
+                 self.path_edit, self.search, self.btn_view)
+        for w in parts:
+            self.bar.removeWidget(w)
+            self.foot.removeWidget(w)
+        while self.bar.count():
+            self.bar.takeAt(0)
+        if fl == "windows":
+            order = [(self.btn_back, 0), (self.btn_fwd, 0), (self.btn_up, 0), (self.btn_refresh, 0),
+                     (self.crumbs, 1), (self.path_edit, 1), (self.search, 0)]
+            self.search.setFixedWidth(240)
+        elif fl == "mac":
+            order = [(self.btn_back, 0), (self.btn_fwd, 0), (self.title, 0), (None, 1), (self.btn_view, 0), (self.search, 0)]
+            self.search.setFixedWidth(200)
+            self.foot.insertWidget(0, self.crumbs, 1)          # Finder's path bar, at the bottom
+        else:
+            order = [(self.btn_back, 0), (self.btn_fwd, 0), (self.btn_up, 0), (self.crumbs, 1), (self.path_edit, 1),
+                     (self.search, 0), (self.btn_view, 0)]
+            self.search.setFixedWidth(260)
+        for w, stretch in order:
+            if w is None:
+                self.bar.addStretch(stretch)
+            else:
+                self.bar.addWidget(w, stretch)
+        shown = {w for w, _ in order if w} | ({self.crumbs} if fl == "mac" else set())
+        for w in parts:
+            if w is not self.path_edit:
+                w.setVisible(w in shown)
+        self.crumbs.setObjectName("crumbbox" if fl == "windows" else "")
+        self.crumbs.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, fl == "windows")
+        self.cmdbar.setVisible(fl == "windows")
+        self.brand.setVisible(fl not in ("windows", "mac"))
+        self.search.setPlaceholderText({"windows": "Search", "mac": "Search"}.get(fl, "Search…  (Enter: every folder below)"))
+        self.fill_places()
+        if self.cwd:
+            self.set_crumbs(self.cwd)
+            self.mark_place(self.cwd)
+
     def restyle(self):
         c = U.colors()
+        fl = OS.flavor()
+        if fl != self._fl:
+            self.arrange(fl)
         self.logo.setPixmap(U.pixel_logo(36))
         self.setStyleSheet(U.qss(c) + f"""
             QWidget#side {{ background: {c['bg']}; border-right: 1px solid {c['line']}; }}
@@ -440,18 +534,77 @@ class Files(QMainWindow):
             QListView::item:hover:!selected, QTreeView::item:hover:!selected {{ background: {c['bg2']}; }}
             QHeaderView::section {{ background: {c['bg']}; color: {c['muted']}; border: none;
                                    border-bottom: 1px solid {c['line']}; padding: 6px; font-family: "{U.MONO}"; }}
-        """)
+        """ + self.flavor_qss(fl, c))
         for i in range(self.side.count()):
             it = self.side.item(i)
-            it.setIcon(U.qicon(it.data(Qt.ItemDataRole.UserRole + 1), 16, c["muted"]))
+            if it.data(Qt.ItemDataRole.UserRole + 1):
+                it.setIcon(U.qicon(it.data(Qt.ItemDataRole.UserRole + 1), 16,
+                                   c["accent"] if self._fl == "mac" else c["muted"]))
+        self.restyle_crumbs()
+
+    def flavor_qss(self, fl, c):
+        acc = c["accent"]
+        if fl == "windows":                            # File Explorer, Windows 11 (dark)
+            return f"""
+            QMainWindow {{ background: #202020; }}
+            QWidget#side {{ background: #202020; border-right: none; }}
+            QListWidget#nav {{ background: transparent; border: none; }}
+            QListWidget#nav::item {{ padding: 7px 8px; border-radius: 4px; margin: 1px 6px 1px 0; color: #ffffff; }}
+            QListWidget#nav::item:selected {{ background: rgba(255,255,255,.07); color: #ffffff; border: none; border-left: 3px solid {acc}; }}
+            QListWidget#nav::item:hover:!selected {{ background: rgba(255,255,255,.045); }}
+            QListView, QTreeView {{ background: #191919; border: 1px solid rgba(255,255,255,.05); border-radius: 6px; }}
+            QListView::item:selected, QTreeView::item:selected {{ background: {U.rgba(acc, 0.22)}; border: 1px solid {U.rgba(acc, 0.55)};
+                                                                 border-radius: 4px; color: #ffffff; }}
+            QListView::item:hover:!selected, QTreeView::item:hover:!selected {{ background: rgba(255,255,255,.05); border-radius: 4px; }}
+            QWidget#crumbbox {{ background: #2b2b2b; border: 1px solid rgba(255,255,255,.07); border-radius: 4px; }}
+            QLineEdit#search {{ background: #2b2b2b; border: 1px solid rgba(255,255,255,.07); border-bottom: 1px solid rgba(255,255,255,.35);
+                                border-radius: 4px; padding: 6px 10px; }}
+            QLineEdit#search:focus {{ border-bottom: 2px solid {acc}; }}
+            QPushButton#tool {{ background: transparent; border: none; border-radius: 4px; }}
+            QPushButton#tool:hover {{ background: rgba(255,255,255,.06); }}
+            QWidget#cmdbar {{ border-bottom: 1px solid rgba(255,255,255,.08); }}
+            QPushButton#cmd {{ background: transparent; border: none; border-radius: 4px; padding: 7px 11px; color: #ffffff; }}
+            QPushButton#cmd:hover {{ background: rgba(255,255,255,.06); }}
+            QFrame#cmdsep {{ color: rgba(255,255,255,.12); margin: 6px 4px; }}
+            QPushButton#crumb {{ color: #ffffff; padding: 4px 6px; }}
+            QPushButton#crumbnow {{ color: #ffffff; border-bottom: none; font-weight: 400; padding: 4px 6px; }}
+            QHeaderView::section {{ background: #191919; color: #a0a0a0; font-family: "{c.get('font', 'Inter')}"; }}"""
+        if fl == "mac":                                # Finder
+            return f"""
+            QMainWindow {{ background: #1e1e1e; }}
+            QWidget#side {{ background: #2a2a2c; border-right: 1px solid rgba(0,0,0,.45); }}
+            QListWidget#nav {{ background: transparent; border: none; }}
+            QListWidget#nav::item {{ padding: 5px 8px; border-radius: 6px; margin: 0 8px 0 0; color: #f5f5f7; }}
+            QListWidget#nav::item:selected {{ background: rgba(255,255,255,.12); color: #ffffff; border: none; }}
+            QListWidget#nav::item:disabled {{ color: #8e8e93; padding-top: 12px; background: transparent; }}
+            QListView, QTreeView {{ background: #1e1e1e; border: none; }}
+            QListView::item:selected, QTreeView::item:selected {{ background: rgba(255,255,255,.13); border: none; border-radius: 6px; color: #ffffff; }}
+            QListView::item:hover:!selected {{ background: transparent; }}
+            QLabel#mactitle {{ font-weight: 700; font-size: 13pt; padding-left: 6px; }}
+            QLineEdit#search {{ background: rgba(255,255,255,.08); border: none; border-radius: 7px; padding: 6px 10px; }}
+            QLineEdit#search:focus {{ border: 2px solid {U.rgba(acc, 0.6)}; }}
+            QPushButton#tool {{ background: transparent; border: none; border-radius: 6px; }}
+            QPushButton#tool:hover {{ background: rgba(255,255,255,.08); }}
+            QPushButton#crumb, QPushButton#crumbnow {{ background: transparent; border: none; color: #a1a1a6; padding: 2px 3px;
+                                                       font-size: 9pt; font-weight: 400; }}
+            QHeaderView::section {{ background: #1e1e1e; color: #a1a1a6; font-family: "{c.get('font', 'Inter')}"; }}"""
+        return ""
 
     def fill_places(self):
         self.side.clear()
-        for icon, label, path in places():
-            it = QListWidgetItem("  " + label)
+        fl = self._fl or ""
+        for icon, label, path in places(fl):
+            it = QListWidgetItem(label if path is None else ("  " + label))
             it.setData(Qt.ItemDataRole.UserRole, path)
             it.setData(Qt.ItemDataRole.UserRole + 1, icon)
-            it.setIcon(U.qicon(icon, 16, U.colors()["muted"]))
+            if path is None:                           # a Finder section heading
+                it.setFlags(Qt.ItemFlag.NoItemFlags)
+                f = it.font()
+                f.setBold(True)
+                f.setPointSizeF(max(7.5, f.pointSizeF() - 1.5))
+                it.setFont(f)
+            else:
+                it.setIcon(U.qicon(icon, 16, U.colors()["accent"] if fl == "mac" else U.colors()["muted"]))
             self.side.addItem(it)
 
     def view(self):
@@ -513,8 +666,11 @@ class Files(QMainWindow):
                 break
             p = os.path.dirname(p)
         parts.reverse()
+        fl = self._fl or ""
+        self.title.setText("Home" if path == HOME else (os.path.basename(path) or "Computer"))
         for i, p in enumerate(parts):
-            name = "HOME" if p == HOME else ("/" if p == "/" else os.path.basename(p))
+            name = ("Home" if fl else "HOME") if p == HOME else (("This PC" if fl == "windows" else "Computer" if fl else "/")
+                                                                if p == "/" else os.path.basename(p))
             b = QPushButton(name)
             b.setObjectName("crumbnow" if i == len(parts) - 1 else "crumb")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
