@@ -687,7 +687,7 @@ check("apps' Liquid Glass: as see-through as you set it, on Hyprland in the Mac 
       and "glass_qss(mac_glass()" in open(f"{PKG}/lib/auxo_ui.py").read())
 check("the Windows style: Windows 11's quick settings (Super + C) and notification center (the clock)",
       'Config.layout === "windows"; WinQuick' in _shq and 'Config.layout === "windows"; WinNotify' in _shq
-      and "Shell.toggleNotifs()" in _wb and "function notifs()" in _shq)
+      and "Shell.toggleNotifs(bar.screen)" in _wb and "function notifs()" in _shq)
 import auxo_os_look as _OSL  # noqa: E402
 check("Settings dresses as Windows 11 or macOS's System Settings, following the style",
       "38px" in _OSL.qss("windows", auxo_ui.colors()) and "#2a2a2c" in _OSL.qss("mac", auxo_ui.colors())
@@ -907,7 +907,7 @@ check("an early Hyprland grab clear doesn't close the control center", "function
       and "Shell.grabCleared()" in open(f"{PKG}/share/auxo/shell/island/Island.qml").read()
       and "Shell.grabCleared()" in open(f"{PKG}/share/auxo/shell/layouts/ControlPopup.qml").read())
 check("speaker: sound page, or the Sound app if it didn't stay open; right-click: the Sound app",
-      "function openSound()" in sh_qml and "auxo-sound" in sh_qml
+      "function openSound(scr)" in sh_qml and "auxo-sound" in sh_qml
       and "Shell.soundApp() : Shell.openSound()" in open(f"{PKG}/share/auxo/shell/island/StatusIcons.qml").read())
 
 print("▲ 5.5: the retro style")
@@ -992,15 +992,15 @@ lp = open(f"{sd}/layouts/Launchpad.qml").read()
 la = open(f"{sd}/launcher/Launcher.qml").read()
 check("Windows: a Windows 11 Start menu (search, Pinned, Recommended, All apps, you and power)",
       'Config.layout === "windows"; WinStart {}' in qml and all(t in ws for t in
-      ('"Pinned"', '"Recommended"', '"All apps"', "recently-used.xbel", "Shell.togglePower()", "Avatar")))
+      ('"Pinned"', '"Recommended"', '"All apps"', "recently-used.xbel", "Shell.togglePower(win.screen)", "Avatar")))
 check("Windows: the taskbar's Start button opens Start; typing there hands over to the search",
-      "onClicked: Shell.toggleStart()" in open(f"{sd}/layouts/WindowsBar.qml").read()
+      "onClicked: Shell.toggleStart(bar.screen)" in open(f"{sd}/layouts/WindowsBar.qml").read()
       and "Shell.launcherText = t; Shell.launcher = true" in ws)
 check("Mac: Launchpad from the dock (pages of seven by five, page dots, search)",
-      'Config.layout === "mac"; Launchpad {}' in qml and "Shell.toggleLaunchpad()" in open(f"{sd}/layouts/MacDock.qml").read()
+      'Config.layout === "mac"; Launchpad {}' in qml and "Shell.toggleLaunchpad(dock.screen)" in open(f"{sd}/layouts/MacDock.qml").read()
       and "readonly property int cols: 7" in lp and "readonly property int rows: 5" in lp and "snapMode: ListView.SnapOneItem" in lp)
 check("Super opens each style's own menu: Start (Windows, retro), Spotlight (Mac), the command center",
-      "function launcher(): void { Shell.menu() }" in qml and 'Config.layout === "windows" || Config.layout === "retro") toggleStart()' in sh_qml)
+      "function launcher(): void { Shell.menu() }" in qml and 'Config.layout === "windows" || Config.layout === "retro") toggleStart(scr)' in sh_qml)
 check("the search takes the style's look: Spotlight on Mac, Windows Search on Windows",
       'Config.layout === "mac" ? "spotlight"' in la and '"Spotlight Search"' in la and '"Top apps"' in la)
 check("auxo-shell startmenu / launchpad; Start and Launchpad are blurred like the other panels",
