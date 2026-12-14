@@ -2113,6 +2113,41 @@ GAMING_PKGS = ["gamemode", "MangoHud", "gamescope"]
 STEAM_PKGS = ["steam", "libgcc-32bit", "libstdc++-32bit", "libdrm-32bit", "libglvnd-32bit", "mesa-dri-32bit"]
 
 
+def cmd_hardware(args):
+    """The Drivers app's engine: what needs a driver (status), and installing it (fix ID… / fix all)."""
+    import auxo_drivers as D
+    facts = D.gather()
+    facts["nvidia_branch"] = nvidia_branch()
+    items = D.scan(facts)
+    if args.action == "status":
+        if args.json:
+            print(json.dumps(items))
+            return
+        for it in items:
+            mark = {"ok": "\033[32m✓\033[0m", "install": "\033[31m!\033[0m", "optional": f"{DIM}+{RESET}"}[it["state"]]
+            print(f"  {mark} {it['kind']:<12} {it['title']}  {DIM}{it['why']}{RESET}")
+        return
+    require_root()
+    want = [it for it in items if it["state"] != "ok"
+            and (it["id"] in args.ids or ("all" in args.ids and it["state"] == "install"))]
+    if not want:
+        log("nothing to install")
+        return
+    for it in want:
+        log(f"{it['kind']}: {it['title']}")
+        if it["repo"]:
+            repo_enable(it["repo"])
+        if it["id"] == "gpu-nvidia":
+            nvidia_on(it["packages"][0] if it["packages"] else None)
+            regen_initramfs()
+            continue
+        if it["packages"]:
+            xbps_install(*it["packages"])
+        for sv in it["services"]:
+            sv_enable(sv, now=True)
+    log("done: restart if a graphics or Wi-Fi driver was added")
+
+
 WINAPPS_PKGS = ["wine", "wine-mono", "wine-gecko", "winetricks", "icoutils"]
 
 
@@ -2431,6 +2466,11 @@ def main():
     s = sub.add_parser("zram"); s.add_argument("state", choices=["on", "off"]); s.set_defaults(fn=cmd_zram)
     s = sub.add_parser("keyring"); s.add_argument("state", choices=["on", "off", "status"]); s.set_defaults(fn=cmd_keyring)
     s = sub.add_parser("repo"); s.add_argument("name", choices=["nonfree", "multilib"]); s.set_defaults(fn=cmd_repo)
+    s = sub.add_parser("hardware", help="drivers and firmware this PC still needs (the Drivers app)")
+    s.add_argument("action", nargs="?", choices=["status", "fix"], default="status")
+    s.add_argument("ids", nargs="*", help="fix: which (from status --json), or all")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_hardware)
     s = sub.add_parser("winapps", help="Wine for Windows programs (auxo-winapps)")
     s.add_argument("state", choices=["on", "off", "status"])
     s.set_defaults(fn=cmd_winapps)

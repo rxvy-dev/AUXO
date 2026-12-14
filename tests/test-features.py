@@ -1145,5 +1145,41 @@ check("double-clicking an .exe / .msi opens Windows Programs; Wine comes with ev
       and "com.usebottles.bottles" in open(f"{PKG}/lib/auxo_store.py").read()
       and "MimeType=application/x-ms-dos-executable" in open(f"{PKG}/applications/auxo-winapps.desktop").read())
 
+print("▲ Drivers")
+import auxo_drivers as DR  # noqa: E402
+_lspci = """00:02.0 VGA compatible controller [0300]: Intel Corporation Alder Lake-P GT2 [Iris Xe Graphics] [8086:46a6] (rev 0c)
+\tKernel driver in use: i915
+00:1f.3 Multimedia audio controller [0401]: Intel Corporation Alder Lake PCH-P High Definition Audio Controller [Smart Sound Technology] [8086:51c8]
+\tKernel driver in use: snd_hda_intel
+01:00.0 VGA compatible controller [0300]: NVIDIA Corporation GA107M [GeForce RTX 3050 Mobile] [10de:25a2] (rev a1)
+\tKernel driver in use: nouveau
+02:00.0 Network controller [0280]: Broadcom Inc. and subsidiaries BCM4360 802.11ac Wireless Network Adapter [14e4:43a0] (rev 03)
+03:00.0 Ethernet controller [0200]: Realtek Semiconductor Co., Ltd. RTL8111/8168/8411 PCI Express Gigabit Ethernet Controller [10ec:8168]
+\tKernel driver in use: r8169
+"""
+_f = {"lspci": _lspci, "lsusb": "Bus 003 Device 005: ID 06cb:00f9 Synaptics, Inc. Fingerprint Reader",
+      "cpuinfo": "vendor_id : GenuineIntel\nmodel name : 12th Gen Intel(R) Core(TM) i7-12700H",
+      "installed": {"mesa-vulkan-intel", "intel-video-accel", "bluez"}, "services": {"bluetoothd"}, "wireless": [],
+      "bluetooth": True, "nvidia_branch": "nvidia"}
+_it = {i["id"]: i for i in DR.scan(_f)}
+check("drivers: NVIDIA's own driver offered (nonfree), Intel graphics already fine",
+      _it["gpu-nvidia"]["state"] == "install" and _it["gpu-nvidia"]["repo"] == "nonfree" and _it["gpu-intel"]["state"] == "ok")
+check("drivers: Broadcom Wi-Fi with no driver → broadcom-wl-dkms; wired network working",
+      _it["wifi-02:00.0"]["packages"] == ["broadcom-wl-dkms"] and _it["net-03:00.0"]["state"] == "ok"
+      and _it["wifi-02:00.0"]["title"] == "Broadcom BCM4360 802.11ac Wireless Network Adapter")
+check("drivers: laptop sound firmware, Intel microcode, fingerprint reader, Bluetooth already fine",
+      _it["sound-sof"]["packages"] == ["sof-firmware"] and _it["cpu-ucode"]["packages"] == ["intel-ucode"]
+      and _it["fingerprint"]["title"] == "Synaptics Fingerprint Reader" and _it["bluetooth"]["state"] == "ok")
+check("drivers: printing is offered, and wanted when a printer is plugged in",
+      _it["printing"]["state"] == "optional"
+      and {i["id"]: i for i in DR.scan(dict(_f, lsusb="Bus 1 Device 3: ID 03f0:2b17 HP, Inc LaserJet 1020"))}["printing"]["state"] == "install")
+_old = {i["id"]: i for i in DR.scan(dict(_f, nvidia_branch="nouveau"))}
+check("drivers: an NVIDIA card too old for NVIDIA's driver stays on nouveau (nothing to install)",
+      _old["gpu-nvidia"]["state"] == "ok")
+_tw = open(f"{PKG}/bin/auxo-tweak").read()
+check("Drivers app: auxo-tweak hardware status/fix, its menu entry, and a button in Settings → System",
+      "def cmd_hardware" in _tw and 'add_parser("hardware"' in _tw and "Exec=auxo-drivers" in open(f"{PKG}/applications/auxo-drivers.desktop").read()
+      and '"auxo-drivers"' in open(f"{PKG}/bin/auxo-settings").read())
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

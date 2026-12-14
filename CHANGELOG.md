@@ -2,6 +2,18 @@
 
 ## 5.10.5
 
+### Drivers
+- **A Drivers app**, like Windows Update's drivers page: it looks at your graphics card(s), Wi-Fi, network,
+  Bluetooth, sound, processor, fingerprint reader and printers, and says what's working and what still
+  needs something, with one click each (or everything at once):
+  - NVIDIA's own driver (with Wayland and every kernel); Vulkan and video decoding for AMD and Intel
+  - Wi-Fi firmware, and Broadcom's driver for Broadcom Wi-Fi
+  - Bluetooth (BlueZ and its service), Sound Open Firmware for newer laptops' speakers and microphones
+  - the processor's microcode (Intel and AMD), fingerprint login (fprintd), printing (CUPS, HP and
+    Gutenprint drivers, network printers)
+- Settings → System → Graphics card has a button for it; `auxo-tweak hardware` / `hardware fix ID|all` from
+  a terminal.
+
 ### Windows programs just work
 - **Double-click an .exe or .msi** and Windows Programs opens it: installers install (what they install shows
   up in your apps), other programs open, and "Add it to my apps" gives them a menu entry with their own icon.

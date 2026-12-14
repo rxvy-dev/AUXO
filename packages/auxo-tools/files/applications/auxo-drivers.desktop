@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Drivers
+GenericName=Driver Manager
+Comment=Find what in your PC still needs a driver or firmware, and install it in one click
+Exec=auxo-drivers
+Icon=auxo-drivers
+Terminal=false
+Categories=System;Settings;HardwareSettings;
+Keywords=driver;drivers;nvidia;amd;intel;wifi;firmware;bluetooth;printer;hardware;broadcom;microcode;

@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""auxo-drivers — Drivers: what in this PC still needs a driver or firmware, and one click to install it.
+
+Graphics cards (NVIDIA's own driver, Vulkan and video decoding for AMD and Intel), Wi-Fi and network
+firmware (Broadcom's driver), Bluetooth, laptop sound (Sound Open Firmware), the processor's microcode,
+fingerprint readers and printing. The engine is `auxo-tweak hardware` (status / fix), which asks for
+your password to install.
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_ui as U  # noqa: E402
+from PyQt6.QtCore import QProcess, Qt  # noqa: E402
+from PyQt6.QtGui import QIcon  # noqa: E402
+from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,  # noqa: E402
+                             QScrollArea, QVBoxLayout, QWidget)
+
+TWEAK = os.environ.get("AUXO_TWEAK", "auxo-tweak")
+PKEXEC = os.environ.get("AUXO_PKEXEC", "pkexec")
+ICONS = {"Graphics": "monitor", "Wi-Fi": "wifi", "Network": "earth", "Bluetooth": "link", "Sound": "music",
+         "Processor": "cpu", "Fingerprint": "lock", "Printers": "download"}
+
+
+class Drivers(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Drivers")
+        self.setWindowIcon(QIcon.fromTheme("auxo-drivers"))
+        self.resize(780, 640)
+        self.restyle()
+        U.watch(self, self.restyle)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 18)
+        lay.setSpacing(10)
+        t = QLabel("Drivers")
+        t.setObjectName("h1")
+        lay.addWidget(t)
+        self.axo = U.axo_says("Looking at your PC…", "think", 64)
+        lay.addWidget(self.axo)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        holder = QWidget()
+        self.cards = QVBoxLayout(holder)
+        self.cards.setSpacing(8)
+        self.cards.addStretch(1)
+        scroll.setWidget(holder)
+        lay.addWidget(scroll, 1)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumHeight(120)
+        self.log.hide()
+        lay.addWidget(self.log)
+        row = QHBoxLayout()
+        self.all = QPushButton("Install everything it needs")
+        self.all.setObjectName("primary")
+        self.all.clicked.connect(lambda: self.fix(["all"], "everything it needs"))
+        again = QPushButton("Check again")
+        again.clicked.connect(self.scan)
+        row.addWidget(self.all)
+        row.addWidget(again)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.proc = None
+        self.scan()
+
+    def restyle(self):
+        c = U.colors()
+        self.setStyleSheet(U.qss(c) + U.axo_qss(c) + f"""
+            QFrame#card {{ background: {c['bg2']}; border-radius: 14px; }}
+            QLabel#title {{ font-size: 15px; font-weight: 600; }}
+            QLabel#kind {{ color: {c['muted']}; font-size: 12px; }}
+            QLabel#ok {{ color: #34d399; font-weight: 600; }}
+            QLabel#install {{ color: #fb7185; font-weight: 600; }}
+            QLabel#optional {{ color: {c['muted']}; font-weight: 600; }}""")
+
+    def scan(self):
+        self.axo.say("Looking at your PC…", "think")
+        p = QProcess(self)
+        p.finished.connect(lambda *_: self.show_items(bytes(p.readAllStandardOutput()).decode(errors="replace")))
+        p.start(TWEAK, ["hardware", "status", "--json"])
+        self._scan = p
+
+    def show_items(self, out):
+        while self.cards.count() > 1:
+            w = self.cards.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        try:
+            items = json.loads(out or "[]")
+        except ValueError:
+            items = []
+        need = [i for i in items if i["state"] == "install"]
+        for i, it in enumerate(sorted(items, key=lambda x: {"install": 0, "optional": 1, "ok": 2}[x["state"]])):
+            self.cards.insertWidget(i, self.card(it))
+        self.all.setVisible(bool(need))
+        if not items:
+            self.axo.say("Couldn't look at your PC (is auxo-tweak installed?).", "oops")
+        elif need:
+            self.axo.say(f"{len(need)} thing{'s' if len(need) > 1 else ''} in your PC could use a driver. One click each, "
+                         "or everything at once (it asks for your password).", "wave")
+        else:
+            self.axo.say("Everything in your PC has its driver. Nice!", "happy")
+
+    def card(self, it):
+        f = QFrame()
+        f.setObjectName("card")
+        h = QHBoxLayout(f)
+        h.setContentsMargins(14, 12, 14, 12)
+        h.setSpacing(12)
+        ic = QLabel()
+        ic.setPixmap(U.qicon(ICONS.get(it["kind"], "cpu"), 26).pixmap(26, 26))
+        h.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        k = QLabel(it["kind"].upper())
+        k.setObjectName("kind")
+        t = QLabel(it["title"])
+        t.setObjectName("title")
+        t.setWordWrap(True)
+        why = QLabel(it["why"] + (f"  <span style='opacity:.6'>({', '.join(it['packages'])})</span>" if it["packages"] else ""))
+        why.setWordWrap(True)
+        for w in (k, t, why):
+            col.addWidget(w)
+        h.addLayout(col, 1)
+        state = QLabel({"ok": "✓ Working", "install": "Needs a driver", "optional": "Optional"}[it["state"]])
+        state.setObjectName(it["state"])
+        right = QVBoxLayout()
+        right.addWidget(state, 0, Qt.AlignmentFlag.AlignRight)
+        if it["state"] != "ok":
+            b = QPushButton("Install" if it["state"] == "install" else "Set it up")
+            if it["state"] == "install":
+                b.setObjectName("primary")
+            b.clicked.connect(lambda _=False, i=it: self.fix([i["id"]], i["title"]))
+            right.addWidget(b, 0, Qt.AlignmentFlag.AlignRight)
+        h.addLayout(right)
+        return f
+
+    def fix(self, ids, what):
+        if self.proc and self.proc.state() != QProcess.ProcessState.NotRunning:
+            return
+        self.log.show()
+        self.log.appendPlainText(f"$ auxo-tweak hardware fix {' '.join(ids)}")
+        self.axo.say(f"Installing {what}… (it asks for your password)", "think")
+        p = QProcess(self)
+        p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        p.readyReadStandardOutput.connect(lambda: self.log.insertPlainText(
+            bytes(p.readAllStandardOutput()).decode(errors="replace")))
+        p.finished.connect(lambda code, _s: self.fixed(code))
+        p.start(PKEXEC, [TWEAK, "hardware", "fix", *ids])
+        self.proc = p
+
+    def fixed(self, code):
+        if code == 0:
+            self.axo.say("Done! Restart if it was a graphics or Wi-Fi driver.", "happy")
+        else:
+            self.axo.say("That didn't finish (no internet, or the password was cancelled). The log below says why.", "oops")
+        self.scan()
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName("Drivers")
+    app.setDesktopFileName("auxo-drivers")
+    U.setup(app)
+    w = Drivers()
+    w.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
