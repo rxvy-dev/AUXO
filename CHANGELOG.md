@@ -2,6 +2,19 @@
 
 ## 5.10.5
 
+### Auxo Browser, much better
+- **The Auxo start page** for new tabs and home: your wallpaper, a big clock, search, shortcuts (+ adds one,
+  right-click removes one) and Axo saying hi with a browser tip.
+- **It dresses for your style**: Edge's look and new tab in the Windows style, Safari's in the Mac style (a
+  centred address field, Favourites on Liquid Glass, the desktop showing through on Hyprland), Windows 98 in
+  Retro, Auxo's own otherwise.
+- **A modern layout**: slim rounded tabs (close buttons on hover), a floating address bar, and tabs down the
+  side if you like (Settings → Desktop → Auxo Browser).
+- **Faster**: the graphics card draws pages and decodes video, pages show sooner, scrolling is smooth.
+- **Dark mode for every site** with Dark Reader (its button turns it off for one site).
+- **Your search engine**: it asks the first time (DuckDuckGo, Google, Bing, Startpage, Brave or Ecosia), and
+  it's what the address bar and the start page use. Change it in Settings → Desktop → Auxo Browser.
+
 ### Liquid Glass icons for every app
 - **Every app's icon as frosted, coloured glass**: its own colours swirl inside the glass, the light catches
   the rim, and its logo floats on top in glowing white. Auxo's own apps have theirs hand-drawn; every other

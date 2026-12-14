@@ -1420,8 +1420,45 @@ class Settings(QMainWindow):
         self.desk_grid.setSpacing(14)
         lay.addLayout(self.desk_grid)
         self.refresh_desktops()
+        self.browser_section(lay)
         lay.addStretch(1)
         return w
+
+    def browser_section(self, lay):
+        """Auxo Browser: the search engine, tabs down the side, the start page."""
+        import auxo_browser as AB
+        self.section(lay, "Auxo Browser",
+                     keys="browser firefox search engine duckduckgo google startpage brave vertical tabs start page new tab")
+        st = AB.load_settings(HOME)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Search with"))
+        eng = QComboBox()
+        for key, (name, _url) in AB.SEARCH.items():
+            eng.addItem(f"{name} — {AB.SEARCH_BLURB[key]}", key)
+        eng.setCurrentIndex(max(0, eng.findData(st["search"] or "duckduckgo")))
+        row.addWidget(eng, 1)
+        lay.addLayout(row)
+        tabs = QCheckBox("Tabs down the side (vertical tabs)")
+        tabs.setChecked(bool(st["vertical_tabs"]))
+        start = QCheckBox("The Auxo start page for new tabs (clock, search, shortcuts, Axo)")
+        start.setChecked(bool(st["start_page"]))
+        lay.addWidget(tabs)
+        lay.addWidget(start)
+
+        def save(*_):
+            st.update(search=eng.currentData(), vertical_tabs=tabs.isChecked(), start_page=start.isChecked())
+            AB.save_settings(HOME, st)
+            QProcess.startDetached("auxo-browser", ["--theme"])      # remakes its profile; open windows pick it up on restart
+            self.status.setText("✓ Auxo Browser: saved (restart the browser to see it)")
+        eng.currentIndexChanged.connect(save)
+        tabs.toggled.connect(save)
+        start.toggled.connect(save)
+        hint = QLabel("It also dresses for your style: Edge in the Windows style, Safari with Liquid Glass in the Mac "
+                      "style. uBlock Origin blocks ads and Dark Reader makes every site dark (its button turns that off "
+                      "for one site).")
+        hint.setObjectName("reach")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
 
     def refresh_desktops(self):
         if not hasattr(self, "desk_grid"):

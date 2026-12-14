@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""auxo-browser — Auxo Browser: Firefox with Auxo's privacy settings, uBlock Origin and your accent.
+"""auxo-browser — Auxo Browser: Firefox with Auxo's privacy settings, uBlock Origin, Dark Reader and your style.
 
-  auxo-browser [URL…]        open it (any Firefox option works too)
-  auxo-browser --theme       only refresh its colours from the current accent
+  auxo-browser [URL…]          open it (any Firefox option works too)
+  auxo-browser --theme         only refresh its look from the current desktop
+  auxo-browser --search KEY    use another search engine (duckduckgo google bing startpage brave ecosia)
+  auxo-browser --vertical-tabs on|off
+
+The first time, it asks which search engine you want. Every start remakes its look from your desktop:
+your accent, your style (Windows, Mac, Retro or Auxo), your wallpaper on the start page.
 """
 import json
 import os
@@ -13,13 +18,76 @@ sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 import auxo_browser  # noqa: E402
 
 home = os.path.expanduser("~")
+args = sys.argv[1:]
+
+
+def take(flag):
+    """Pull `flag VALUE` out of the arguments (the rest go to Firefox)."""
+    if flag in args:
+        i = args.index(flag)
+        val = args[i + 1] if i + 1 < len(args) else ""
+        del args[i:i + 2]
+        return val
+    return None
+
+
+def ask_search():
+    """First start: which search engine? (A small window in the Auxo style; DuckDuckGo if there's no screen.)"""
+    try:
+        from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QPushButton, QVBoxLayout
+        import auxo_ui as U
+    except ImportError:
+        return "duckduckgo"
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    U.setup(app)
+    dlg = QDialog()
+    dlg.setWindowTitle("Auxo Browser")
+    lay = QVBoxLayout(dlg)
+    lay.setContentsMargins(28, 24, 28, 24)
+    lay.setSpacing(10)
+    t = QLabel("<h2>Which search engine?</h2>What you type in the address bar and on the start page goes here. "
+               "You can change it any time in Settings → Desktop → Auxo Browser.")
+    t.setWordWrap(True)
+    lay.addWidget(t)
+    picked = ["duckduckgo"]
+    for key, (name, _url) in auxo_browser.SEARCH.items():
+        b = QPushButton(f"{name}  —  {auxo_browser.SEARCH_BLURB[key]}")
+        b.setMinimumHeight(42)
+        if key == "duckduckgo":
+            b.setObjectName("primary")
+        b.clicked.connect(lambda _=False, k=key: (picked.__setitem__(0, k), dlg.accept()))
+        lay.addWidget(b)
+    dlg.resize(460, 0)
+    try:
+        U.watch(dlg, lambda: None)
+    except Exception:
+        pass
+    dlg.exec()
+    return picked[0]
+
+
+settings = auxo_browser.load_settings(home)
+changed = False
+key = take("--search")
+if key is not None:
+    if key not in auxo_browser.SEARCH:
+        sys.exit(f"auxo-browser: search engines: {' '.join(auxo_browser.SEARCH)}")
+    settings["search"], changed = key, True
+tabs = take("--vertical-tabs")
+if tabs is not None:
+    settings["vertical_tabs"], changed = tabs in ("on", "1", "yes", "true"), True
+if not settings["search"] and "--theme" not in args and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+    settings["search"], changed = ask_search(), True
+if changed:
+    auxo_browser.save_settings(home, settings)
+
 try:
     palette = json.load(open(f"{home}/.config/auxo/palette.json"))
 except (OSError, ValueError):
     palette = {}
-profile = auxo_browser.write_profile(home, palette)
-if sys.argv[1:2] == ["--theme"]:
-    sys.exit(0)
+profile = auxo_browser.write_profile(home, palette, **auxo_browser.desktop(home))
+if "--theme" in args or ((key is not None or tabs is not None) and not args):
+    sys.exit(0)                                     # just a settings change: nothing to open
 # the real binary: /usr/local/bin/firefox is Auxo's wrapper that comes back here
 firefox = next((f for f in ("/usr/lib/firefox/firefox", "/usr/lib/firefox-esr/firefox-esr") if os.access(f, os.X_OK)), None) \
     or shutil.which("firefox-esr")
@@ -27,4 +95,4 @@ if not firefox:
     sys.exit("auxo-browser: Firefox isn't installed (sudo xbps-install firefox)")
 os.environ["MOZ_CRASHREPORTER_DISABLE"] = "1"      # no crash reports sent anywhere
 os.environ.setdefault("MOZ_ENABLE_WAYLAND", "1")
-os.execv(firefox, [firefox, "--profile", profile, "--class", "auxo-browser", "--name", "auxo-browser", *sys.argv[1:]])
+os.execv(firefox, [firefox, "--profile", profile, "--class", "auxo-browser", "--name", "auxo-browser", *args])

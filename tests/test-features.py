@@ -471,6 +471,36 @@ open(f"{bh}/{AB.PROFILE}/chrome/userChrome-user.css", "w").write("/* mine */")
 AB.write_profile(bh, auxo_palette.build("toxic", {"colors": "accent"}))
 check("re-theming never touches your css", open(f"{bh}/{AB.PROFILE}/chrome/userChrome-user.css").read() == "/* mine */")
 check("the accent switch re-themes it (auxo_apptheme)", "auxo_browser" in open(f"{PKG}/lib/auxo_apptheme.py").read())
+_st = AB.start_page(pal, "mac", None, {"search": "startpage"}, "Rxvy")
+check("start page: clock, your search engine, shortcuts you can add/remove, Axo with a tip, your name",
+      all(x in _st for x in ('id="clock"', "startpage.com/sp/search", "auxo-tiles", "contextmenu", "axo-happy.png",
+                             '"Rxvy"', 'class="mac"', "Favourites")))
+_cw, _cm, _ca = AB.user_chrome(pal, "windows"), AB.user_chrome(pal, "mac", 0.4), AB.user_chrome(pal, "auxo")
+check("the browser dresses for the style: Edge (Windows), Safari + Liquid Glass (Mac), Auxo's own",
+      "Edge" in _cw and "#2b2b2b" in _cw and "Safari" in _cm and "rgba(30,30,32,0.4)" in _cm
+      and "#urlbar-container" in _cm and pal["accent"] in _ca)
+_uj = AB.user_js({"search": "brave", "vertical_tabs": True, "start_page": True}, "auxo", "file:///s/index.html")
+check("user.js: faster (GPU, video decoding, smooth scrolling), tabs down the side, the start page, your engine",
+      all(x in _uj for x in ('"gfx.webrender.all", true', '"media.ffmpeg.vaapi.enabled", true', "msdPhysics",
+                             '"sidebar.verticalTabs", true', '"auxo.newtab.url", "file:///s/index.html"',
+                             '"auxo.search.name", "Brave Search"')))
+check("Dark Reader comes installed (you can still turn it off), uBlock Origin forced",
+      pol["ExtensionSettings"][AB.DARKREADER]["installation_mode"] == "normal_installed")
+_cfg = AB.auxo_cfg()
+check("autoconfig: new tabs open the start page; the engine you picked becomes Firefox's (added if missing)",
+      "AboutNewTab.newTabURL" in _cfg and "SearchService.sys.mjs" in _cfg and "addUserEngine" in _cfg
+      and "browser-delayed-startup-finished" in _cfg)
+_bh = tempfile.mkdtemp()
+os.makedirs(f"{_bh}/.config/auxo")
+open(f"{_bh}/.config/auxo/shell.json", "w").write('{"layout": "windows"}')
+AB.save_settings(_bh, {"search": "ecosia", "vertical_tabs": False})
+AB.write_profile(_bh, pal)
+check("your choices (browser.json) and the style end up in the profile",
+      AB.load_settings(_bh)["search"] == "ecosia" and AB.style_of(_bh) == "windows"
+      and "Ecosia" in open(f"{_bh}/{AB.PROFILE}/user.js").read()
+      and 'class="windows"' in open(f"{_bh}/{AB.PROFILE}/auxo-start/index.html").read())
+check("first start asks for the search engine; Settings → Desktop → Auxo Browser changes it",
+      "def ask_search" in open(f"{PKG}/bin/auxo-browser").read() and "def browser_section" in open(f"{PKG}/bin/auxo-settings").read())
 de = open(f"{PKG}/applications/auxo-browser.desktop").read()
 check("menu entry 'Auxo Browser', its own icon and window class, default for the web",
       "Name=Auxo Browser" in de and "Icon=auxo-browser" in de and "StartupWMClass=auxo-browser" in de
