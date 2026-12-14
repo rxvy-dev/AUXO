@@ -1,7 +1,7 @@
 """Auxo's own app icons in your theme (5.10).
 
-Every Auxo app icon is the same tile (branding/gen-app-icons.py): a two-colour gradient, a soft shine, a
-white symbol. Here each one is redrawn in the look you picked and saved in your own icon folder
+Every Auxo app icon is the same lit tile (branding/gen-app-icons.py) in two colours, which the SVG
+names (data-auxo-top / data-auxo-bottom); every other shade it uses comes from those two. Here each one is redrawn in the look you picked and saved in your own icon folder
 (~/.local/share/icons/hicolor), which apps look in before the system's:
 
   accent  your accent's gradient, the symbol white               (the default)
@@ -36,45 +36,51 @@ def variant(look):
     return "accent"
 
 
+def shades(top, bottom):
+    """Every colour an icon's tile and symbol are drawn with, from its two colours
+    (the same sums as branding/gen-app-icons.py)."""
+    return {"bg0": _mix(top, "#ffffff", .08), "bg1": _mix(top, bottom, .55), "bg2": bottom,
+            "ink1": _mix("#ffffff", top, .16), "soft": _mix("#ffffff", top, .32), "deep": _mix(bottom, "#000000", .38)}
+
+
+PIXEL_TILE = "M6 16 Q6 6 16 6 H112 Q122 6 122 16 V112 Q122 122 112 122 H16 Q6 122 6 112 Z"
+
+
 def themed(svg, pal, kind="accent", pixel=False):
-    """One icon, redrawn: the tile's gradient, and the symbol's colour when the tile isn't coloured."""
+    """One icon, redrawn: the tile in your accent (or white / dark with the symbol in your accent)."""
+    m = re.search(r'data-auxo-top="(#[0-9a-fA-F]{6})" data-auxo-bottom="(#[0-9a-fA-F]{6})"', svg)
+    if not m:
+        return svg.replace("<defs>", MARK + "\n  <defs>", 1)
     a, b = pal["accent"], pal.get("accent2", pal["accent"])
-    top, bottom, glyph = {
-        "accent": (_mix(a, "#ffffff", 0.08), _mix(b, "#000000", 0.28), None),
-        "light": ("#ffffff", "#e9e9ee", a),
-        "mono": ("#26262c", "#141417", a),
-    }[kind]
-    m = re.search(r'<linearGradient id="bg"[^>]*>\s*<stop offset="0" stop-color="(#[0-9a-fA-F]{3,6})"/>\s*'
-                  r'<stop offset="1" stop-color="(#[0-9a-fA-F]{3,6})"', svg)
-    out = svg
-    if m:
-        o_top, o_bottom = m.group(1), m.group(2)
-        head, rest = svg[:m.end()], svg[m.end():]
-        head = head[:m.start(1)] + top + head[m.end(1):m.start(2)] + bottom + head[m.end(2):]
-        # the newer, hand-drawn icons cut details out of the symbol in the tile's own colours: follow them
-        rest = re.sub(re.escape(o_bottom), bottom, rest, flags=re.I)
-        rest = re.sub(re.escape(o_top), top, rest, flags=re.I)
-        out = head + rest
-    if glyph and 'filter="url(#sh)"' not in out:
-        out = re.sub(r'fill="#fff(?:fff)?"', f'fill="{glyph}"', out, flags=re.I)
-        out = re.sub(r'stroke="#fff(?:fff)?"(?! stroke-opacity)', f'stroke="{glyph}"', out, flags=re.I)
-    elif glyph:
-        # the symbol: the group with the drop shadow, and the little Auxo peak in the corner
-        def recolour(m):
-            return m.group(0).replace('"#fff"', f'"{glyph}"').replace('"#ffffff"', f'"{glyph}"')
-        out = re.sub(r'<g filter="url\(#sh\)">.*?</g>\s*(?=<path|</svg>)', recolour, out, count=1, flags=re.S)
-        out = re.sub(r'(<path d="M100 118[^>]*?)stroke="#fff"', rf'\1stroke="{glyph}"', out, count=1, flags=re.S)
+    old = shades(m.group(1), m.group(2))
+    if kind == "accent":
+        new = shades(_mix(a, "#ffffff", 0.04), _mix(b, "#000000", 0.28))
+        tile = None
+    else:
+        new = dict(old, soft=_mix(a, "#ffffff", .45), deep=_mix(b, "#000000", .35), ink1=b)
+        tile = ("#ffffff", "#f3f3f6", "#e4e4ea") if kind == "light" else ("#2e2e35", "#222228", "#141417")
+    out = svg.replace(m.group(0), 'data-auxo-themed="1"', 1)       # (its own colours are going)
+    head, sep, body = out.partition("</defs>")
+    for key in ("bg0", "bg1", "bg2", "ink1", "soft", "deep"):        # every place a shade is used
+        head = re.sub(re.escape(old[key]), new[key], head, flags=re.I)
+        body = re.sub(re.escape(old[key]), new[key], body, flags=re.I)
+    if tile:
+        head = re.sub(r'(<linearGradient id="bg".*?</linearGradient>)',
+                      lambda g: re.sub(r'stop-color="#[0-9a-fA-F]{6}"', lambda _s, it=iter(tile): f'stop-color="{next(it)}"', g.group(1)),
+                      head, count=1, flags=re.S)
+        head = re.sub(r'(<linearGradient id="ink"[^>]*>\s*<stop offset="0" stop-color=")#ffffff', rf"\g<1>{a}", head, count=1)
         if kind == "light":                     # a hairline so a white tile stands out on a white panel
-            out = out.replace('stroke="#fff" stroke-opacity=".22"', 'stroke="#000" stroke-opacity=".10"')
-    if pixel:
-        out = out.replace('rx="28"', 'rx="10"').replace('rx="27.3"', 'rx="9.3"').replace('rx="14"', 'rx="5"')
-        out = re.sub(r'<rect x="4" y="4" width="120" height="120" rx="10" fill="url\(#shine\)"/>', "", out)
+            body = body.replace('stroke="url(#rim)"', 'stroke="#000" stroke-opacity=".10"', 1)
+    out = head + sep + body
+    if pixel:                                   # the pixel shell: squarer corners, no shine
+        out = re.sub(r'd="M122\.00 64\.00[^"]*"', f'd="{PIXEL_TILE}"', out)
+        out = re.sub(r'\s*<path d="[^"]*" fill="url\(#light\)"/>', "", out)
     return out.replace("<defs>", MARK + "\n  <defs>", 1)
 
 
 def colourful(svg):
-    """A coloured gradient tile (themed), not one of the dark pixel-art tiles (kept as drawn)."""
-    m = re.search(r'<linearGradient id="bg"[^>]*>\s*<stop offset="0" stop-color="#([0-9a-fA-F]{6})"', svg)
+    """A coloured tile (themed), not one of the dark or grey ones (Axo's, Chess, Minesweeper: kept as drawn)."""
+    m = re.search(r'data-auxo-top="#([0-9a-fA-F]{6})"', svg)
     if not m:
         return False
     import colorsys

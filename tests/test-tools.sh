@@ -344,11 +344,11 @@ rm -rf "$UP"
 
 echo "▲ 5.10: Auxo's app icons follow the theme"
 mkdir -p "$ROOT/usr/share/icons/hicolor/scalable/apps"
-cp "$PKG/share/icons/hicolor/scalable/apps/auxo-settings.svg" "$PKG/share/icons/hicolor/scalable/apps/auxo-music.svg" "$ROOT/usr/share/icons/hicolor/scalable/apps/"
+cp "$PKG/share/icons/hicolor/scalable/apps/auxo-settings.svg" "$PKG/share/icons/hicolor/scalable/apps/auxo-playroom.svg" "$ROOT/usr/share/icons/hicolor/scalable/apps/"
 "$T" look set app_icons=theme --user alex >/dev/null 2>&1
 AI="$ROOT/home/alex/.local/share/icons/hicolor/scalable/apps"
 check "a themed copy in your own icon folder, in the accent" "grep -q 'auxo-appicons: themed copy' $AI/auxo-settings.svg && ! grep -q '#8b5cf6' $AI/auxo-settings.svg"
-check "dark pixel-art icons are kept as drawn"   "! test -f $AI/auxo-music.svg"
+check "Axo's dark tile is kept as drawn"       "! test -f $AI/auxo-playroom.svg"
 "$T" look set mode=light --user alex >/dev/null 2>&1
 check "light mode: a white tile"                 "grep -q 'stop-color=\"#ffffff\"' $AI/auxo-settings.svg"
 "$T" look set app_icons=original --user alex >/dev/null 2>&1

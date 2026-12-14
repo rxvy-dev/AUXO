@@ -2,6 +2,14 @@
 
 ## 5.10.5
 
+### New app icons
+- **Every Auxo app has a new icon**, one family of 30: soft-cornered tiles lit like real objects (light from
+  the top-left, a darker foot, a rim that catches the light), with symbols in two or three tones that sit
+  up off the tile. Games, Music, Paint, Notes, Minesweeper, Axo Jump and Axo's Playroom joined the family
+  (Axo himself is on Playroom and Jump).
+- They still follow your theme (Look → Auxo app icons): your accent, white tiles in light mode, dark
+  tiles with the Auxo Mono icons, squarer corners with the pixel shell.
+
 ### Report a problem
 - **One file with everything someone needs to help you**: Settings → Health → Report a problem (or
   "Report a Problem" in your apps, or `auxo-report`). Say what went wrong and it collects your Auxo
