@@ -168,16 +168,32 @@ def google(home, name):
         return _install(home, files)
 
 
+def _font_dirs(root):
+    """(name, path, [font files]) for each font you added. Only folders count: fontconfig leaves its own
+    files in here (.uuid), and Settings crashed reading one as a folder."""
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return []
+    out = []
+    for d in names:
+        path = os.path.join(root, d)
+        if not os.path.isdir(path):
+            continue
+        try:
+            files = sorted(f for f in os.listdir(path) if f.lower().endswith(EXTS))
+        except OSError:
+            continue
+        out.append((d, path, files))
+    return out
+
+
 def families(home):
     """The fonts you added: {family: [files]}."""
-    root = os.path.join(home, DIR)
     out = {}
-    if not os.path.isdir(root):
-        return out
-    for d in sorted(os.listdir(root)):
-        files = sorted(f for f in os.listdir(os.path.join(root, d)) if f.lower().endswith(EXTS))
+    for d, path, files in _font_dirs(os.path.join(home, DIR)):
         if files:
-            fams = _scan(os.path.join(root, d, files[0]))
+            fams = _scan(os.path.join(path, files[0]))
             out[fams[0] if fams else d] = files
     return out
 
@@ -196,9 +212,7 @@ def remove(home, family):
     """Take out a font you added → its family name, or None if you never added it."""
     root = os.path.join(home, DIR)
     want = family.strip().lower()
-    for d in (os.listdir(root) if os.path.isdir(root) else []):
-        path = os.path.join(root, d)
-        files = [f for f in os.listdir(path) if f.lower().endswith(EXTS)]
+    for d, path, files in _font_dirs(root):
         fams = _scan(os.path.join(path, files[0])) if files else []
         if d.lower() == _safe(family).lower() or want in (f.lower() for f in fams):
             shutil.rmtree(path)

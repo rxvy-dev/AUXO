@@ -747,7 +747,10 @@ class Settings(QMainWindow):
     def fonts_refresh(self, load=False):
         """List the fonts you added; with load, hand them to this app so the font lists show them now."""
         import auxo_fonts
-        mine = auxo_fonts.families(HOME)
+        try:
+            mine = auxo_fonts.families(HOME)
+        except (OSError, ValueError):            # a font folder we can't read never keeps Settings from opening
+            mine = {}
         if load:
             from PyQt6.QtGui import QFontDatabase
             for fam in mine:

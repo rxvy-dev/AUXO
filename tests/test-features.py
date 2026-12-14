@@ -1244,5 +1244,16 @@ check("scenes made of their own colours keep them; Ribbon, Circuit, Monolith fol
       not WV.themable("/usr/share/wallpapers/auxo-lakeside.jpg") and not WV.themable("/usr/share/wallpapers/auxo-liquid.jpg")
       and all(WV.themable(f"/usr/share/wallpapers/auxo-{n}.jpg") for n in ("ribbon", "circuit", "monolith")))
 
+print("▲ fonts you added")
+import auxo_fonts as _AF  # noqa: E402
+_fh = tempfile.mkdtemp()
+_fr = os.path.join(_fh, _AF.DIR)
+os.makedirs(os.path.join(_fr, "Empty"))
+open(os.path.join(_fr, ".uuid"), "w").write("fontconfig")     # fc-cache leaves this next to the folders
+check("a stray file in the fonts folder (fontconfig's .uuid) doesn't crash Settings",
+      _AF.families(_fh) == {} and _AF.remove(_fh, "Nothing") is None)
+check("Settings opens even if the font folder can't be read",
+      "a font folder we can't read never keeps Settings from opening" in open(f"{PKG}/bin/auxo-settings").read())
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

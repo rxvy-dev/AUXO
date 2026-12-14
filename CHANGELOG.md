@@ -2,6 +2,11 @@
 
 ## 5.10.5
 
+### Fixes
+- **Settings sometimes wouldn't open** (a "Not a directory: …/fonts/auxo/.uuid" error). fontconfig leaves a
+  `.uuid` file in the folder that holds the fonts you added, and Settings read it as a font folder. It's
+  skipped now, and a font folder that can't be read never stops Settings from opening.
+
 ### Resizing windows on a laptop
 - **Super+Ctrl+arrow keys** make the focused window wider, narrower, taller or shorter, on every rice
   (Hyprland in every style, Sway and i3). The shortcuts list (Super+/) shows them.
