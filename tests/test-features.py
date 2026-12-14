@@ -1000,5 +1000,31 @@ check("Settings and Setup show the pictures", "STYLE_PICS" in open(f"{PKG}/bin/a
 check("no welcome window at login: auxo-update takes the old autostart away once",
       "no-welcome-autostart" in open(f"{PKG}/bin/auxo-update").read())
 
+print("▲ Report a problem")
+Rp = load_script("auxo_report", f"{PKG}/bin/auxo-report")
+_clean = Rp.redactor()
+_raw = ("[12:30:45] eth0 3c:7c:3f:aa:bb:cc inet 192.168.1.20/24 fe80::1c2b:3cff:fe4d:5e6f/64 127.0.0.1 "
+        "1b2c3d4e-1111-2222-3333-444455556666 me@example.com 0000:01:00.0 [10de:2c02] ssid=Home std::vector "
+        + os.path.expanduser("~") + "/x")
+_c = _clean(_raw)
+check("report: MAC, IP, IPv6, IDs, e-mail, Wi-Fi name and home folder are blanked out",
+      not any(x in _c for x in ("3c:7c", "192.168", "fe80", "1b2c3d4e", "me@example", "Home")) and
+      all(x in _c for x in ("[12:30:45]", "127.0.0.1", "0000:01:00.0", "[10de:2c02]", "std::vector")))
+check("report: settings that look like passwords or keys are hidden", Rp.SECRET.search("WIFI_PASSWORD")
+      and Rp.SECRET.search("API_KEY") and not Rp.SECRET.search("ACCENT"))
+_rep = Rp.collect("the screen goes black")
+check("report: what went wrong first, then every section, small enough for Discord",
+      _rep.index("the screen goes black") < _rep.index("── Auxo ") and all(f"── {t}" in _rep for t in (
+          "Graphics", "Displays", "Sound", "Disks", "Health checks", "Packages")) and len(_rep) < 2_000_000)
+r = subprocess.run([sys.executable, f"{PKG}/bin/auxo-report", "--quiet", "--out", "/tmp/auxo-report-test.txt", "-m", "x"],
+                   capture_output=True, text=True)
+check("auxo-report --quiet saves the file and prints just its path",
+      r.returncode == 0 and r.stdout.strip() == "/tmp/auxo-report-test.txt" and os.path.getsize("/tmp/auxo-report-test.txt") > 500)
+_st = open(f"{PKG}/bin/auxo-settings").read()
+check("Settings → Health: Report a problem (asks what happened, copies the path, opens the Discord)",
+      all(x in _st for x in ("def make_report", '"--quiet", "-m"', "clipboard().setText(path)", "DISCORD", '"report": 7')))
+check("Report a Problem in the app list, with its own icon", "Exec=auxo-settings report" in open(f"{PKG}/applications/auxo-report.desktop").read()
+      and all(os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-{n}.svg") for n in ("report", "winapps", "drivers")))
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

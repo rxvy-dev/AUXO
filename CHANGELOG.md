@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.10.5
+
+### Report a problem
+- **One file with everything someone needs to help you**: Settings → Health → Report a problem (or
+  "Report a Problem" in your apps, or `auxo-report`). Say what went wrong and it collects your Auxo
+  version, hardware, graphics drivers, displays, sound, disks, services, Auxo's health checks and the
+  last lines of the logs that matter.
+- Your user and computer names, MAC and IP addresses, e-mail addresses, disk IDs, Wi-Fi names and
+  anything that looks like a password or key are blanked out first. Nothing is sent anywhere: the path
+  is copied so you can drop the file in #help on the Auxo Discord.
+
 ## 5.10.4
 
 ### auxo-fetch, redrawn

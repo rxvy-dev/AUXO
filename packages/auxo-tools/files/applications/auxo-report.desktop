@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Report a Problem
+GenericName=Get Help
+Comment=Put your version, hardware and logs into one file to share in the Auxo Discord
+Exec=auxo-settings report
+Icon=auxo-report
+Terminal=false
+Categories=System;Settings;
+Keywords=bug;report;help;support;logs;crash;broken;discord;problem;

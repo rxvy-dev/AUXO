@@ -94,6 +94,19 @@ GLYPHS = {
              '<path d="M44 96 V86 Q44 78 52 74 L60 66 Q50 62 44 56 L40 46 Q46 30 62 26 L66 18 L72 28 Q90 38 88 66 L86 96 Z"/>'
              '</g><circle cx="60" cy="40" r="4" fill="#0006"/>'
              '<rect x="32" y="96" width="64" height="12" rx="4" fill="#fff"/>',
+    # a speech bubble with a "!" (Report a problem)
+    "report": f'<path d="M24 34 Q24 24 34 24 H94 Q104 24 104 34 V78 Q104 88 94 88 H58 L40 104 V88 H34 Q24 88 24 78 Z" {F}/>'
+              '<path d="M64 38 V60" stroke="#0006" stroke-width="10" stroke-linecap="round"/>'
+              '<circle cx="64" cy="74" r="6" fill="#0006"/>',
+    # a program window with a play arrow (Windows programs)
+    "winapps": f'<rect x="20" y="26" width="88" height="76" rx="12" {stroke(7)}/>'
+               f'<path d="M20 44 H108" {stroke(7)}/><circle cx="32" cy="35" r="3" {F}/><circle cx="42" cy="35" r="3" {F}/>'
+               f'<path d="M56 58 L80 72 L56 86 Z" {F} stroke="#fff" stroke-width="5" stroke-linejoin="round"/>',
+    # a chip with pins (Drivers)
+    "drivers": f'<rect x="36" y="36" width="56" height="56" rx="8" {F}/>'
+               '<rect x="50" y="50" width="28" height="28" rx="4" fill="#0005"/>'
+               f'<path d="M50 22 V32 M64 22 V32 M78 22 V32 M50 96 V106 M64 96 V106 M78 96 V106 '
+               f'M22 50 H32 M22 64 H32 M22 78 H32 M96 50 H106 M96 64 H106 M96 78 H106" {stroke(6)}/>',
 }
 # app → (glyph, top colour, bottom colour, .desktop name)
 APPS = {
@@ -117,6 +130,9 @@ APPS = {
     "auxo-files": ("files", "#ff5a3c", "#9f1239"),
     "auxo-browser": ("browser", "#ff5a3c", "#7f1d1d"),
     "auxo-chess": ("chess", "#a3a3a3", "#262626"),
+    "auxo-report": ("report", "#fb923c", "#dc2626"),
+    "auxo-winapps": ("winapps", "#60a5fa", "#4338ca"),
+    "auxo-drivers": ("drivers", "#a3e635", "#15803d"),
 }
 
 

@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""auxo-report — put everything someone needs to fix your problem into one file.
+
+  auxo-report                     write ~/auxo-report-<date>.txt and say where it is
+  auxo-report -m "what broke"     put what went wrong at the top
+  auxo-report --print             print it instead
+  auxo-report --out FILE          write it somewhere else
+
+It collects your Auxo version, hardware, drivers, displays, sound, disks, services, Auxo's
+health checks and the last lines of the logs that matter. Private things are blanked out first:
+your user and computer names, MAC and IP addresses, e-mail addresses, disk IDs, Wi-Fi network
+names and anything in your settings that looks like a password or key. Nothing is sent
+anywhere: drop the file in #help on the Auxo Discord (or anywhere you ask for help).
+Auxo Settings → Health → Report a problem does the same with a button.
+"""
+import argparse
+import getpass
+import glob
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+DISCORD = "https://discord.gg/XbQ66dH5a7"
+LINES = 120                         # the last lines kept from each log
+SECRET = re.compile(r"PASS|TOKEN|SECRET|KEY|AUTH|COOKIE|PRIVATE", re.I)
+
+
+# ── blanking out private things ───────────────────────────────────────
+def redactor():
+    user = getpass.getuser()
+    host = socket.gethostname()
+    home = os.path.expanduser("~")
+    subs = [
+        (re.compile(r"\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b", re.I), "xx:xx:xx:xx:xx:xx"),
+        (re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I), "<uuid>"),
+        (re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b"), "<email>"),
+        (re.compile(r"\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}(?:/\d+)?\b"), "<ip>"),
+        # IPv6: four or more groups (log times like 12:30:45 have three), or a :: with a digit in it
+        (re.compile(r"(?<![\w:])(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}(?:/\d+)?(?![\w:])", re.I), "<ipv6>"),
+        (re.compile(r"(?<![\w:])(?=[0-9a-f:]*\d)[0-9a-f]{0,4}(?::[0-9a-f]{1,4})*::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?"
+                    r"(?:/\d+)?(?![\w:])", re.I), "<ipv6>"),
+        (re.compile(r"\b(?:ssid|SSID)[=: ]+\S+"), "ssid=<wifi>"),
+    ]
+    if home not in ("/", "/root"):
+        subs.append((re.compile(re.escape(home)), "~"))
+    for word, label in ((user, "<user>"), (host, "<host>")):
+        if word and len(word) > 2 and word not in ("root", "localhost", "void", "auxo", "live"):
+            subs.append((re.compile(rf"(?<![\w-]){re.escape(word)}(?![\w-])"), label))
+
+    def clean(text):
+        for rx, rep in subs:
+            text = rx.sub(rep, text)
+        return text
+    return clean
+
+
+# ── collecting ────────────────────────────────────────────────────────
+def run(cmd, timeout=8):
+    """A command's output, or None if it isn't there / fails / hangs."""
+    exe = cmd[0] if isinstance(cmd, list) else None
+    if exe and not shutil.which(exe):
+        return None
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace",
+                           shell=isinstance(cmd, str), env={**os.environ, "LC_ALL": "C", "NO_COLOR": "1"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out = (r.stdout or "") + (("\n" + r.stderr) if r.returncode and r.stderr.strip() else "")
+    return out.strip() or None
+
+
+def read(path, tail=None):
+    try:
+        with open(os.path.expanduser(path), errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    return "\n".join(lines[-tail:] if tail else lines).strip() or None
+
+
+def kv_file(path):
+    out = {}
+    for line in (read(path) or "").splitlines():
+        k, sep, v = line.partition("=")
+        if sep and not k.strip().startswith("#"):
+            out[k.strip()] = v.strip().strip('"')
+    return out
+
+
+def auxo_settings():
+    c = kv_file("/etc/auxo/auxo.conf")
+    return "\n".join(f"{k}={'<hidden>' if SECRET.search(k) else v}" for k, v in sorted(c.items())) or None
+
+
+def shell_layout():
+    try:
+        with open(os.path.expanduser("~/.config/auxo/shell.json")) as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return ", ".join(f"{k}={v}" for k, v in sorted(s.items()) if isinstance(v, (str, int, float, bool)))
+
+
+def session():
+    keys = ("XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION", "WAYLAND_DISPLAY",
+            "DISPLAY", "LANG", "QT_QPA_PLATFORMTHEME", "GTK_THEME")
+    env = "\n".join(f"{k}={os.environ[k]}" for k in keys if os.environ.get(k))
+    look = shell_layout()
+    return "\n".join(x for x in (env, look and f"shell.json: {look}") if x) or None
+
+
+def displays():
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        return run(["hyprctl", "monitors"])
+    if os.environ.get("SWAYSOCK"):
+        return run(["swaymsg", "-t", "get_outputs", "-p"])
+    return run(["wlr-randr"]) or run(["xrandr", "--query"])
+
+
+def gpu():
+    out = []
+    pci = run("lspci -nnk | grep -EiA3 'vga|3d controller|display controller'")
+    if pci:
+        out.append(pci)
+    nv = run(["nvidia-smi", "--query-gpu=name,driver_version,temperature.gpu,utilization.gpu", "--format=csv"])
+    if nv:
+        out.append("nvidia-smi:\n" + nv)
+    vk = run("vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|driverName|driverInfo|apiVersion'")
+    if vk:
+        out.append("vulkan:\n" + vk)
+    mods = run("lsmod | grep -E '^(nvidia|nouveau|amdgpu|radeon|i915|xe) '")
+    if mods:
+        out.append("loaded drivers:\n" + mods)
+    return "\n\n".join(out) or None
+
+
+def services():
+    svs = sorted(glob.glob("/var/service/*"))
+    if not svs:
+        return None
+    st = run(["sv", "status", *svs])
+    if st and "unable" not in st:
+        return st
+    return "enabled: " + " ".join(os.path.basename(s) for s in svs)
+
+
+def health():
+    out = run(["auxo-tweak", "doctor", "--json"], timeout=20)
+    try:
+        checks = json.loads(out or "")
+    except ValueError:
+        return out
+    return "\n".join(("✗ " + c["title"] + f" — {c['problem']}" if c.get("problem") else "✓ " + c["title"]) for c in checks)
+
+
+def packages():
+    total = run("xbps-query -l | wc -l")
+    key = run("xbps-query -l | awk '{print $2}' | grep -E '^(auxo|hyprland|sway|quickshell|linux[0-9.]*-|nvidia|mesa-|"
+              "pipewire|wireplumber|sddm|qt6-base|gtk4|flatpak|wine|steam|firefox|auxo-browser)'")
+    flat = run(["flatpak", "list", "--app", "--columns=application,version"])
+    parts = [f"{total} packages installed" if total else None, key, flat and "flatpak:\n" + flat]
+    return "\n".join(p for p in parts if p) or None
+
+
+def logs():
+    out = []
+    rt = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    hypr = sorted(glob.glob(f"{rt}/hypr/*/hyprland.log"), key=os.path.getmtime)
+    for title, path in (("Auxo shell", "~/.cache/auxo-shell.log"), ("Auxo session", "~/.cache/auxo-session.log"),
+                        ("Auxo bar", "~/.cache/auxo-bar.log"), ("Hyprland", hypr[-1] if hypr else None),
+                        ("login screen session", "~/.local/share/sddm/wayland-session.log"),
+                        ("X session", "~/.local/share/sddm/xorg-session.log"),
+                        ("system log", "/var/log/socklog/everything/current"),
+                        ("installer", "/var/log/auxo-install.log")):
+        text = read(path, LINES) if path else None
+        if text:
+            out.append((title, text))
+    k = run("dmesg --level=emerg,alert,crit,err,warn 2>/dev/null | tail -n 80") or read("/var/log/socklog/kernel/current", 80)
+    if k:
+        out.append(("kernel warnings and errors", k))
+    return out
+
+
+def collect(message=""):
+    osr = kv_file("/etc/os-release")
+    sections = [
+        ("Auxo", "\n".join(x for x in (
+            osr.get("PRETTY_NAME"), osr.get("VERSION") and f"version {osr.get('VERSION')}",
+            run(["uname", "-srmv"]), run(["uptime", "-p"])) if x)),
+        ("Auxo settings (/etc/auxo/auxo.conf)", auxo_settings()),
+        ("Session", session()),
+        ("Health checks (auxo-tweak doctor)", health()),
+        ("CPU", run("lscpu | grep -E '^(Model name|Architecture|CPU\\(s\\)|Thread|Core|Socket|Virtualization|Hypervisor)'")),
+        ("Memory", run(["free", "-h"])),
+        ("Graphics", gpu()),
+        ("Displays", displays()),
+        ("Sound", run("wpctl status 2>/dev/null | sed -n '1,70p'") or run(["aplay", "-l"])),
+        ("Network", "\n".join(x for x in (run(["ip", "-br", "link"]), run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"]),
+                                          run(["rfkill", "list"])) if x) or None),
+        ("Disks", "\n".join(x for x in (run(["lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,MODEL"]),
+                                        run(["df", "-hT", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs"])) if x) or None),
+        ("Services (runit)", services()),
+        ("Packages", packages()),
+        ("All PCI devices and their drivers", run(["lspci", "-nnk"])),
+        ("USB devices", run(["lsusb"])),
+    ]
+    for title, text in logs():
+        sections.append((f"Log: {title} (last lines)", text))
+    head = [f"Auxo problem report — {time.strftime('%Y-%m-%d %H:%M %Z')}",
+            "Private details (names, addresses, IDs) are blanked out. Made by auxo-report.", ""]
+    if message.strip():
+        head += ["What went wrong:", *("  " + ln for ln in message.strip().splitlines()), ""]
+    body = []
+    for title, text in sections:
+        body += [f"── {title} " + "─" * max(4, 70 - len(title)), text or "(not available)", ""]
+    return redactor()("\n".join(head + body)) + "\n"
+
+
+def main():
+    p = argparse.ArgumentParser(prog="auxo-report", description="One file with everything needed to fix a problem.")
+    p.add_argument("-m", "--message", default="", help="what went wrong, in your words")
+    p.add_argument("--print", action="store_true", help="print the report instead of saving it")
+    p.add_argument("--out", help="where to save it (default ~/auxo-report-<date>.txt)")
+    p.add_argument("--quiet", action="store_true", help="just print the file's path")
+    a = p.parse_args()
+    text = collect(a.message)
+    if a.print:
+        sys.stdout.write(text)
+        return 0
+    out = os.path.expanduser(a.out or f"~/auxo-report-{time.strftime('%Y%m%d-%H%M')}.txt")
+    with open(out, "w") as f:
+        f.write(text)
+    if a.quiet:
+        print(out)
+    else:
+        print(f"Saved {out} ({len(text) // 1024 + 1} KB).\n"
+              f"Private details are blanked out; have a look before you share it.\n"
+              f"Drop it in #help on the Auxo Discord: {DISCORD}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

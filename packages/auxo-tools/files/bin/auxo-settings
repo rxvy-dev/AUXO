@@ -18,8 +18,8 @@ import sys
 sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
 
 try:
-    from PyQt6.QtCore import Qt, QFileSystemWatcher, QProcess, QTimer, QRectF, QSize
-    from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
+    from PyQt6.QtCore import Qt, QFileSystemWatcher, QProcess, QTimer, QRectF, QSize, QUrl
+    from PyQt6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
     from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFileDialog,
                                  QFontComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                  QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
@@ -45,6 +45,8 @@ PKEXEC = os.environ.get("AUXO_PKEXEC", "pkexec")
 ME = pwd.getpwuid(os.getuid()).pw_name
 HOME = os.environ.get("AUXO_HOME") or os.path.expanduser("~")
 AI = os.environ.get("AUXO_AI", "auxo-ai")
+REPORT = os.environ.get("AUXO_REPORT", "auxo-report")
+DISCORD = "https://discord.gg/XbQ66dH5a7"
 SVDIR = "/etc/runit/runsvdir/default"
 # auxo-tweak commands that change only your own settings: no password needed
 USER_CMDS = {"look", "mode", "wallpaper", "info", "doctor", "presets", "bar", "dock", "primary", "idle"}
@@ -1952,9 +1954,61 @@ class Settings(QMainWindow):
         row.addWidget(again)
         row.addStretch(1)
         lay.addLayout(row)
+
+        # one file with everything someone needs to help (auxo-report): nothing is sent anywhere
+        self.section(lay, "Report a problem", keys="report bug problem help discord logs crash support")
+        what = QLabel("Still stuck? Say what went wrong and Auxo puts your version, hardware, drivers and the "
+                      "logs that matter into one file. Your names, addresses and IDs are blanked out, and nothing "
+                      "is sent: drop the file in #help on the Auxo Discord.")
+        what.setObjectName("reach")
+        what.setWordWrap(True)
+        lay.addWidget(what)
+        self.report_text = QPlainTextEdit()
+        self.report_text.setPlaceholderText("What happened? e.g. \"The screen goes black after I log in\" "
+                                            "or \"Wi-Fi drops every few minutes\"")
+        self.report_text.setFixedHeight(84)
+        lay.addWidget(self.report_text)
+        row = QHBoxLayout()
+        self.report_btn = QPushButton("Make the report")
+        self.report_btn.clicked.connect(self.make_report)
+        self.report_done = QLabel("")
+        self.report_done.setWordWrap(True)
+        self.report_show = QPushButton("Show file")
+        self.report_show.clicked.connect(lambda: QDesktopServices.openUrl(
+            QUrl.fromLocalFile(os.path.dirname(self.report_path))))
+        discord = QPushButton("Open the Discord")
+        discord.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(DISCORD)))
+        self.report_show.hide()
+        row.addWidget(self.report_btn)
+        row.addWidget(self.report_show)
+        row.addWidget(discord)
+        row.addStretch(1)
+        lay.addLayout(row)
+        lay.addWidget(self.report_done)
         lay.addStretch(1)
         QTimer.singleShot(0, self.check_health)
         return w
+
+    def make_report(self):
+        self.report_btn.setEnabled(False)
+        self.report_done.setText("Collecting… (a few seconds)")
+        p = QProcess(self)
+        p.finished.connect(lambda code, _st: self._report_made(code, bytes(p.readAllStandardOutput()).decode(errors="replace")))
+        p.start(REPORT, ["--quiet", "-m", self.report_text.toPlainText()])
+        self._report_proc = p
+
+    def _report_made(self, code, out):
+        self.report_btn.setEnabled(True)
+        path = out.strip().splitlines()[-1] if out.strip() else ""
+        if code != 0 or not os.path.exists(path):
+            self.report_done.setText("Couldn't make the report (is auxo-report installed?)")
+            return
+        self.report_path = path
+        QApplication.clipboard().setText(path)
+        self.report_show.show()
+        shown = path.replace(HOME, "~", 1)
+        self.report_done.setText(f"✓ Saved <b>{html.escape(shown)}</b> (the path is copied). Have a look, then drag it into "
+                                 "#help on the Discord.")
 
     def check_health(self):
         p = QProcess(self)
@@ -2817,7 +2871,7 @@ def main():
     win = Settings()
     U.watch(win, win.restyle)
     page = {"look": 0, "windows": 1, "desktop": 2, "desktops": 2, "displays": 3, "taskbar": 4, "widgets": 4, "pins": 4, "bar": 4, "dock": 4, "vpn": 5,
-            "system": 6, "health": 7, "ai": 8, "axo": 9}.get(
+            "system": 6, "health": 7, "report": 7, "ai": 8, "axo": 9}.get(
         (sys.argv[1:2] or [""])[0].lstrip("-"), 0)
     win.nav.setCurrentRow(page)
     win.show()
