@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Programs
+GenericName=Run Windows Apps
+Comment=Double-click an .exe or .msi to run it: each program gets its own Wine bottle
+Exec=auxo-winapps %f
+Icon=auxo-winapps
+Terminal=false
+Categories=System;Utility;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/x-ms-shortcut;application/vnd.microsoft.portable-executable;application/x-wine-extension-msp;application/x-dosexec;
+Keywords=windows;exe;msi;wine;program;setup;install;

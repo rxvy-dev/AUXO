@@ -1110,5 +1110,40 @@ check("Look → Icons → Liquid Glass; GTK, Qt and the shell use Auxo-Glass whi
       and "auxo_glassicons.THEME" in open(f"{PKG}/lib/auxo_apptheme.py").read()
       and "Auxo-Glass" in open(f"{PKG}/lib/auxo_theme.py").read())
 
+print("▲ Windows programs (.exe / .msi)")
+import auxo_winapps as WA  # noqa: E402
+check("names and installers from the file: SteamSetup.exe → Steam (installer), notepad++.exe → Notepad++",
+      WA.pretty("SteamSetup.exe") == "Steam" and WA.is_installer("SteamSetup.exe") and WA.is_installer("thing.msi")
+      and WA.pretty("notepad++.exe") == "Notepad++" and not WA.is_installer("notepad++.exe"))
+_wh = tempfile.mkdtemp()
+_a = WA.new_app(_wh, "/dl/notepad++.exe")
+_b = WA.new_app(_wh, "/dl/notepad++.exe")
+_argv, _env = WA.command(_a, _wh)
+check("every program its own bottle (WINEPREFIX), even two of the same", _a["slug"] != _b["slug"]
+      and _env["WINEPREFIX"].endswith(f"auxo-winapps/{_a['slug']}/prefix") and _argv[-1] == "/dl/notepad++.exe")
+_m = WA.new_app(_wh, "/dl/tool.msi")
+check(".msi files go through msiexec", WA.command(_m, _wh)[0][1:3] == ["msiexec", "/i"])
+_g = WA.new_app(_wh, "/dl/game.exe", game=True)
+os.makedirs(f"{_wh}/.local/share/Steam/compatibilitytools.d/GE-Proton10-4")
+open(f"{_wh}/.local/share/Steam/compatibilitytools.d/GE-Proton10-4/proton", "w").write("#!/bin/sh\n")
+os.chmod(f"{_wh}/.local/share/Steam/compatibilitytools.d/GE-Proton10-4/proton", 0o755)
+_ga, _ge = WA.command(_g, _wh)
+check("games run with GE-Proton when Auxo Games has it (proton run, their own compat data)",
+      _ga[0].endswith("GE-Proton10-4/proton") and _ga[1] == "run" and _ge["STEAM_COMPAT_DATA_PATH"].endswith(_g["slug"]))
+_d = open(WA.add_to_menu(_g, _wh)).read()
+check("added to your apps (games in the Game category, so Auxo Games lists them)",
+      f"Exec=auxo-winapps run {_g['slug']}" in _d and "Categories=Game;" in _d)
+check("Make it work better: winetricks with fonts, Visual C++ and DXVK, in that bottle",
+      WA.fix_command(_a, _wh)[0][-3:] == ["corefonts", "vcrun2022", "dxvk"]
+      and WA.fix_command(_a, _wh)[1]["WINEPREFIX"] == _env["WINEPREFIX"])
+WA.remove(_g, _wh)
+check("Remove: the bottle and its menu entry go", not os.path.exists(_g.dir(_wh)) and not os.path.exists(WA.menu_path(_g, _wh)))
+_mime = open(f"{PKG}/etc/xdg/mimeapps.list").read()
+check("double-clicking an .exe / .msi opens Windows Programs; Wine comes with every desktop; Bottles in the Store",
+      "application/x-ms-dos-executable=auxo-winapps.desktop" in _mime and "application/x-msi=auxo-winapps.desktop" in _mime
+      and all(x in open(f"{PKG}/lib/auxo_desktops.py").read() for x in ('"wine"', '"winetricks"', '"icoutils"'))
+      and "com.usebottles.bottles" in open(f"{PKG}/lib/auxo_store.py").read()
+      and "MimeType=application/x-ms-dos-executable" in open(f"{PKG}/applications/auxo-winapps.desktop").read())
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

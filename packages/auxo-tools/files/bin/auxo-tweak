@@ -2113,6 +2113,25 @@ GAMING_PKGS = ["gamemode", "MangoHud", "gamescope"]
 STEAM_PKGS = ["steam", "libgcc-32bit", "libstdc++-32bit", "libdrm-32bit", "libglvnd-32bit", "mesa-dri-32bit"]
 
 
+WINAPPS_PKGS = ["wine", "wine-mono", "wine-gecko", "winetricks", "icoutils"]
+
+
+def cmd_winapps(args):
+    """Windows programs (auxo-winapps): Wine and what it needs. Every desktop has them; this puts them back."""
+    have = [p for p in WINAPPS_PKGS if installed(p)]
+    if args.state == "status":
+        print(f"Windows programs: {'ready' if len(have) == len(WINAPPS_PKGS) else 'missing ' + ' '.join(p for p in WINAPPS_PKGS if p not in have)}")
+        return
+    require_root()
+    if args.state == "off":
+        if have or DRY:
+            xbps_remove(*(have or WINAPPS_PKGS))
+        log("Wine removed (your programs' bottles stay in ~/.local/share/auxo-winapps)")
+        return
+    xbps_install(*WINAPPS_PKGS)
+    log("Windows programs ready: double-click any .exe or .msi")
+
+
 def cmd_aether(args):
     """Aether, rxvy's IDE (Auxo builds it into its own repository, with Axo's build buddy)."""
     if args.state == "status":
@@ -2412,6 +2431,9 @@ def main():
     s = sub.add_parser("zram"); s.add_argument("state", choices=["on", "off"]); s.set_defaults(fn=cmd_zram)
     s = sub.add_parser("keyring"); s.add_argument("state", choices=["on", "off", "status"]); s.set_defaults(fn=cmd_keyring)
     s = sub.add_parser("repo"); s.add_argument("name", choices=["nonfree", "multilib"]); s.set_defaults(fn=cmd_repo)
+    s = sub.add_parser("winapps", help="Wine for Windows programs (auxo-winapps)")
+    s.add_argument("state", choices=["on", "off", "status"])
+    s.set_defaults(fn=cmd_winapps)
     s = sub.add_parser("aether"); s.add_argument("state", choices=["on", "off", "status"])
     s.set_defaults(fn=cmd_aether)
     s = sub.add_parser("gaming"); s.add_argument("state", choices=["on", "off", "status"]); s.add_argument("--user")

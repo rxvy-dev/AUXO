@@ -2,6 +2,17 @@
 
 ## 5.10.5
 
+### Windows programs just work
+- **Double-click an .exe or .msi** and Windows Programs opens it: installers install (what they install shows
+  up in your apps), other programs open, and "Add it to my apps" gives them a menu entry with their own icon.
+- **Every program gets its own Wine bottle**, so one program's fixes or mess never touch another's.
+- **Games**: tick "It's a game" and it runs with GE-Proton (get it in Auxo Games → Proton) and shows up in
+  Auxo Games' library.
+- **Make it work better** puts in what most programs need: core fonts, the Visual C++ runtimes and DXVK
+  (DirectX on Vulkan). Windows Programs in your apps lists them all: open, fix, see their files, remove.
+- Wine comes with every desktop now (`auxo-tweak winapps on` puts it back); Bottles is in the App Store for
+  more control.
+
 ### Auxo Browser, much better
 - **The Auxo start page** for new tabs and home: your wallpaper, a big clock, search, shortcuts (+ adds one,
   right-click removes one) and Axo saying hi with a browser tip.

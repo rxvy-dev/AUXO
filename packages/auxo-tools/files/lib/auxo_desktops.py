@@ -15,6 +15,9 @@ GUI_BASE = ["dbus", "elogind", "polkit", "NetworkManager", "pipewire", "wireplum
             "python3-pyqt6-multimedia", "python3-pyqt6-dbus", "python3-mutagen",
             "python3-pyqt6-declarative", "python3-pyqt6-network", "qt6-quick3d", "qt6-quick3dphysics",   # Auxo Chess in 3D
             "firefox",   # Auxo Browser is Firefox with Auxo's profile (auxo-browser)
+            # Windows programs work out of the box (auxo-winapps): Wine, its .NET and web parts, winetricks for
+            # the usual fixes, and icoutils to give each program its own icon
+            "wine", "wine-mono", "wine-gecko", "winetricks", "icoutils",
             "plymouth"]  # the boot splash (started from runit stage 1, never from the initramfs)
 GUI_SERVICES = ["dbus", "elogind", "NetworkManager"]
 

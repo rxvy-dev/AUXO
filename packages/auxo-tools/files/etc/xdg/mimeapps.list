@@ -14,3 +14,10 @@ application/x-font-ttf=auxo-font-install.desktop;
 application/x-font-otf=auxo-font-install.desktop;
 application/x-font-ttc=auxo-font-install.desktop;
 application/vnd.ms-opentype=auxo-font-install.desktop;
+# 5.10: double-click a Windows program (.exe / .msi) to run it, each in its own Wine bottle
+application/x-ms-dos-executable=auxo-winapps.desktop;wine.desktop;
+application/x-msdownload=auxo-winapps.desktop;wine.desktop;
+application/vnd.microsoft.portable-executable=auxo-winapps.desktop;wine.desktop;
+application/x-msi=auxo-winapps.desktop;
+application/x-ms-shortcut=auxo-winapps.desktop;
+application/x-dosexec=auxo-winapps.desktop;

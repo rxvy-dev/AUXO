@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""auxo-winapps — Windows Programs: run .exe and .msi files on Auxo.
+
+  auxo-winapps FILE.exe        what double-clicking one does: install it or open it (in its own Wine bottle)
+  auxo-winapps                 your Windows programs: open them, make them work better, remove them
+  auxo-winapps run NAME [ARGS] open one (what its menu entry does)
+  auxo-winapps fix NAME        put in the usual fixes (fonts, Visual C++, DirectX on Vulkan)
+  auxo-winapps list            your programs, by name
+
+Every program gets its own bottle in ~/.local/share/auxo-winapps. Games can use GE-Proton (get it in Auxo
+Games → Proton) and show up in Auxo Games' library. For more control there's Bottles, in the App Store.
+"""
+import os
+import shlex
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_winapps as W  # noqa: E402
+
+HOME = os.path.expanduser("~")
+
+
+def launch(app, args=(), wait=False):
+    """Start a program: the menu entry Wine made for it after installing, or the .exe itself."""
+    entries = W.wine_menu_entries(app, HOME) if app.get("installer") else []
+    if entries:
+        execl = next((ln[5:] for ln in open(entries[0], errors="replace").read().splitlines() if ln.startswith("Exec=")), "")
+        argv = [a for a in shlex.split(execl) if not a.startswith("%")]
+        env = dict(os.environ)
+    else:
+        argv, env = W.command(app, HOME, args)
+    p = subprocess.Popen(argv, env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return p.wait() if wait else 0
+
+
+def cli(args):
+    if args[0] == "list":
+        for a in W.apps(HOME):
+            print(f"{a['slug']:<24} {a['name']}{'  (game)' if a.get('game') else ''}")
+        return 0
+    app = W.find(HOME, args[1]) if len(args) > 1 else None
+    if not app:
+        print(f"auxo-winapps: no program called {args[1] if len(args) > 1 else '?'} (auxo-winapps list)", file=sys.stderr)
+        return 1
+    if args[0] == "run":
+        return launch(app, args[2:])
+    if args[0] == "fix":
+        argv, env = W.fix_command(app, HOME)
+        return subprocess.call(argv, env=env)
+    return 1
+
+
+def gui(path=None):
+    import auxo_ui as U
+    from PyQt6.QtCore import QProcess, Qt, QTimer
+    from PyQt6.QtGui import QIcon, QPixmap
+    from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QListWidget,
+                                 QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout, QWidget)
+
+    app_q = QApplication(sys.argv[:1])
+    app_q.setApplicationName("Windows Programs")
+    app_q.setDesktopFileName("auxo-winapps")
+    U.setup(app_q)
+
+    def styled(w):
+        c = U.colors()
+        w.setStyleSheet(U.qss(c) + U.axo_qss(c) + f"""
+            QListWidget {{ background: transparent; border: none; }}
+            QListWidget::item {{ border-radius: 10px; padding: 10px; margin: 1px 0; }}
+            QListWidget::item:selected {{ background: {U.rgba(c['accent'], 0.2)}; color: {c['fg']}; }}
+            QLabel#big {{ font-size: 20px; font-weight: 700; }}""")
+
+    class Opener(QWidget):
+        """What double-clicking an .exe or .msi opens: install it / open it, in its own bottle."""
+
+        def __init__(self, exe):
+            super().__init__()
+            self.exe = exe
+            self.setWindowTitle("Windows Programs")
+            self.setWindowIcon(QIcon.fromTheme("auxo-winapps"))
+            self.resize(560, 0)
+            styled(self)
+            lay = QVBoxLayout(self)
+            lay.setContentsMargins(26, 22, 26, 22)
+            lay.setSpacing(12)
+            head = QHBoxLayout()
+            pic = QLabel()
+            tmp = os.path.join(HOME, ".cache/auxo-winapps-icon.png")
+            pm = QPixmap(tmp) if W.extract_icon(exe, tmp) else QIcon.fromTheme("auxo-winapps").pixmap(64, 64)
+            pic.setPixmap(pm.scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            head.addWidget(pic)
+            name = QLabel(f"{W.pretty(exe)}<br><span style='font-size:12px;font-weight:400'>{os.path.basename(exe)}</span>")
+            name.setObjectName("big")
+            head.addWidget(name, 1)
+            lay.addLayout(head)
+            inst = W.is_installer(exe)
+            self.axo = U.axo_says("This looks like an installer: it'll get its own bottle, and what it installs shows up in "
+                                  "your apps." if inst else "This is a Windows program. It'll run in its own bottle, so it "
+                                  "can't mess up anything else.", "wave", 64)
+            lay.addWidget(self.axo)
+            self.game = QCheckBox("It's a game (runs with GE-Proton for more speed, and shows up in Auxo Games)")
+            lay.addWidget(self.game)
+            self.menu = QCheckBox("Add it to my apps")
+            self.menu.setChecked(not inst)
+            self.menu.setVisible(not inst)
+            lay.addWidget(self.menu)
+            row = QHBoxLayout()
+            go = QPushButton("Install it" if inst else "Open it")
+            go.setObjectName("primary")
+            go.setMinimumHeight(38)
+            go.clicked.connect(self.go)
+            more = QPushButton("Your Windows programs")
+            more.clicked.connect(self.manager)
+            row.addWidget(go)
+            row.addWidget(more)
+            row.addStretch(1)
+            lay.addLayout(row)
+            self.go_btn = go
+            if not W.wine():
+                self.axo.say("Wine isn't installed yet. Auxo can put it in (it asks for your password).", "oops")
+                go.setText("Install Wine first")
+                go.clicked.disconnect()
+                go.clicked.connect(self.get_wine)
+
+        def manager(self):
+            self._m = Manager()
+            self._m.show()
+            self.hide()
+
+        def get_wine(self):
+            self.go_btn.setEnabled(False)
+            self.axo.say("Installing Wine… (a few minutes)", "think")
+            p = QProcess(self)
+            p.finished.connect(lambda code, _s: self.wine_done(code))
+            p.start("pkexec", ["auxo-tweak", "winapps", "on"])
+            self._p = p
+
+        def wine_done(self, code):
+            self.go_btn.setEnabled(True)
+            if code == 0 and W.wine():
+                self.axo.say("Wine is in. Go ahead!", "happy")
+                self.go_btn.setText("Install it" if W.is_installer(self.exe) else "Open it")
+                self.go_btn.clicked.disconnect()
+                self.go_btn.clicked.connect(self.go)
+            else:
+                self.axo.say("That didn't work (no internet?). Try again, or get Bottles from the App Store.", "oops")
+
+        def go(self):
+            app = W.new_app(HOME, self.exe, self.game.isChecked())
+            if self.menu.isChecked() or (app["game"] and not app["installer"]):
+                W.add_to_menu(app, HOME)
+            self.go_btn.setEnabled(False)
+            if app["installer"]:
+                self.axo.say("Installing… follow the installer's window. When it's done, it's in your apps.", "think")
+                argv, env = W.command(app, HOME)
+                p = QProcess(self)
+                p.setProcessEnvironment(_qenv(env))
+                p.finished.connect(lambda *_: self.installed(app))
+                p.start(argv[0], argv[1:])
+                self._p = p
+            else:
+                launch(app)
+                self.axo.say("Starting it… (the first start makes its bottle, so give it a moment)", "happy")
+                QTimer.singleShot(4000, self.close)
+
+        def installed(self, app):
+            found = W.wine_menu_entries(app, HOME)
+            if found:
+                self.axo.say(f"Done! {app['name']} is in your apps now.", "happy")
+            else:
+                W.add_to_menu(app, HOME)
+                self.axo.say("Done. Its installer made no menu entry, so open it from Windows Programs.", "wave")
+            QTimer.singleShot(3500, self.close)
+
+    class Manager(QWidget):
+        """Your Windows programs."""
+
+        def __init__(self):
+            super().__init__()
+            self.setWindowTitle("Windows Programs")
+            self.setWindowIcon(QIcon.fromTheme("auxo-winapps"))
+            self.resize(720, 520)
+            styled(self)
+            lay = QVBoxLayout(self)
+            lay.setContentsMargins(22, 20, 22, 20)
+            t = QLabel("Windows programs")
+            t.setObjectName("h1")
+            lay.addWidget(t)
+            sub = QLabel("Double-click any .exe or .msi to run it. Each program lives in its own bottle. "
+                         "For more control, get Bottles from the App Store.")
+            sub.setWordWrap(True)
+            sub.setObjectName("reach")
+            lay.addWidget(sub)
+            self.list = QListWidget()
+            self.list.itemDoubleClicked.connect(lambda _i: self.open())
+            lay.addWidget(self.list, 1)
+            self.status = QLabel("")
+            lay.addWidget(self.status)
+            row = QHBoxLayout()
+            for text, fn, primary in (("Add a program…", self.add, True), ("Open", self.open, False),
+                                      ("Make it work better", self.fix, False), ("Its files", self.files, False),
+                                      ("Remove", self.remove, False)):
+                b = QPushButton(text)
+                if primary:
+                    b.setObjectName("primary")
+                b.clicked.connect(fn)
+                row.addWidget(b)
+            row.addStretch(1)
+            lay.addLayout(row)
+            self.fill()
+
+        def fill(self):
+            self.list.clear()
+            for a in W.apps(HOME):
+                icon = QIcon(os.path.join(HOME, ".local/share/icons/hicolor/256x256/apps", f"{W.MENU_PREFIX}{a['slug']}.png"))
+                it = QListWidgetItem(icon if not icon.isNull() else QIcon.fromTheme("auxo-winapps"),
+                                     f"{a['name']}{'   ·  game' if a.get('game') else ''}")
+                it.setData(Qt.ItemDataRole.UserRole, a["slug"])
+                self.list.addItem(it)
+            if not self.list.count():
+                self.status.setText("Nothing yet: double-click an .exe, or Add a program…")
+
+        def current(self):
+            it = self.list.currentItem()
+            return W.find(HOME, it.data(Qt.ItemDataRole.UserRole)) if it else None
+
+        def add(self):
+            f, _ = QFileDialog.getOpenFileName(self, "A Windows program or installer", HOME,
+                                               "Windows programs (*.exe *.msi *.EXE *.MSI)")
+            if f:
+                o = Opener(f)
+                o.show()
+                self._opener = o
+
+        def open(self):
+            a = self.current()
+            if a:
+                launch(a)
+                self.status.setText(f"Starting {a['name']}…")
+
+        def fix(self):
+            a = self.current()
+            if not a:
+                return
+            argv, env = W.fix_command(a, HOME)
+            self.status.setText(f"Putting the usual fixes into {a['name']} (fonts, Visual C++, DXVK)… a few minutes")
+            p = QProcess(self)
+            p.setProcessEnvironment(_qenv(env))
+            p.finished.connect(lambda code, _s: self.status.setText(
+                f"✓ {a['name']} has the fixes" if code == 0 else "That didn't finish (no internet, or winetricks missing)"))
+            p.start(argv[0], argv[1:])
+            self._p = p
+
+        def files(self):
+            a = self.current()
+            if a:
+                c = os.path.join(a.prefix(HOME), "drive_c")
+                subprocess.Popen(["xdg-open", c if os.path.isdir(c) else a.dir(HOME)], start_new_session=True)
+
+        def remove(self):
+            a = self.current()
+            if a and QMessageBox.question(self, "Remove", f"Remove {a['name']} and everything in its bottle?") \
+                    == QMessageBox.StandardButton.Yes:
+                W.remove(a, HOME)
+                self.fill()
+
+    def _qenv(env):
+        from PyQt6.QtCore import QProcessEnvironment
+        q = QProcessEnvironment()
+        for k, v in env.items():
+            q.insert(k, v)
+        return q
+
+    w = Opener(path) if path else Manager()
+    w.show()
+    return app_q.exec()
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("run", "fix", "list"):
+        return cli(args)
+    if args and args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    return gui(args[0] if args else None)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
