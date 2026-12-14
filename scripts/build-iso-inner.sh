@@ -74,16 +74,27 @@ step "Building the live ISO (this takes a while)"
 PKGS=$(sed 's/#.*//' "$SRC/mklive/packages.txt" | xargs)
 SERVICES=$(grep -v '^\s*#' "$SRC/mklive/services.txt" | xargs)
 cd "$MK"
-./mklive.sh -a x86_64 \
-  -r "$OUT/repo" \
-  -r "$INCLUDE/var/lib/auxo/hyprland-repo" \
-  -p "$PKGS" \
-  -S "$SERVICES" \
-  -I "$INCLUDE" \
-  -x "$SRC/mklive/postsetup.sh" \
-  -e /bin/bash \
-  -T "Auxo GNU/Linux" \
-  -o "$OUT/$ISO"
+# 5.10.5: a Void mirror caught mid-sync (a package listed but its signature not there yet) failed a release
+# build; try the next official mirror instead of giving up
+host=repo-default.voidlinux.org
+for mirror in repo-default.voidlinux.org repo-fastly.voidlinux.org repo-de.voidlinux.org; do
+  sed -i "s|https://$host/|https://$mirror/|g" mklive.sh
+  host=$mirror
+  echo "Void mirror: $mirror"
+  ./mklive.sh -a x86_64 \
+    -r "$OUT/repo" \
+    -r "$INCLUDE/var/lib/auxo/hyprland-repo" \
+    -p "$PKGS" \
+    -S "$SERVICES" \
+    -I "$INCLUDE" \
+    -x "$SRC/mklive/postsetup.sh" \
+    -e /bin/bash \
+    -T "Auxo GNU/Linux" \
+    -o "$OUT/$ISO" && break
+  [[ $mirror == repo-de.voidlinux.org ]] && { echo "error: mklive failed on every mirror" >&2; exit 1; }
+  echo "mklive failed on $mirror; trying the next mirror" >&2
+  rm -rf --one-file-system "$MK"/mklive-build.* 2>/dev/null || true
+done
 
 cd "$OUT"
 sha256sum "$ISO" > "$ISO.sha256"

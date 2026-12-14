@@ -62,12 +62,13 @@ def redactor():
 # ── collecting ────────────────────────────────────────────────────────
 def run(cmd, timeout=8):
     """A command's output, or None if it isn't there / fails / hangs."""
-    exe = cmd[0] if isinstance(cmd, list) else None
-    if exe and not shutil.which(exe):
+    if isinstance(cmd, str):                     # a fixed pipeline written here, never anything you typed
+        cmd = ["sh", "-c", cmd]
+    elif not shutil.which(cmd[0]):
         return None
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace",
-                           shell=isinstance(cmd, str), env={**os.environ, "LC_ALL": "C", "NO_COLOR": "1"})
+                           env={**os.environ, "LC_ALL": "C", "NO_COLOR": "1"})
     except (OSError, subprocess.TimeoutExpired):
         return None
     out = (r.stdout or "") + (("\n" + r.stderr) if r.returncode and r.stderr.strip() else "")
