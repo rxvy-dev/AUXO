@@ -8,6 +8,7 @@ Pick any Auxo wallpaper, then change the theme: the wallpaper changes with it.
     your accent's, keeping the light, shadows and reflections. If the picture is all one colour family (most
     of the 3D logo renders) everything shifts together; if it has other colours too (the arcade's screens,
     the bar's bottles, Axo's sky) only the main colour moves.
+  · Scenes that are about their own colours (a sunset, pastel hills, a planet: KEEP) stay as they are.
   · Your own pictures are never touched, and the original stays in /usr/share/wallpapers.
 
 The variants are made once per wallpaper and accent, in ~/.cache/auxo/walls/ACCENT/, by apply_user when the
@@ -25,6 +26,8 @@ from auxo_accents import ACCENTS, DEFAULT, SCENES, scene_file
 WALLDIR = "/usr/share/wallpapers"
 CACHE = ".cache/auxo/walls"
 LEAVE = ("auxo-occasion-",)                          # festive ones keep their own colours
+# 5.10.5: scenes made of several colours on purpose; turning them to one accent spoils them
+KEEP = {f"auxo-{n}.jpg" for n in ("liquid", "hills", "lakeside", "orbit", "lowpoly", "waves", "bokeh")}
 MOODS = {scene_file(a) for a in SCENES}              # one per accent: swap, don't recolour
 GRADIENTS = {f"auxo-{a}.png" for a in ACCENTS}        # AUXO 4's gradient per accent: the same
 
@@ -32,7 +35,7 @@ GRADIENTS = {f"auxo-{a}.png" for a in ACCENTS}        # AUXO 4's gradient per ac
 def themable(wall):
     name = os.path.basename(wall or "")
     return (bool(wall) and os.path.dirname(wall) == WALLDIR and name.startswith("auxo-")
-            and not name.startswith(LEAVE))
+            and not name.startswith(LEAVE) and name not in KEEP)
 
 
 def variant(home, wall, accent, picked=None):

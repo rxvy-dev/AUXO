@@ -1230,5 +1230,19 @@ check("Files dresses as Explorer (command bar, boxed address bar) or Finder (tit
       all(x in _fsrc for x in ("def arrange", "self.cmdbar", '"New folder"', "crumbbox", "Finder's path bar",
                                "OS.flavor()", "QFileSystemWatcher", "File Explorer, Windows 11")))
 
+print("▲ 5.10.5 wallpapers")
+_new = ("liquid", "ribbon", "hills", "lakeside", "orbit", "circuit", "lowpoly", "waves", "bokeh", "monolith")
+_ims = {n: Image.open(f"{PKG}/share/wallpapers/auxo-{n}.jpg") for n in _new}
+check("ten new wallpapers, 2560×1440", all(im.size == (2560, 1440) for im in _ims.values()))
+check("none is a flat or empty picture",
+      all(max(hi - lo for lo, hi in im.convert("RGB").getextrema()) > 120 for im in _ims.values()))
+check("the generator is in branding/ and makes all ten",
+      all(f'"{n}": {n}' in open(f"{HERE}/branding/gen-wallpapers-510.py").read() for n in _new))
+_set = open(f"{PKG}/bin/auxo-settings").read()
+check("Settings lists them after the logo wallpapers", '"logo-arcade",\n                 "liquid", "ribbon"' in _set)
+check("scenes made of their own colours keep them; Ribbon, Circuit, Monolith follow the theme",
+      not WV.themable("/usr/share/wallpapers/auxo-lakeside.jpg") and not WV.themable("/usr/share/wallpapers/auxo-liquid.jpg")
+      and all(WV.themable(f"/usr/share/wallpapers/auxo-{n}.jpg") for n in ("ribbon", "circuit", "monolith")))
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

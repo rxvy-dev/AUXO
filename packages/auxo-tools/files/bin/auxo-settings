@@ -936,9 +936,10 @@ class Settings(QMainWindow):
         walls = [("accent", "Auxo (follows your accent)")]
         wd = f"{ROOT}/usr/share/wallpapers"
         # 5.8: Axo's own first, then 5.6's calm ones for work and every day, then gaming, then the rest
-        # 5.10: the logo wallpapers next
+        # 5.10: the logo wallpapers next; 5.10.5's ten after them
         first = ["axo-stargazing", "axo-campfire", "axo-rooftop", "axo-desk", "axo-summit",
                  "logo-obsidian", "logo-neon", "logo-glass", "logo-chrome", "logo-slate", "logo-bar", "logo-arcade",
+                 "liquid", "ribbon", "hills", "lakeside", "orbit", "circuit", "lowpoly", "waves", "bokeh", "monolith",
                  "pixel-peak", "pixel-city", "pixel-crt", "minimal-red", "minimal-contour",
                  "slate", "contour", "paper", "ridge", "aurora", "dunes", "synthwave", "hexgrid", "nebula"]
         files = sorted(os.listdir(wd)) if os.path.isdir(wd) else []

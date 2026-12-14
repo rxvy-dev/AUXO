@@ -2,6 +2,16 @@
 
 ## 5.10.5
 
+### Ten new wallpapers
+- **Liquid** (warm colours melting behind glass, made for Liquid Glass), **Ribbon** (a blue fold of light, for
+  the Windows style), **Hills** (pastel hills at dawn, for the Mac style), **Lakeside** (mountains at sunset in
+  a still lake), **Orbit** (a ringed planet), **Circuit** (red traces, for gaming), **Lowpoly** (mountains in
+  the blue hour), **Waves** (sunset layers), **Bokeh** (city lights out of focus) and **Monolith** (one line of
+  light under the Auxo peak). All 2560×1440, all drawn from code in `branding/gen-wallpapers-510.py`.
+- Ribbon, Circuit and Monolith follow your theme's colour like the other Auxo wallpapers; the scenes that are
+  about their own colours (the sunset, the hills, the planet…) keep them.
+- They sit right after the logo wallpapers in Settings → Look.
+
 ### Files dresses as Explorer or Finder
 - **In the Windows style, Files is File Explorer**: back, forward, up and refresh beside a boxed address bar
   and the search, Explorer's command bar (New folder, Cut, Copy, Paste, Rename, Delete, View), and Recycle
