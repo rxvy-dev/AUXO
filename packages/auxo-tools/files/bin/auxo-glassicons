@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""auxo-glassicons — Liquid Glass icons for every app you have.
+
+  auxo-glassicons            make them (only new or changed apps are redrawn)
+  auxo-glassicons --force    redraw every one
+  auxo-glassicons --watch    keep going: new apps get theirs within seconds (started at login)
+  auxo-glassicons --status   how many there are
+
+Auxo's own apps have theirs drawn already; every other app's is made from its own icon: its colours
+become the glass, its logo the white symbol on it. They go in ~/.local/share/icons/Auxo-Glass, the
+icon theme the Mac style uses (or Look → Icons → Liquid Glass, in any style). Apps that give their
+icon as a file path instead of a name can't be themed and keep their own.
+"""
+import argparse
+import fcntl
+import os
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("AUXO_LIB", "/usr/lib/auxo"))
+import auxo_glassicons as G  # noqa: E402
+
+HOME = os.environ.get("AUXO_HOME") or os.path.expanduser("~")
+
+
+def settings():
+    """(on?, accent colours, the theme underneath) for this user, right now."""
+    import auxo_look
+    look = auxo_look.load(HOME)
+    try:
+        import json
+        pal = json.load(open(f"{HOME}/.config/auxo/palette.json"))
+        accent = (pal.get("accent", "#a78bfa"), pal.get("accent2", pal.get("accent", "#22d3ee")))
+    except (OSError, ValueError):
+        accent = ("#a78bfa", "#22d3ee")
+    try:
+        import auxo_apptheme
+        base = auxo_apptheme.icon_theme_name(HOME)
+    except Exception:
+        base = "Papirus-Dark"
+    return G.enabled(HOME, look), look, accent, base
+
+
+def build(force=False, quiet=False):
+    on, look, accent, base = settings()
+    if not on and not force:
+        if not quiet:
+            print("Liquid Glass icons are off (Mac style, or Look → Icons → Liquid Glass)")
+        return 0
+    done, kept = G.build(HOME, look, force=force, accent=accent, inherits=base,
+                         log=None if quiet else (lambda m: print("  skipped", m, file=sys.stderr)))
+    if not quiet:
+        print(f"Liquid Glass icons: {done} made, {kept} already there → ~/.local/share/icons/{G.THEME}")
+    return done
+
+
+def watch():
+    os.makedirs(f"{HOME}/.cache", exist_ok=True)
+    lock = open(f"{HOME}/.cache/auxo-glassicons.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0                                   # one is already watching
+    last = None
+    while True:
+        on = settings()[0]
+        if not on:
+            return 0                               # switched off: nothing to keep up
+        sig = G.signature(HOME)
+        if sig != last:
+            build(quiet=True)
+            last = sig
+        time.sleep(8)
+
+
+def main():
+    p = argparse.ArgumentParser(prog="auxo-glassicons", description="Liquid Glass icons for every app.")
+    p.add_argument("--force", action="store_true", help="redraw every icon")
+    p.add_argument("--watch", action="store_true", help="keep making icons for new apps")
+    p.add_argument("--status", action="store_true", help="how many there are")
+    a = p.parse_args()
+    if a.status:
+        d = f"{HOME}/.local/share/icons/{G.THEME}/256x256/apps"
+        n = len(os.listdir(d)) if os.path.isdir(d) else 0
+        print(f"Liquid Glass icons: {'on' if settings()[0] else 'off'}, {n} made")
+        return 0
+    if a.watch:
+        return watch()
+    build(force=a.force)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

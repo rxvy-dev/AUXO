@@ -41,6 +41,7 @@ DEFAULTS = {
     "bar": "top",                # top | bottom
     "apps": "on",                # on: every GTK/Qt app, icon and terminal in the Auxo colours (AUXO 5)
     "icons": "papirus",          # papirus (Papirus, folders in your accent) | mono (Auxo Mono: line icons in your accent)
+                                 # | glass (Liquid Glass for every app; the Mac style has it either way)
     "app_icons": "theme",        # theme (Auxo's own app icons in your accent and style, 5.10) | original
     "wall_theme": "on",          # on: an Auxo wallpaper changes with the theme (its variant in your accent, 5.10) | off
     "wall_accent": "",           # the accent you had when you picked the wallpaper (set by save(): not a choice)
@@ -69,7 +70,7 @@ RULES = {
     "animations": ("choice", ("calm", "snappy", "on", "off")),
     "bar": ("choice", ("top", "bottom")),
     "apps": ("choice", ("on", "off")),
-    "icons": ("choice", ("papirus", "mono")),
+    "icons": ("choice", ("papirus", "mono", "glass")),
     "app_icons": ("choice", ("theme", "original")),
     "wall_theme": ("choice", ("on", "off")),
     "wall_accent": ("choice", ("",) + tuple(ACCENTS)),
@@ -410,6 +411,9 @@ def _icon_theme(home, look):
     import auxo_apptheme
     if auxo_apptheme.retro_icons(home, R):      # the retro style has its own 16-colour icons
         return auxo_apptheme.RETRO_ICONS
+    import auxo_glassicons                      # Liquid Glass: the Mac style, or picked in Look
+    if auxo_glassicons.enabled(home, look, R) and os.path.exists(R(f"{auxo_glassicons.theme_dir(home)}/index.theme")):
+        return auxo_glassicons.THEME
     if look.get("icons") == "mono" and os.path.exists(R(f"{home}/.local/share/icons/Auxo-Mono/index.theme")):
         return "Auxo-Mono"
     if look.get("apps", "on") == "on" and look["mode"] == "dark":
@@ -616,6 +620,28 @@ def fix_wofi_imports(home):
     return out
 
 
+def glass_icons(home, look, write_file):
+    """Liquid Glass icons: the theme is set up here (Auxo's own apps at once); every other app's icon is
+    drawn by auxo-glassicons in the background, since that takes a few seconds. Off: the theme goes."""
+    import auxo_glassicons as G
+    import auxo_apptheme
+    base = G.theme_dir(home)
+    if not G.enabled(home, look, R):
+        if os.path.isdir(R(base)):
+            import shutil
+            shutil.rmtree(R(base), ignore_errors=True)
+        return []
+    write_file(f"{base}/index.theme", G.index_theme(auxo_apptheme.icon_theme_name(home, R)))
+    if not os.environ.get("AUXO_DRY_RUN") and not os.environ.get("AUXO_ROOT"):
+        import subprocess
+        try:
+            subprocess.Popen(["auxo-glassicons"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
+    return [f".local/share/icons/{G.THEME}/index.theme"]
+
+
 def write_user(home, look, accent, desktop=None):
     """Write every look file for one user. Returns the list of files touched (relative to home)."""
     touched = []
@@ -634,6 +660,7 @@ def write_user(home, look, accent, desktop=None):
         shutil.rmtree(R(f"{home}/.local/share/icons/{auxo_mono.THEME}"))
     import auxo_appicons                      # Auxo's own app icons in the same colours and style
     touched += auxo_appicons.write(home, pal, look, write_file, R)
+    touched += glass_icons(home, look, write_file)
     import auxo_lock                          # the lock screen (hyprlock) in the shell's style
     write_file(f"{home}/.config/auxo/lock-hyprland.conf", auxo_lock.config(look, pal, R(home)))
     touched.append(".config/auxo/lock-hyprland.conf")

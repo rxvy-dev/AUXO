@@ -2,6 +2,15 @@
 
 ## 5.10.5
 
+### Liquid Glass icons for every app
+- **Every app's icon as frosted, coloured glass**: its own colours swirl inside the glass, the light catches
+  the rim, and its logo floats on top in glowing white. Auxo's own apps have theirs hand-drawn; every other
+  app's is made from its own icon on your PC (a logo on a coloured badge keeps the badge, faintly, under it).
+- **Apps you install get theirs within seconds**: a small watcher runs while you're logged in (only new or
+  changed apps are redrawn). `auxo-glassicons` does it by hand (`--force` redraws them all).
+- On in the Mac style, and in any style with Look → Icons → Liquid Glass. Apps that give their icon as a
+  file path instead of a name keep their own.
+
 ### New app icons
 - **Every Auxo app has a new icon**, one family of 30: soft-cornered tiles lit like real objects (light from
   the top-left, a darker foot, a rim that catches the light), with symbols in two or three tones that sit

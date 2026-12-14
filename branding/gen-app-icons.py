@@ -9,6 +9,7 @@ outside artwork). Aether keeps its own icon.
 
   python3 branding/gen-app-icons.py [OUTDIR] [--preview FILE.png]
   default OUTDIR: packages/auxo-tools/files/share/icons/hicolor/scalable/apps
+  (and the Liquid Glass versions: packages/auxo-tools/files/share/auxo/icons-glass/*.png)
 """
 import math
 import os
@@ -408,12 +409,49 @@ def svg(app):
 '''
 
 
+GLASS_OUT = os.path.join(HERE, "../packages/auxo-tools/files/share/auxo/icons-glass")
+
+
+def glass_symbol_svg(app, size=512):
+    """Just the symbol, for the Liquid Glass icons: white, with cut-outs in the glass's own colour."""
+    sym, top, bottom, _pop = APPS[app]
+    C = {"soft": mix("#ffffff", top, .14), "deep": mix(mix(top, bottom, .5), "#ffffff", .08), "pop": "#ffffff"}
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="{size}" height="{size}">
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f2f2f7"/></linearGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3640"/><stop offset="1" stop-color="#16141a"/></linearGradient>
+  </defs>
+  <g transform="translate(64 64) scale(.84) translate(-64 -64)">{sym(C)}</g>
+</svg>
+'''
+
+
+def glass_icons(out_dir=GLASS_OUT):
+    """Auxo's own apps as Liquid Glass (auxo_glassicons.compose), shipped as PNGs: the glass is soft light
+    and blur that every icon renderer draws the same way only as a picture."""
+    import tempfile
+    sys.path.insert(0, os.path.join(HERE, "../packages/auxo-tools/files/lib"))
+    import auxo_glassicons as G
+    from PIL import Image
+    os.makedirs(out_dir, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        for app in APPS:
+            _sym, top, bottom, _pop = APPS[app]
+            src, png = os.path.join(tmp, f"{app}.svg"), os.path.join(tmp, f"{app}.png")
+            with open(src, "w") as f:
+                f.write(glass_symbol_svg(app))
+            subprocess.run(["rsvg-convert", src, "-o", png], check=True)
+            G.compose(Image.open(png).convert("RGBA"), top, bottom).save(os.path.join(out_dir, f"{app}.png"), optimize=True)
+    print(f"{len(APPS)} Liquid Glass icons in {out_dir}")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for app in APPS:
         with open(os.path.join(OUT, f"{app}.svg"), "w") as f:
             f.write(svg(app))
     print(f"{len(APPS)} icons in {OUT}")
+    glass_icons()
     if "--preview" in sys.argv:
         out = sys.argv[sys.argv.index("--preview") + 1]
         tmp = os.path.join(os.path.dirname(out) or ".", "_icons")

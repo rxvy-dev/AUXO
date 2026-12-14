@@ -1026,5 +1026,59 @@ check("Settings → Health: Report a problem (asks what happened, copies the pat
 check("Report a Problem in the app list, with its own icon", "Exec=auxo-settings report" in open(f"{PKG}/applications/auxo-report.desktop").read()
       and all(os.path.exists(f"{PKG}/share/icons/hicolor/scalable/apps/auxo-{n}.svg") for n in ("report", "winapps", "drivers")))
 
+print("▲ Liquid Glass icons for every app")
+import auxo_glassicons as GI  # noqa: E402
+from PIL import Image as _Im, ImageDraw as _Dr  # noqa: E402
+_g = _Im.new("RGBA", (512, 512), (0, 0, 0, 0))
+_Dr.Draw(_g).ellipse([180, 180, 330, 330], outline=(255, 255, 255, 255), width=30)
+_ic = GI.compose(_g, "#ff7a1a", "#ff2d87")
+_px = _ic.getpixel((128, 128))
+check("glass: a 256 px tile, see-through corners, the white symbol on it, coloured glass inside",
+      _ic.size == (256, 256) and _ic.getpixel((2, 2))[3] < 20 and _ic.getpixel((128, 128 - 37))[:3] > (235, 235, 235)
+      and _ic.getpixel((70, 190))[3] > 200 and max(_ic.getpixel((70, 190))[:3]) - min(_ic.getpixel((70, 190))[:3]) > 40
+      and _px[3] > 200)
+_badge = _Im.new("RGBA", (256, 256), (0, 0, 0, 0))
+_d = _Dr.Draw(_badge)
+_d.ellipse([8, 8, 248, 248], fill=(88, 101, 242, 255))
+_d.rectangle([90, 100, 166, 150], fill=(255, 255, 255, 255))
+_gl, _c1, _c2 = GI.glyph_from_icon(_badge)
+_a = _gl.getchannel("A")
+check("glass: a logo on a coloured badge → the logo bright, the badge faint, the badge's colour for the glass",
+      _a.getpixel((256, 256)) > 200 and 40 < _a.getpixel((256, 150)) < 120 and _c1[2] > _c1[0])
+_H = tempfile.mkdtemp()
+os.makedirs(f"{_H}/.config/auxo")
+check("glass: on in the Mac style or when picked, never with Auxo Mono",
+      not GI.enabled(_H, {"icons": "papirus"}) and GI.enabled(_H, {"icons": "glass"})
+      and (open(f"{_H}/.config/auxo/shell.json", "w").write('{"layout": "mac"}') and GI.enabled(_H, {"icons": "papirus"}))
+      and not GI.enabled(_H, {"icons": "mono"}))
+os.makedirs(f"{_H}/.local/share/applications")
+open(f"{_H}/.local/share/applications/t.desktop", "w").write("[Desktop Entry]\nName=T\nIcon=auxo-test-glass\n")
+open(f"{_H}/.local/share/applications/h.desktop", "w").write("[Desktop Entry]\nName=H\nIcon=hidden-x\nNoDisplay=true\n")
+os.makedirs(f"{_H}/.local/share/icons/hicolor/256x256/apps")
+_badge.save(f"{_H}/.local/share/icons/hicolor/256x256/apps/auxo-test-glass.png")
+check("glass: every app that shows in the menus, with its own icon (hidden ones skipped)",
+      "auxo-test-glass" in GI.app_icons(_H) and "hidden-x" not in GI.app_icons(_H)
+      and GI.find_icon("auxo-test-glass", _H).endswith("auxo-test-glass.png"))
+_made = GI.build(_H, {"icons": "glass"})
+_again = GI.build(_H, {"icons": "glass"})
+check("glass: the icon theme is made, then only new or changed apps are redrawn",
+      _made[0] >= 1 and _again[0] == 0 and os.path.exists(f"{_H}/.local/share/icons/Auxo-Glass/256x256/apps/auxo-test-glass.png")
+      and "Inherits=Papirus-Dark,hicolor" in open(f"{_H}/.local/share/icons/Auxo-Glass/index.theme").read())
+_s0 = GI.signature(_H)
+import time as _t  # noqa: E402
+_t.sleep(0.01)
+open(f"{_H}/.local/share/applications/n.desktop", "w").write("[Desktop Entry]\nName=N\nIcon=new\n")
+os.utime(f"{_H}/.local/share/applications", (_t.time() + 5, _t.time() + 5))
+check("glass: installing an app is noticed (the watcher started at login remakes the icons)",
+      GI.signature(_H) != _s0 and '"auxo-glassicons", "--watch"' in open(f"{PKG}/lib/auxo_theme.py").read())
+check("glass: Auxo's own 30 apps come drawn as glass, shipped with Auxo",
+      len([f for f in os.listdir(f"{PKG}/share/auxo/icons-glass") if f.endswith(".png")]) == 30
+      and _Im.open(f"{PKG}/share/auxo/icons-glass/auxo-settings.png").size == (256, 256))
+import auxo_look as _LK  # noqa: E402
+check("Look → Icons → Liquid Glass; GTK, Qt and the shell use Auxo-Glass while it's on",
+      "glass" in _LK.RULES["icons"][1] and '("glass", "Liquid Glass")' in open(f"{PKG}/bin/auxo-settings").read()
+      and "auxo_glassicons.THEME" in open(f"{PKG}/lib/auxo_apptheme.py").read()
+      and "Auxo-Glass" in open(f"{PKG}/lib/auxo_theme.py").read())
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

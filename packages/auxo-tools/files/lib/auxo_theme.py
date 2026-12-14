@@ -626,6 +626,9 @@ def _q(s):
 
 
 def _icons(dark):
+    # 5.10: Liquid Glass (the Mac style, or picked in Look): its theme is only there while it's on
+    if os.path.exists(os.path.expanduser("~/.local/share/icons/Auxo-Glass/index.theme")):
+        return "Auxo-Glass"
     # AUXO 5.7: Auxo Mono when you picked it (auxo-tweak look icons mono)
     if os.path.exists(os.path.expanduser("~/.local/share/icons/Auxo-Mono/index.theme")):
         return "Auxo-Mono"
@@ -828,6 +831,9 @@ def session_apply(accent=None, once=False, rice=False):
     elif "chrono" in de:
         if have("chronoctl"):
             run(["chronoctl", "reload"], check=False)
+    import auxo_glassicons                    # Liquid Glass icons: keep making them for new apps
+    if auxo_glassicons.enabled(home, look) and have("auxo-glassicons"):
+        _spawn(["auxo-glassicons", "--watch"])
     if once:
         p = os.path.expanduser("~/.config/autostart/auxo-session-apply.desktop")
         if os.path.exists(p) and not DRY:

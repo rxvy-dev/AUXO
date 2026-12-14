@@ -1120,11 +1120,11 @@ class Settings(QMainWindow):
         apps.toggled.connect(lambda v: self.set_look("apps", "on" if v else "off", now=True))
         lay.addWidget(apps)
 
-        self.section(lay, "Icons", auxo_look.REACH["icons"], keys="icon theme papirus mono line icons")
+        self.section(lay, "Icons", auxo_look.REACH["icons"], keys="icon theme papirus mono line icons liquid glass")
         row = QHBoxLayout()
         grp = QButtonGroup(self)
         self.icon_btns = {}
-        for key, text in (("papirus", "Papirus"), ("mono", "Auxo Mono")):
+        for key, text in (("papirus", "Papirus"), ("mono", "Auxo Mono"), ("glass", "Liquid Glass")):
             b = QPushButton(text)
             self.icon_btns[key] = b
             b.setCheckable(True)
@@ -1138,7 +1138,8 @@ class Settings(QMainWindow):
         row.addStretch(1)
         lay.addLayout(row)
         hint = QLabel("Auxo Mono: Auxo's own line icons in your accent, drawn for the pixel look. Papirus fills in "
-                      "anything it doesn't have.")
+                      "anything it doesn't have. Liquid Glass: every app's icon as frosted, coloured glass with its "
+                      "logo in white (the Mac style always has it); apps you install later get theirs within seconds.")
         hint.setObjectName("reach")
         hint.setWordWrap(True)
         lay.addWidget(hint)
