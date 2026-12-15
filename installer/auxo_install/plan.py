@@ -25,7 +25,9 @@ USER_GROUPS = ["wheel", "audio", "video", "input", "storage", "network", "lp", "
 # desktops that always download (Env.local_desktops says what the live system carries)
 ONLINE_DESKTOPS = {"gnome", "xfce", "cinnamon", "i3", "chrono"}
 RSYNC_EXCLUDES = ["/dev/*", "/proc/*", "/sys/*", "/run/*", "/tmp/*", "/mnt/*", "/media/*", "/lost+found",
-                  "/var/cache/xbps/*", "/swapfile"]
+                  "/var/cache/xbps/*", "/swapfile",
+                  # 5.10.5: the ISO's offline NVIDIA packages are lent to the install, not copied to the disk
+                  "/var/lib/auxo/offline-repo/*"]
 # live-session files: from the Auxo ISO overlay, plus what void-mklive's boot hooks create
 LIVE_FILES = ["/etc/auxo/live", "/etc/xdg/autostart/auxo-live-welcome.desktop",
               "/etc/xdg/autostart/auxo-live-install.desktop", "/usr/local/bin/auxo-live-install",
@@ -46,6 +48,15 @@ class Env:
     # desktops the live system carries, so they install offline. The full ISO has Hyprland and
     # Sway; the minimal one (AUXO 5.0) has none: every desktop downloads, offline gives a console.
     local_desktops: tuple = ("hyprland", "sway", "none")
+    # 5.10.5: the ISO carries NVIDIA's current driver as a package repo, so it installs offline too
+    offline_drivers: bool = False
+
+
+OFFLINE_REPO = "/var/lib/auxo/offline-repo"
+
+
+def has_offline_drivers(root="/"):
+    return os.path.isfile(os.path.join(root, OFFLINE_REPO.lstrip("/"), "x86_64-repodata"))
 
 
 @dataclass
@@ -292,6 +303,8 @@ def build_plan(cfg, env):
     later_cmd = {"flatpak": "auxo-tweak flatpak on", "gaming": "auxo-tweak gaming on",
                  "discord": "auxo-tweak apps discord", "blender": "xbps-install blender", "nvidia": "auxo-tweak nvidia on"}
     for x in [x for x in extras if x in ONLINE_EXTRAS]:
+        if x == "nvidia" and env.offline_drivers:
+            continue                            # the ISO carries it
         if not env.online:
             notes.append(f"{x} needs internet — skipped (add it later: sudo {later_cmd[x]})")
             extras.remove(x)
@@ -406,6 +419,11 @@ def build_plan(cfg, env):
              Cmd(["sed", "-i", 's/GETTY_ARGS="--noclear -a [^"]*"/GETTY_ARGS="--noclear"/',
                   f"{T}/etc/sv/agetty-tty1/conf"], soft=True),
              Cmd(["xbps-remove", "-r", T, "-Ry", "auxo-installer"], soft=True)]
+    if env.offline_drivers:
+        # auxo-tweak drivers/nvidia install from it when there's no internet (auxo_core.use_offline_repo)
+        acts += [Cmd(["mkdir", "-p", f"{T}{OFFLINE_REPO}"]),
+                 Cmd(["mount", "--bind", OFFLINE_REPO, f"{T}{OFFLINE_REPO}"], soft=True,
+                     desc="lend the ISO's NVIDIA driver to the install")]
     steps.append(Step("prepare", "Preparing the new system", acts))
 
     # 6 ── basic settings
@@ -471,6 +489,8 @@ def build_plan(cfg, env):
         acts.append(Cmd(chroot(T, "xbps-install", "-Sy", *dict.fromkeys(apps)), soft=True, desc="apps"))
     # (5.10.1: no welcome window at the first login: it's in the app menu as Welcome to Auxo)
     acts.append(Cmd(chroot(T, "chown", "-R", f"{cfg.username}:{cfg.username}", f"/home/{cfg.username}"), soft=True))
+    if env.offline_drivers:
+        acts.append(Cmd(["umount", f"{T}{OFFLINE_REPO}"], soft=True))
     steps.append(Step("auxo", "Setting up your desktop", acts, weight=8))
     if vpn:
         steps.append(Step("vpn", "Setting up the VPN", [_vpn(cfg, T)]))

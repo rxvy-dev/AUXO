@@ -81,6 +81,7 @@ for mirror in repo-default.voidlinux.org repo-fastly.voidlinux.org repo-de.voidl
   sed -i "s|https://$host/|https://$mirror/|g" mklive.sh
   host=$mirror
   echo "Void mirror: $mirror"
+  export AUXO_VOID_MIRROR=$mirror           # postsetup fetches the offline NVIDIA driver from it too
   ./mklive.sh -a x86_64 \
     -r "$OUT/repo" \
     -r "$INCLUDE/var/lib/auxo/hyprland-repo" \

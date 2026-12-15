@@ -126,6 +126,12 @@ if [[ ! "$(conf DESKTOP)" =~ ^(none|)$ ]]; then
   fi
 fi
 
+# 5.10.5: USB Wi-Fi adapters that first show up as a "driver CD" need usb_modeswitch to become Wi-Fi
+if ! xbps-query usb-modeswitch >/dev/null 2>&1; then
+  step "USB Wi-Fi adapters"
+  $SUDO xbps-install -y usb-modeswitch usb-modeswitch-data || note "couldn't install usb-modeswitch (some USB Wi-Fi adapters need it)"
+fi
+
 # 5.7.1: the ISO leaves out firmware this kernel never loads (older Intel Wi-Fi versions, NVIDIA's
 # r535 GSP). Put the full packages back once, so a future kernel always finds what it asks for.
 if [ ! -e /var/lib/auxo/firmware-restored ]; then

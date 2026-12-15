@@ -115,3 +115,29 @@ rm -rf "$ROOTFS"/usr/share/doc/* "$ROOTFS"/usr/share/gtk-doc
 for d in "$ROOTFS"/usr/share/man/*/; do
   case "$(basename "$d")" in man[0-9n]*) ;; *) rm -rf "$d" ;; esac
 done
+
+# ── 5.10.5: the NVIDIA driver without internet ──
+# An RTX 20-50 / GTX 16 PC installed with no internet got no NVIDIA driver (it comes from Void's nonfree
+# repo): nouveau instead, and on a 4090 no desktop at all. The ISO now carries NVIDIA's current branch and
+# what DKMS needs to build it for this kernel (headers, compiler), as a small package repo holding only
+# what the live system doesn't already have. auxo-tweak installs from it when there's no internet
+# (auxo_core.use_offline_repo); the installer lends it to the new system while it installs, so it doesn't
+# stay on the disk. Older cards (GTX 600-10) still need internet for their branch.
+offline="$ROOTFS/var/lib/auxo/offline-repo"
+mirror="https://${AUXO_VOID_MIRROR:-repo-default.voidlinux.org}/current"
+kernels=$(xbps-query -r "$ROOTFS" -l | awk '{print $2}' | sed -nE 's/^(linux[0-9]+\.[0-9]+)-[0-9].*/\1/p' | sort -u)
+headers=$(for k in $kernels; do printf '%s-headers ' "$k"; done)
+mkdir -p "$offline"
+# -D: download only, resolved against the live system's own package list; -i: only these two repos
+# shellcheck disable=SC2086
+if xbps-install -r "$ROOTFS" -i -S -D -y -c "$offline" -R "$mirror" -R "$mirror/nonfree" \
+     void-repo-nonfree nvidia $headers && ls "$offline"/nvidia-[0-9]*.xbps >/dev/null 2>&1; then
+  rm -f "$offline"/*.sig2                       # a local repo isn't signature-checked; they're just size
+  xbps-rindex -a "$offline"/*.xbps
+  echo "offline driver repo: $(ls "$offline"/*.xbps | wc -l) packages, $(du -sh "$offline" | cut -f1) ($headers)"
+else
+  echo "warning: couldn't put the NVIDIA driver on the ISO; installs without internet will use nouveau" >&2
+  rm -rf "$offline"
+fi
+# the nonfree index fetched above isn't the live system's business (it's re-fetched if you enable nonfree)
+rm -f "$ROOTFS"/var/db/xbps/https___*nonfree*

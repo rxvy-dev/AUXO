@@ -128,6 +128,10 @@ terminus-font
 
 # network: Wi-Fi with nmtui, and VPNs (Mullvad / WireGuard / OpenVPN) set up by the installer
 openvpn
+# 5.10.5: USB Wi-Fi adapters. Kernel 6.18 has the drivers (Realtek rtw88/rtw89/rtl8xxxu, MediaTek mt76) and
+# the firmware is here; many cheap adapters first pretend to be a "driver CD" until usb_modeswitch flips them
+usb-modeswitch
+usb-modeswitch-data
 
 # the console system you get offline (and keep under any desktop)
 zsh

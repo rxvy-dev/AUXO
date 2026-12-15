@@ -42,8 +42,10 @@ def make_env(args):
         local = tuple(x for x in os.environ["AUXO_LOCAL_DESKTOPS"].split(",") if x)
     forced = os.environ.get("AUXO_OFFLINE")     # tests: "1" offline, "0" online
     is_online = False if args.offline or forced == "1" else True if forced == "0" else online()
+    from auxo_install.plan import has_offline_drivers
     return Env(efi=disks.is_efi() and not args.bios, efi_bits=disks.efi_bits(),
-               online=is_online, target=args.target, local_desktops=local)
+               online=is_online, target=args.target, local_desktops=local,
+               offline_drivers=has_offline_drivers() or os.environ.get("AUXO_OFFLINE_DRIVERS") == "1")
 
 
 def main():

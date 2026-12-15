@@ -469,5 +469,41 @@ check("manual mode can't encrypt", any("Erase" in e for e in validate(InstallCon
 check("the review says so", any("encrypted" in v for _k, v in describe(cfg, Env())))
 check("the disk password is redacted", cfg.to_dict()["encrypt_password"] != "disk secret")
 
+# ── 5.10.5: Wi-Fi in the installer, and the NVIDIA driver with no internet ──
+print("\n▲ Wi-Fi and offline drivers")
+from auxo_install import wifi as W  # noqa: E402
+_nets = W.parse_networks("*:Home\\:5G:78:WPA2\n:Home\\:5G:41:WPA2\n:Cafe:61:\n:Corp:55:WPA2 802.1X\n::20:WPA2\n")
+check("Wi-Fi list: one entry per name, yours first, ':' in a name unescaped, hidden left out",
+      [n["ssid"] for n in _nets] == ["Home:5G", "Cafe", "Corp"] and _nets[0]["active"] and _nets[0]["signal"] == 78)
+check("Wi-Fi list: open, locked and work/school networks told apart",
+      (_nets[1]["secure"], _nets[0]["secure"], _nets[2]["enterprise"]) == (False, True, True))
+_dev = W.parse_devices("enp3s0:ethernet:unavailable:--\nwlp0s20u1:wifi:connected:Home\\:5G\n")
+check("a USB Wi-Fi adapter is seen, and the network it's on", _dev == {"wifi": ["wlp0s20u1"], "wifi_on": "Home:5G", "wired": False})
+check("no adapter: says so", W.parse_devices("enp3s0:ethernet:connected:Wired\n") == {"wifi": [], "wifi_on": None, "wired": True})
+check("a wrong password is explained in plain words",
+      "password didn't work" in W.explain("Error: Connection activation failed: Secrets were required, but not provided."))
+check("connecting is nmcli, with the password and hidden flag",
+      W.connect_cmd("Home", "pw123456", hidden=True)[-5:] == ["Home", "password", "pw123456", "hidden", "yes"])
+_gui = open(os.path.join(HERE, "installer/auxo_install/gui.py")).read()
+check("the installer shows networks itself (no nm-connection-editor)",
+      "class WifiDialog(QDialog)" in _gui and '["nm-connection-editor"]' not in _gui)
+
+_cfg = InstallConfig(disk="/dev/sda", username="alex", password="x", hostname="auxo", extras=["drivers", "nvidia"])
+_T, _steps, _notes, _lines = dry_run(_cfg, Env(online=False, offline_drivers=True))
+check("offline with the ISO's NVIDIA driver: NVIDIA isn't skipped", not any("nvidia needs internet" in n for n in _notes)
+      and has(_lines, "auxo-tweak nvidia on"))
+check("the ISO's driver repo is lent to the install, then given back",
+      has(_lines, "mount --bind /var/lib/auxo/offline-repo") and has(_lines, f"umount {_T}/var/lib/auxo/offline-repo"))
+_T, _steps, _notes, _lines = dry_run(_cfg, Env(online=False, offline_drivers=False))
+check("offline without it: NVIDIA skipped with a note, as before", any("nvidia needs internet" in n for n in _notes)
+      and not has(_lines, "mount --bind /var/lib/auxo/offline-repo"))
+from auxo_install.plan import RSYNC_EXCLUDES  # noqa: E402
+check("the driver repo isn't copied to the disk", "/var/lib/auxo/offline-repo/*" in RSYNC_EXCLUDES)
+_ps = open(os.path.join(HERE, "mklive/postsetup.sh")).read()
+check("the ISO build downloads NVIDIA + headers into the offline repo and indexes it",
+      "-D -y -c \"$offline\"" in _ps and "void-repo-nonfree nvidia $headers" in _ps and "xbps-rindex -a" in _ps)
+check("USB Wi-Fi adapters: usb-modeswitch on the ISO", "usb-modeswitch\nusb-modeswitch-data" in
+      open(os.path.join(HERE, "mklive/packages.txt")).read())
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

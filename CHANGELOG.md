@@ -1,6 +1,22 @@
 # Changelog
 
-## 5.10.5
+## 5.10.6
+
+### Installing with no internet, and Wi-Fi in the installer
+- **Wi-Fi right in the installer.** "Connect to Wi-Fi…" used to open a connection editor (or a terminal with
+  nmtui), which made no sense to a beginner. It now lists the networks in range with their signal, asks for the
+  password, says plainly when it's wrong, and handles hidden networks. Work/school (802.1X) networks get told to
+  connect after installing. The network you join is copied to the installed system, so it's online at first boot.
+- **USB Wi-Fi adapters work when you plug them in**, also in the installer: a newly plugged adapter shows up in
+  the list by itself within a few seconds. The kernel (6.18) has the drivers for nearly every adapter (Realtek
+  rtw88/rtw89/rtl8xxxu, MediaTek mt76) and the firmware is on the ISO; `usb-modeswitch` is new, for the cheap
+  adapters that first pretend to be a "driver CD". Existing installs get it with the next update.
+- **The NVIDIA driver installs without internet.** It used to come only from Void's nonfree repo, so an RTX PC
+  installed offline was left on nouveau, and on an RTX 4090 that could mean no desktop at all. The ISO now
+  carries NVIDIA's current driver (RTX 20–50 and GTX 16) with the kernel headers and compiler it needs to build,
+  as a small package repo. The installer lends it to the new system while installing, so it doesn't take space
+  on your disk. GTX 600–10 cards still need internet for their older driver branch.
+
 
 ### Fixes
 - **The App Store shows how far an install has got.** A Flathub app's first install (Sober, Spotify…) also

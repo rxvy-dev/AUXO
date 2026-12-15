@@ -14,14 +14,15 @@ import tempfile
 import threading
 
 from PyQt6.QtCore import QObject, QPointF, QProcess, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
-from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QFrame, QGridLayout,
+from PyQt6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog, QFrame, QGridLayout,
                              QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import disks as disklib
+from . import wifi as W
 from .config import EXTRAS, FILESYSTEMS, KEYBOARDS, LOCALES, STYLES, InstallConfig, validate, validate_user
-from .plan import ONLINE_DESKTOPS, Env, build_plan, describe
+from .plan import ONLINE_DESKTOPS, Env, build_plan, describe, has_offline_drivers
 from .runner import LOG
 from .tui import ACCENTS, DESKTOP_INFO, DESKTOPS, KERNELS, SHELL_INFO, VERSION, list_timezones, online
 
@@ -265,6 +266,236 @@ class StylePreview(QWidget):
         p.end()
 
 
+def signal_icon(signal, accent):
+    """Four bars, the strength filled in with the accent (text bars didn't line the names up)."""
+    pm = QPixmap(44, 32)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    n = 1 + (signal >= 30) + (signal >= 55) + (signal >= 75)
+    for i in range(4):
+        h = 8 + i * 6
+        p.setBrush(QColor(accent) if i < n else QColor(LINE))
+        p.drawRoundedRect(QRectF(4 + i * 9, 28 - h, 6, h), 1.5, 1.5)
+    p.end()
+    return QIcon(pm)
+
+
+class WifiDialog(QDialog):
+    """5.10.5: the networks in range, right here (the old button opened nm-connection-editor, a settings
+    editor, which made no sense to a beginner). A USB Wi-Fi adapter plugged in while this is open shows up
+    by itself. What you connect to here is copied to the installed system, so it's online at first boot."""
+
+    def __init__(self, parent, on_connected):
+        super().__init__(parent)
+        self.on_connected = on_connected
+        self.setWindowTitle("Connect to Wi-Fi")
+        self.setMinimumSize(480, 520)
+        self.accent = getattr(parent.window(), "accent", ["#e11d48"])[0] if parent else "#e11d48"
+        self.setStyleSheet(stylesheet(self.accent) + f"QDialog {{ background: {BG}; color: {FG}; }}")
+        self.nets, self.devs, self.busy, self.new_profile = [], {"wifi": [], "wifi_on": None, "wired": False}, None, False
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 22, 24, 20)
+        v.setSpacing(10)
+        v.addWidget(label("Wi-Fi", "h2"))
+        self.state = label("Looking for Wi-Fi…", "muted", wrap=True)
+        v.addWidget(self.state)
+        self.list = QListWidget()
+        self.list.setIconSize(QPixmap(22, 16).size())
+        self.list.setStyleSheet("QListWidget::item { padding: 7px 4px; }")
+        self.list.itemSelectionChanged.connect(self.picked)
+        self.list.itemDoubleClicked.connect(lambda _i: self.connect_picked())
+        v.addWidget(self.list, 1)
+        self.pw_row = QWidget()
+        pr = QVBoxLayout(self.pw_row)
+        pr.setContentsMargins(0, 0, 0, 0)
+        self.pw_label = label("", "muted")
+        pr.addWidget(self.pw_label)
+        row = QHBoxLayout()
+        self.pw = QLineEdit()
+        self.pw.setEchoMode(QLineEdit.EchoMode.Password)
+        self.pw.setPlaceholderText("Wi-Fi password")
+        self.pw.returnPressed.connect(self.connect_picked)
+        show = QCheckBox("Show")
+        show.toggled.connect(lambda on: self.pw.setEchoMode(QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password))
+        row.addWidget(self.pw, 1)
+        row.addWidget(show)
+        pr.addLayout(row)
+        v.addWidget(self.pw_row)
+        self.pw_row.hide()
+        self.msg = label("", "warn", wrap=True)
+        v.addWidget(self.msg)
+        self.msg.hide()
+        btns = QHBoxLayout()
+        self.scan_btn = QPushButton("Scan again")
+        self.scan_btn.clicked.connect(lambda: self.scan(True))
+        other = QPushButton("Hidden network…")
+        other.clicked.connect(self.hidden)
+        self.go = QPushButton("Connect")
+        self.go.setObjectName("primary")
+        self.go.setEnabled(False)
+        self.go.clicked.connect(self.connect_picked)
+        close = QPushButton("Done")
+        close.clicked.connect(self.accept)
+        btns.addWidget(self.scan_btn)
+        btns.addWidget(other)
+        btns.addStretch(1)
+        btns.addWidget(self.go)
+        btns.addWidget(close)
+        v.addLayout(btns)
+        # a USB adapter plugged in (or a cable): noticed within a few seconds
+        self.poll = QTimer(self)
+        self.poll.timeout.connect(self.devices)
+        self.poll.start(3000)
+        self.run(W.RADIO_ON, lambda _c, _o: self.devices(scan=True))
+
+    # ── running nmcli without freezing the window ──
+    def run(self, argv, done):
+        if not shutil.which(argv[0]):
+            done(127, "nmcli isn't installed")
+            return
+        p = QProcess(self)
+        p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        p.finished.connect(lambda code, _s: done(code, bytes(p.readAll()).decode(errors="replace")))
+        p.start(argv[0], argv[1:])
+
+    def devices(self, scan=False):
+        def got(code, out):
+            had = bool(self.devs["wifi"])
+            self.devs = W.parse_devices(out) if code == 0 else self.devs
+            if self.devs["wifi"] and (scan or not had):
+                self.scan(True)                  # an adapter just appeared: show its networks
+            self.show_state()
+        self.run(W.DEVICES, got)
+
+    def scan(self, rescan):
+        if not self.devs["wifi"] or self.busy:
+            return
+        self.scan_btn.setEnabled(False)
+        if not self.nets:
+            self.state.setText("Looking for networks…")
+
+        def got(code, out):
+            self.scan_btn.setEnabled(True)
+            if code == 0:
+                self.nets = W.parse_networks(out)
+                self.fill()
+            self.show_state()
+        self.run(W.scan_cmd(rescan), got)
+
+    # ── what you see ──
+    def show_state(self):
+        if self.busy:
+            return
+        d = self.devs
+        if not d["wifi"]:
+            text = ("No Wi-Fi adapter found. Plug in a USB Wi-Fi adapter (it shows up here by itself in a few "
+                    "seconds), or plug in a network cable.")
+            if d["wired"]:
+                text = "You're connected with a cable, so you're online. (No Wi-Fi adapter was found.)"
+            self.state.setText(text)
+            self.list.clear()
+            return
+        if d["wifi_on"]:
+            self.state.setText(f"Connected to {d['wifi_on']}. You're online.")
+            self.state.setObjectName("ok")
+        else:
+            self.state.setText("Pick your network." if self.nets else "No networks found yet. Press Scan again.")
+            self.state.setObjectName("muted")
+        repolish(self.state)
+
+    def fill(self):
+        keep = self.current()
+        self.list.clear()
+        for n in self.nets:
+            extra = " · connected" if n["active"] else (" · work/school login" if n["enterprise"] else "")
+            it = QListWidgetItem(signal_icon(n["signal"], self.accent),
+                                 f"  {n['ssid']}{'   🔒' if n['secure'] else ''}{extra}")
+            it.setData(Qt.ItemDataRole.UserRole, n["ssid"])
+            self.list.addItem(it)
+            if keep and n["ssid"] == keep["ssid"]:
+                it.setSelected(True)
+
+    def current(self):
+        items = self.list.selectedItems()
+        if not items:
+            return None
+        ssid = items[0].data(Qt.ItemDataRole.UserRole)
+        return next((n for n in self.nets if n["ssid"] == ssid), None)
+
+    def picked(self):
+        n = self.current()
+        self.msg.hide()
+        self.go.setEnabled(bool(n) and not n["active"] and not n["enterprise"] and not self.busy)
+        if n and n["enterprise"]:
+            self.say("This network needs a username as well as a password (work or school Wi-Fi). Install "
+                     "first, then connect from the network icon in the top bar.")
+        need_pw = bool(n) and n["secure"] and not n["active"] and not n["enterprise"]
+        self.pw_row.setVisible(need_pw)
+        if need_pw:
+            self.pw_label.setText(f"Password for {n['ssid']}")
+            self.pw.clear()
+            self.pw.setFocus()
+
+    def say(self, text, ok=False):
+        self.msg.setText(text)
+        self.msg.setObjectName("ok" if ok else "warn")
+        repolish(self.msg)
+        self.msg.show()
+
+    # ── connecting ──
+    def connect_picked(self):
+        n = self.current()
+        if not n or n["active"] or n["enterprise"] or self.busy:
+            return
+        if n["secure"] and len(self.pw.text()) < 8:
+            self.say("Wi-Fi passwords are at least 8 characters.")
+            return
+        self.join(n["ssid"], self.pw.text() if n["secure"] else None, secure=n["secure"])
+
+    def hidden(self):
+        from PyQt6.QtWidgets import QInputDialog
+        ssid, ok = QInputDialog.getText(self, "Hidden network", "The network's name:")
+        if not ok or not ssid.strip():
+            return
+        pw, ok = QInputDialog.getText(self, "Hidden network", f"Password for {ssid} (leave empty if it has none):",
+                                      QLineEdit.EchoMode.Password)
+        if ok:
+            self.join(ssid.strip(), pw or None, secure=bool(pw), hidden=True)
+
+    def join(self, ssid, password, secure, hidden=False):
+        self.busy = ssid
+        self.go.setEnabled(False)
+        self.scan_btn.setEnabled(False)
+        self.msg.hide()
+        self.state.setText(f"Connecting to {ssid}…")
+        self.state.setObjectName("muted")
+        repolish(self.state)
+
+        def listed(_c, out):
+            # a profile nmcli makes for a wrong password would stay behind: remove it if it's new
+            self.new_profile = ssid not in [W.split_terse(ln)[0] for ln in out.splitlines()]
+            self.run(W.connect_cmd(ssid, password, hidden), done)
+
+        def done(code, out):
+            self.busy = None
+            self.scan_btn.setEnabled(True)
+            if code == 0:
+                self.say(f"Connected to {ssid}. It stays connected on the installed system too.", ok=True)
+                self.on_connected()
+            else:
+                self.say(W.explain(out, secure))
+                if self.new_profile:
+                    self.run(W.forget_cmd(ssid), lambda _c, _o: None)
+            self.devices(scan=True)
+        self.run([W.NMCLI, "-t", "-f", "NAME", "connection", "show"], listed)
+
+    def done(self, r):
+        self.poll.stop()
+        super().done(r)
+
+
 class Signals(QObject):
     online = pyqtSignal(bool)
     timezone = pyqtSignal(str)
@@ -378,20 +609,16 @@ class WelcomePage(Page):
             self.net.setText("Connected")
             self.net.setObjectName("ok")
         else:
-            self.net.setText("Offline — Hyprland (every style), Sway and the stable kernel still install. Connect for every desktop, "
-                             "Steam and Discord.")
+            nv = " and the NVIDIA driver (RTX and GTX 16)" if self.env.offline_drivers else ""
+            self.net.setText(f"Offline — Hyprland (every style), Sway, the stable kernel{nv} still install. Connect to Wi-Fi "
+                             "for every desktop, Steam and Discord.")
             self.net.setObjectName("warn")
         self.net.setWordWrap(True)
         repolish(self.net)
 
     def connect_wifi(self):
-        for argv in (["nm-connection-editor"], ["kcmshell6", "kcm_networkmanagement"],
-                     ["konsole", "-e", "nmtui"], ["foot", "nmtui"], ["xterm", "-e", "nmtui"]):
-            if shutil.which(argv[0]):
-                subprocess.Popen(argv, start_new_session=True)
-                QTimer.singleShot(15000, self.win.check_online)
-                return
-        QMessageBox.information(self, "Wi-Fi", "Use the network icon in the panel to connect, then press Check again.")
+        WifiDialog(self, self.win.check_online).exec()
+        self.win.check_online()
 
 
 class RegionPage(Page):
@@ -1446,7 +1673,8 @@ def main(dry_run=False, config=None, bios=False, offline=False, disks=None, time
     app.setDesktopFileName("auxo-install")
     U.setup(app)
     cfg = InstallConfig(**json.load(open(config))) if config else InstallConfig()
-    env = Env(efi=disklib.is_efi() and not bios, efi_bits=disklib.efi_bits(), online=False if offline else online())
+    env = Env(efi=disklib.is_efi() and not bios, efi_bits=disklib.efi_bits(), online=False if offline else online(),
+              offline_drivers=has_offline_drivers())
     if disks is None and os.environ.get("AUXO_TEST_DISKS"):      # the test-suite's fake disks
         disks = disklib.parse_lsblk(json.load(open(os.environ["AUXO_TEST_DISKS"])))
     w = Installer(cfg, env, dry_run=dry_run, disks=disks, timezones=timezones)

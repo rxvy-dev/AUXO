@@ -86,13 +86,40 @@ def _sync():
     run(["xbps-install", "-uy", "xbps"], check=False)
 
 
+# 5.10.5: the ISO carries the NVIDIA driver (and what it needs to build) as a small package repo, so an
+# RTX/GTX 16 PC gets its driver even when it's installed with no internet. The installer lends it to the
+# new system while it installs; auxo-tweak uses it only when it's there and the internet isn't.
+OFFLINE_REPO = "/var/lib/auxo/offline-repo"
+_online = None
+
+
+def offline_repo():
+    """The ISO's local repo, if this system can see it (the live USB, or the installer's chroot)."""
+    p = R(OFFLINE_REPO)
+    return p if os.path.isfile(os.path.join(p, "x86_64-repodata")) else None
+
+
+def use_offline_repo():
+    """True when installing has to come from the ISO's repo: it's there and Void's mirrors aren't reachable."""
+    global _online
+    if not offline_repo():
+        return False
+    if _online is None:
+        _online = online()
+    return not _online
+
+
 def xbps_install(*pkgs):
     """Install packages that aren't installed yet. Raises AuxoError on failure."""
     todo = [p for p in dict.fromkeys(pkgs) if p and not installed(p)]
     if not todo:
         return 0
-    _sync()
-    rc = run(["xbps-install", "-y"] + todo)
+    if use_offline_repo():
+        # only the ISO's repo: the remote indexes may list newer versions that can't be downloaded now
+        rc = run(["xbps-install", "-y", "-i", "-R", offline_repo()] + todo)
+    else:
+        _sync()
+        rc = run(["xbps-install", "-y"] + todo)
     if DRY:  # remember what a dry run "installed", like a real system would
         os.makedirs(R("/var/db/xbps/.auxo-test"), exist_ok=True)
         for p in todo:
