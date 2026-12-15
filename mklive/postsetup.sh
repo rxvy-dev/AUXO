@@ -135,9 +135,10 @@ if xbps-install -r "$ROOTFS" -i -S -D -y -c "$offline" -R "$mirror" -R "$mirror/
   rm -f "$offline"/*.sig2                       # a local repo isn't signature-checked; they're just size
   xbps-rindex -a "$offline"/*.xbps
   echo "offline driver repo: $(ls "$offline"/*.xbps | wc -l) packages, $(du -sh "$offline" | cut -f1) ($headers)"
+  ls -S "$offline"/*.xbps | head -15 | while read -r f; do echo "  $(du -h "$f" | cut -f1)  $(basename "$f")"; done
 else
   echo "warning: couldn't put the NVIDIA driver on the ISO; installs without internet will use nouveau" >&2
   rm -rf "$offline"
 fi
 # the nonfree index fetched above isn't the live system's business (it's re-fetched if you enable nonfree)
-rm -f "$ROOTFS"/var/db/xbps/https___*nonfree*
+rm -rf "$ROOTFS"/var/db/xbps/https___*nonfree*     # a folder (xbps keeps each repo's index in one)
